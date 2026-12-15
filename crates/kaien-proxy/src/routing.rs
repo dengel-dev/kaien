@@ -3,7 +3,7 @@ use std::{
     borrow::Cow,
     collections::HashMap,
     net::{IpAddr, SocketAddr},
-    sync::{Arc, LazyLock},
+    sync::{Arc, LazyLock, Weak},
 };
 
 /// Cloudflare's published edge ranges (api.cloudflare.com/client/v4/ips, 2026-11-05).
@@ -100,20 +100,40 @@ pub(crate) fn normalize_host(raw: &str) -> Cow<'_, str> {
 pub(crate) struct RouteSnapshot {
     pub(crate) entries: Arc<HashMap<String, SocketAddr>>,
     pub(crate) generation: u64,
+    // A snapshot pins every endpoint it can select. Unrelated route edits
+    // retain the same token so older readers cannot disappear from a drain.
+    pub(crate) leases: HashMap<SocketAddr, Arc<()>>,
     hosts: HashMap<String, HostRoutes>,
     last_group: u64,
 }
 
+// Cache the shared drain token with the resolved address. The request
+// path only needs one host lookup, even for upgraded connections.
+struct Endpoint {
+    addr: SocketAddr,
+    lease: Arc<()>,
+}
+
 struct HostRoutes {
-    fallback: Option<SocketAddr>,
-    paths: HashMap<String, SocketAddr>,
+    fallback: Option<Endpoint>,
+    paths: HashMap<String, Endpoint>,
     // Pingora's plaintext peers still need distinct connection reuse groups
     // for distinct hosts, including when both point at the same socket.
     pool_group: u64,
 }
 
 impl RouteSnapshot {
-    pub(crate) fn updated(&self, entries: HashMap<String, SocketAddr>) -> Self {
+    #[cfg(test)]
+    fn updated(&self, entries: HashMap<String, SocketAddr>) -> Self {
+        self.with_registry(entries, &mut HashMap::new())
+    }
+
+    pub(crate) fn with_registry(
+        &self,
+        entries: HashMap<String, SocketAddr>,
+        registry: &mut HashMap<SocketAddr, Weak<()>>,
+    ) -> Self {
+        let mut leases = HashMap::new();
         let mut last_group = self.last_group;
         let mut hosts = HashMap::new();
         for (key, &addr) in &entries {
@@ -134,13 +154,26 @@ impl RouteSnapshot {
                     pool_group,
                 }
             });
+            let lease = leases.entry(addr).or_insert_with(|| {
+                if let Some(active) = registry.get(&addr).and_then(Weak::upgrade) {
+                    return active;
+                }
+                let token = Arc::new(());
+                registry.insert(addr, Arc::downgrade(&token));
+                token
+            });
+            let endpoint = Endpoint {
+                addr,
+                lease: Arc::clone(lease),
+            };
             if path.is_empty() {
-                target.fallback = Some(addr);
+                target.fallback = Some(endpoint);
             } else {
-                target.paths.insert(path.to_owned(), addr);
+                target.paths.insert(path.to_owned(), endpoint);
             }
         }
         Self {
+            leases,
             entries: Arc::new(entries),
             generation: self.generation.wrapping_add(1),
             hosts,
@@ -150,25 +183,37 @@ impl RouteSnapshot {
 
     /// The common host-only case is a single borrowed lookup. Path
     /// prefixes are indexed separately within that exact host.
-    pub(crate) fn upstream(&self, host: &str, path: &str) -> Option<(SocketAddr, u64)> {
+    fn endpoint(&self, host: &str, path: &str) -> Option<(&Endpoint, u64)> {
         if host.is_empty() {
             return None;
         }
         let target = self.hosts.get(host)?;
         let addr = if target.paths.is_empty() {
-            target.fallback
+            target.fallback.as_ref()
         } else {
-            match_path(&target.paths, path).or(target.fallback)
+            match_path(&target.paths, path).or(target.fallback.as_ref())
         }?;
         Some((addr, target.pool_group))
     }
 
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    pub(crate) fn upstream(&self, host: &str, path: &str) -> Option<(SocketAddr, u64)> {
+        self.endpoint(host, path)
+            .map(|(endpoint, group)| (endpoint.addr, group))
+    }
+
+    pub(crate) fn acquire(&self, host: &str, path: &str) -> Option<((SocketAddr, u64), Arc<()>)> {
+        let (endpoint, group) = self.endpoint(host, path)?;
+        Some(((endpoint.addr, group), Arc::clone(&endpoint.lease)))
+    }
+
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     pub(crate) fn resolve(&self, host: &str, path: &str) -> Option<SocketAddr> {
         self.upstream(host, path).map(|(addr, _)| addr)
     }
 }
 
-fn match_path(prefixes: &HashMap<String, SocketAddr>, path: &str) -> Option<SocketAddr> {
+fn match_path<'a>(prefixes: &'a HashMap<String, Endpoint>, path: &str) -> Option<&'a Endpoint> {
     if !path.starts_with('/') {
         return None;
     }
@@ -177,7 +222,7 @@ fn match_path(prefixes: &HashMap<String, SocketAddr>, path: &str) -> Option<Sock
         let mut prefix = path;
         for _ in 0..16 {
             if let Some(addr) = prefixes.get(prefix) {
-                return Some(*addr);
+                return Some(addr);
             }
             let cut = prefix.rfind('/')?;
             if cut == 0 {
@@ -196,7 +241,7 @@ fn match_path(prefixes: &HashMap<String, SocketAddr>, path: &str) -> Option<Sock
                     .is_some_and(|s| s.starts_with('/'))
         })
         .max_by_key(|(prefix, _)| prefix.len())
-        .map(|(_, addr)| *addr)
+        .map(|(_, addr)| addr)
 }
 
 #[cfg(test)]

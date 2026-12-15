@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { availability, approvedRoute, command, failure, isPreview, outcomes, type Preview } from '../src/routes/(app)/previews/preview.ts';
+import { availability, approvedRoute, command, failure, isPreview, outcomes, matchesPreparation, preparation, type Preview } from '../src/routes/(app)/previews/preview.ts';
 
 const id = '4945be5d-2317-4e8f-a41b-7d50020ffae1';
 const live = 'baf28742-9673-42f3-af9a-22da1cffc678';
@@ -88,4 +88,68 @@ test('a concurrent build can appear in inventory but cannot be promoted or remov
 		assert.throws(() => command(building, op, true, now));
 	}
 	assert.equal(isPreview({ ...checked, image_digest: '' }), false);
+});
+
+const source = { name: 'store', repository: checked.repository, branch: 'main', preview_first: false };
+const prepared: Preview = {
+	...requested, verified_job: 'job-1',
+	receipt: {
+		...requested.receipt!,
+		payload: { ...requested.receipt!.payload, type: 'kaien-preview-v1', verified_job: 'job-1' }
+	}
+};
+
+test('preparation pins the full reviewed SHA with no implicit approval or traffic change', () => {
+	assert.deepEqual(preparation(source, checked.commit), {
+		action: 'prepare', expected_commit: checked.commit, source: source.name
+	});
+	for (const bad of ['', 'HEAD', 'main', checked.commit.slice(0, 12), checked.commit.toUpperCase(),
+		checked.commit + ' ', 'f'.repeat(64), 'g'.repeat(40), checked.commit + '\n']) {
+		assert.throws(() => preparation(source, bad));
+	}
+	for (const name of ['', 'a/b', 'https://example.test', 'a'.repeat(64)]) {
+		assert.throws(() => preparation({ ...source, name }, checked.commit));
+	}
+});
+
+test('preparation accepts exact pending or approved evidence and keeps promotion explicit', () => {
+	const approved: Preview = {
+		...prepared, status: 'approved',
+		receipt: { ...prepared.receipt!, payload: { ...prepared.receipt!.payload, action: 'approve' } }
+	};
+	for (const result of [prepared, approved]) {
+		assert.ok(matchesPreparation(result, source, checked.commit, now));
+		assert.throws(() => command(result, 'promote', false, now));
+		assert.equal(matchesPreparation(result, source, checked.commit, Date.parse(result.expires_at)), false);
+	}
+	assert.equal(matchesPreparation(checked, source, checked.commit, now), false);
+});
+
+test('preparation rejects stale or incomplete evidence, even for the correct preview ID', () => {
+	const matches = (item: Preview) => matchesPreparation(item, source, checked.commit, now);
+	for (const changed of [
+		{ live_id: null }, { source: 'other' }, { repository: 'other' }, { approval_id: null },
+		{ commit: 'c'.repeat(40) }, { verified_job: null }, { receipt: null }, { environment: 'production' }
+	]) assert.equal(matches({ ...prepared, ...changed }), false);
+	for (const changed of [
+		{ type: 'other' }, { repository: 'another' }, { action: 'approve' }, { verified_job: 'another' },
+		{ checks: { route: 'failed' } }, { expires_at: checked.expires_at + '0' }, { config_hash: 'another' }
+	]) {
+		const receipt = prepared.receipt!;
+		const payload = { ...receipt.payload, ...changed };
+		assert.equal(matches({ ...prepared, receipt: { ...receipt, payload } }), false);
+	}
+});
+
+test('a blocked preparation shows failed checks without release authority', () => {
+	const blocked: Preview = {
+		...checked, status: 'blocked', checks: { ...checked.checks, worker: 'failed' }
+	};
+	assert.ok(matchesPreparation(blocked, source, checked.commit, now));
+	assert.equal(outcomes(blocked).find(c => c.key === 'worker')?.verdict, 'failed');
+	assert.equal(matchesPreparation({ ...blocked, approval_id: digest }, source, checked.commit, now), false);
+	assert.equal(matchesPreparation({ ...blocked, receipt: prepared.receipt }, source, checked.commit, now), false);
+	for (const op of ['request', 'approve', 'promote'] as const) {
+		assert.throws(() => command(blocked, op, true, now));
+	}
 });

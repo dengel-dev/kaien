@@ -102,6 +102,11 @@ async fn sse_session_checks_identity_discovery_and_tool_dispatch() {
             "tools/call",
             json!({"name":"kaien_preview_approve","arguments":{"id":"SENSITIVE_TEST_VALUE","confirm":true,"actor":"operator"}}),
         ),
+        (
+            16,
+            "tools/call",
+            json!({"name":"kaien_preview_prepare","arguments":{"source":"demo","expected_commit":"SENSITIVE_TEST_VALUE"}}),
+        ),
         (7, "resources/list", json!({})),
         (8, "resources/read", json!({"uri":uri})),
         (9, "resources/read", json!({"uri":"ui://kaien/unknown"})),
@@ -139,6 +144,14 @@ async fn sse_session_checks_identity_discovery_and_tool_dispatch() {
                 .as_str()
                 .unwrap()
                 .contains("disconnected")),
+            16 => {
+                assert_eq!(result["isError"], true);
+                assert_eq!(result["_meta"]["dengel.dev/tool"], "kaien_preview_prepare");
+                assert!(result["content"][0]["text"]
+                    .as_str()
+                    .unwrap()
+                    .contains("lowercase Git commit"));
+            }
             13..=15 => {
                 assert_eq!(result["isError"], true);
                 let message = result["content"][0]["text"].as_str().unwrap();
@@ -177,6 +190,8 @@ async fn sse_session_checks_identity_discovery_and_tool_dispatch() {
                 assert!(html.contains("Publication status"));
                 assert!(html.contains("Serving commit"));
                 assert!(html.contains("Private preview"));
+                assert!(html.contains("kaien_preview_prepare"));
+                assert!(html.contains("This operation does not switch traffic."));
                 assert!(html.contains("Recovery limit"));
                 assert!(html.contains("Candidate commit"));
                 assert!(!html.contains("innerHTML"));
@@ -185,7 +200,19 @@ async fn sse_session_checks_identity_discovery_and_tool_dispatch() {
             9 => assert_eq!(response["error"]["code"], -32002),
             2 => {
                 let tools = result["tools"].as_array().unwrap();
-                assert_eq!(tools.len(), 44);
+                assert_eq!(tools.len(), 45);
+                let prepare = tools
+                    .iter()
+                    .find(|t| t["name"] == "kaien_preview_prepare")
+                    .unwrap();
+                assert_eq!(
+                    prepare["inputSchema"]["required"],
+                    json!(["source", "expected_commit"])
+                );
+                assert_eq!(
+                    prepare["inputSchema"]["properties"]["expected_commit"]["pattern"],
+                    "^[0-9a-f]{40}$"
+                );
                 for tool in tools {
                     assert_eq!(tool["_meta"]["ui"]["resourceUri"], uri);
                     assert_eq!(tool["icons"][0]["mimeType"], "image/svg+xml");

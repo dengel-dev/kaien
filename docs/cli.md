@@ -50,6 +50,7 @@ candidate. The release target here is **staging**.
 | Command after `kaien preview` | Effect |
 |---|---|
 | `list` | Show configured sources and visible previews. |
+| `prepare SOURCE --commit SHA` | Check the full reviewed SHA, stage privately, verify API and worker, then request review. A blocked result returns a failure exit code with evidence. |
 | `create SOURCE` | Stage a private, expiring candidate from a configured Git alias. |
 | `inspect ID` | Read the preview ID, exact commit, image, live release, expiry, checks and decisions. |
 | `open ID` | Fetch the private response through the authenticated controller. Browser paths are relative to the signed-in admin site. |
@@ -80,7 +81,7 @@ After rollback, the returned preview is marked `rolled_back`. The
 `recovery` object records the restored release, image, checks and receipt.
 Use `inspect` with its `id` to review the serving release again.
 
-In `kaien tui`, press **P** to open Private previews. Use **c**, Up/Down
+In `kaien tui`, press **P** to open Private previews. Press **g** to prepare a reviewed commit, select a source, enter the full Git SHA and confirm. Use **c**, Up/Down
 and Enter to choose a source and create a preview. Use Up/Down to select
 a preview, **l** to reload, Enter to inspect, **o** to open, **v** to
 verify, **r** to request, **a** to approve, **p** to promote, **b** to

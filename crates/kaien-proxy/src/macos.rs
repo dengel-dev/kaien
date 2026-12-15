@@ -7,6 +7,7 @@ use axum::{
     http::{Request, Response, StatusCode},
     Router,
 };
+use http_body_util::BodyExt;
 
 use hyper_util::client::legacy::{connect::HttpConnector, Client};
 use std::net::SocketAddr;
@@ -48,9 +49,9 @@ impl MacOsProxy {
                 let domain = normalize_host(&host);
                 let path = req.uri().path();
 
-                let resolved = state.handle.routes.load().resolve(&domain, path);
-                let upstream = match resolved {
-                    Some(addr) => addr,
+                let resolved = state.handle.routes.load().acquire(&domain, path);
+                let ((upstream,_),lease) = match resolved {
+                    Some(value) => value,
                     None => {
                         warn!("No route for domain '{}' path '{}'", domain, path);
                         return Response::builder()
@@ -72,7 +73,10 @@ impl MacOsProxy {
                 match state.client.request(req).await {
                     Ok(resp) => {
                         let (parts, body) = resp.into_parts();
-                        Response::from_parts(parts, axum::body::Body::new(body))
+                        Response::from_parts(parts, axum::body::Body::new(body.map_frame(move |frame| {
+                            let _keep_alive = &lease;
+                            frame
+                        })))
                     }
                     Err(e) => {
                         tracing::error!("Proxy error for {}: {}", domain, e);

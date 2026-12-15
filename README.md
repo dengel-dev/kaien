@@ -10,6 +10,11 @@
 [GitHub mirror](https://github.com/dengel-dev/kaien) ·
 [Operator interfaces](docs/interfaces.md) | [Deploy from Git](docs/git-projects.md) | [Connect to Dengel](docs/fleet.md)
 
+With a [configured preview source](docs/previews.md#prepare-a-reviewed-commit),
+run `kaien preview prepare garden --commit "$REVIEWED_SHA"` to build and
+verify the exact change and hand an independent reviewer a signed
+staging request. This command never switches traffic.
+
 Try a change privately with [Kaien previews](docs/previews.md). Give an
 agent permission to stage and test a reviewed revision. Inspect the API
 and worker evidence, approve the exact image and recover the previous
@@ -99,6 +104,8 @@ sudo systemctl daemon-reload
 sudo systemctl enable --now kaien
 sudo /usr/local/bin/kaien doctor --config /etc/kaien/kaien.toml
 ```
+
+For compatible local Docker apps we recommend [Docker init](docs/installation.md#docker-init-for-compatible-apps). This candidate feature is opt-in. Skip images with an init of their own and apps that require PID 1.
 
 The wizard asks for the admin domain, ACME contact and a password. Save the initial read-only MCP agent token when it appears. Keep the configuration and its encryption key backed up. For an existing installation use `kaien auth set-password` to change the password.
 
@@ -222,6 +229,7 @@ Read [docs/security.md](docs/security.md) before exposing anything. To report a 
 | [docs/receipts.md](docs/receipts.md) | Signed deployment evidence |
 | [docs/interfaces.md](docs/interfaces.md) | CLI, TUI, Web and MCP operations and permissions |
 | [docs/operations.md](docs/operations.md) | Upgrades, backups, troubleshooting |
+| [Docker image retention](scripts/benchmarks/real/retention.md) | Read-only layer inventory and dry run with rollback protection |
 
 ---
 

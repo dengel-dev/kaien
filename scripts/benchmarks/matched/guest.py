@@ -16,6 +16,7 @@ from platform_api import DATA, IMAGE, Dokploy, Kaien, Local, isolated, require
 
 APP = "app.test"
 CLOCK = time.monotonic
+STATUS_INTERVAL = 0.25
 REGISTRY = IMAGE.rsplit(":", 1)[0]
 
 
@@ -191,6 +192,10 @@ def submit(target, revision, client, marker):
 
 
 def switch(target, client, ctx, prior, revision):
+    if target == "dokku":
+        # Dokku can prune unused version tags between changes. Restore the
+        # input from the local registry before publishing or starting the clock.
+        docker("pull", f"{REGISTRY}:v{revision}")
     image = compare.publish(revision)
     before = sample(ctx)
     if prior is not None:
@@ -227,7 +232,7 @@ def switch(target, client, ctx, prior, revision):
                 )
                 if status in ("done", "Success"):
                     terminal = CLOCK() - start
-                next_check = t + 0.25
+                next_check = t + STATUS_INTERVAL
             if terminal and ready:
                 if target == "dokku":
                     # Dokku wraps the input in a new local image. Check all

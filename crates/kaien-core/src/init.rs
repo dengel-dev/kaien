@@ -66,6 +66,7 @@ pub async fn run_init() -> Result<()> {
         // Volume mounts stay off until an operator deliberately lists roots
         // in kaien.toml — see `KaienConfig::allowed_volume_roots`.
         allowed_volume_roots: Vec::new(),
+        docker_init_apps: Vec::new(),
         project_sources: Default::default(),
         git_sources: Default::default(),
         preview_sources: Default::default(),

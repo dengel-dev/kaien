@@ -4,9 +4,10 @@ use super::{Server, Tool};
 use kaien_api::handlers::{previews, projects::queue::Actor};
 use serde_json::{json, Map, Value};
 
-const OPERATIONS: [(&str, &str, &[&str]); 10] = [
+const OPERATIONS: [(&str, &str, &[&str]); 11] = [
     ("list", "List configured private preview sources and previews visible to this identity. Requires preview_inspect.", &[]),
     ("create", "Build or reuse a private expiring preview from a configured source alias. No public traffic changes. Requires preview_create.", &["source"]),
+    ("prepare", "Build or reuse a private preview of the exact reviewed Git commit. Verify route, worker and runtime, then request independent review. Inspect status and checks. A replay may return an existing request or approval. Never approves, promotes or changes traffic. Requires preview_inspect, preview_create, preview_verify and promotion_request.", &["source", "expected_commit"]),
     ("inspect", "Read a preview, its evidence, current staging release and recovery limits without rechecking. Requires preview_inspect.", &["id"]),
     ("open", "Read an authenticated sample response from the private preview. Do not share access credentials. Requires preview_inspect.", &["id"]),
     ("verify", "Run route, worker and runtime checks. Rechecking invalidates any pending request or approval. Requires preview_verify.", &["id"]),
@@ -25,6 +26,7 @@ pub(super) fn tools() -> Vec<Tool> {
             for key in required {
                 let schema = match *key {
                     "source" => json!({"type":"string","minLength":1,"description":"Configured alias from kaien_preview_list"}),
+                    "expected_commit" => json!({"type":"string","minLength":40,"maxLength":40,"pattern":"^[0-9a-f]{40}$","description":"Full lowercase Git commit reviewed for this alias. Never substitute a branch or use a short hash."}),
                     "approval_id" => json!({"type":"string","pattern":"^sha256:[a-f0-9]{64}$","description":"Exact approval_id for this request. Never recompute or replace it."}),
                     "expected_live" => json!({"type":"string","format":"uuid","description":"Current staging live_id from kaien_preview_inspect"}),
                     "confirm" => json!({"type":"boolean","const":true}),
@@ -48,6 +50,16 @@ fn command(action: &str, mut arguments: Map<String, Value>) -> Result<Value, Str
         || (keys.contains(&"confirm") && arguments["confirm"] != true)
     {
         return Err("Expected exactly the documented preview arguments and confirmations".into());
+    }
+    if action == "prepare"
+        && !arguments["expected_commit"].as_str().is_some_and(|sha| {
+            sha.len() == 40
+                && sha
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        })
+    {
+        return Err("Expected the full 40-character lowercase Git commit".into());
     }
     arguments.insert("action".into(), json!(action));
     Ok(Value::Object(arguments))
@@ -94,6 +106,84 @@ mod tests {
             command("inspect", map(json!({"id":"example"}))).unwrap(),
             json!({"action":"inspect","id":"example"})
         );
+    }
+
+    #[test]
+    fn prepare_forwards_only_a_reviewed_source_and_exact_commit() {
+        let hash = "a012345678".repeat(4);
+        let args = json!({"source":"demo","expected_commit":hash});
+        let prepare = |v: Value| command("prepare", v.as_object().unwrap().clone());
+        assert_eq!(
+            prepare(args.clone()).unwrap(),
+            json!({"action":"prepare","source":"demo","expected_commit":hash})
+        );
+        assert!(prepare(json!({"source":"demo"})).is_err());
+        assert!(prepare(json!({"expected_commit":hash})).is_err());
+        for invalid in [
+            json!("main"),
+            json!("a".repeat(39)),
+            json!("A".repeat(40)),
+            json!("g".repeat(40)),
+            json!("1".repeat(41)),
+            json!(null),
+            json!(42),
+        ] {
+            let error = prepare(json!({"source":"demo","expected_commit":invalid})).unwrap_err();
+            assert!(error.contains("lowercase Git commit"));
+        }
+        for field in [
+            "actor",
+            "action",
+            "approval_id",
+            "confirm",
+            "repository",
+            "token",
+        ] {
+            let mut injected = args.clone();
+            injected[field] = json!("forbidden");
+            assert!(prepare(injected).is_err());
+        }
+    }
+
+    #[tokio::test]
+    async fn prepare_requires_each_grant_and_no_approval_authority() {
+        use kaien_state::agents::{AgentKey, Capability::*};
+        let harness = kaien_api::test_support::TestHarness::new();
+        let grants = vec![
+            PreviewInspect,
+            PreviewCreate,
+            PreviewVerify,
+            PromotionRequest,
+        ];
+        let mut server = Server {
+            api_state: harness.state.clone(),
+            agent: AgentKey {
+                id: "preparer".into(),
+                name: "preparer".into(),
+                token_hash: String::new(),
+                capabilities: grants.clone(),
+                created_at: "2026-12-14T00:00:00Z".into(),
+            },
+        };
+        let args = json!({"source":"unknown","expected_commit":"a".repeat(40)});
+        let call = || args.as_object().unwrap().clone();
+        for grant in &grants {
+            server.agent.capabilities = grants.iter().copied().filter(|c| c != grant).collect();
+            let error = server
+                .preview_tool("kaien_preview_prepare", call())
+                .await
+                .unwrap_err();
+            assert!(
+                error.contains(grant.as_str()),
+                "missing {grant:?} returned {error}"
+            );
+        }
+        server.agent.capabilities = grants;
+        let error = server
+            .preview_tool("kaien_preview_prepare", call())
+            .await
+            .unwrap_err();
+        assert!(error.contains("Unknown preview source"), "{error}");
     }
 
     #[tokio::test]
@@ -182,6 +272,7 @@ mod tests {
                 props.get("approval_id").is_some(),
                 matches!(action, "approve" | "promote")
             );
+            assert_eq!(props.get("expected_commit").is_some(), action == "prepare");
             assert_eq!(props.get("expected_live").is_some(), action == "rollback");
         }
     }

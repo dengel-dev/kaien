@@ -44,6 +44,7 @@
 		<div><dt>Commit</dt><dd><code>{item.commit}</code></dd></div>
 		<div><dt>Image digest</dt><dd><code>{item.image_digest}</code></dd></div>
 		<div><dt>Configuration</dt><dd><code>{item.config_hash}</code></dd></div>
+		{#if item.verified_job}<div><dt>Verified worker job</dt><dd><code>{item.verified_job}</code></dd></div>{/if}
 		<div><dt>Serving commit</dt><dd><code>{item.live_commit || 'None'}</code></dd></div>
 		<div><dt>Staging ID</dt><dd><code>{item.live_id || 'None'}</code></dd></div>
 		{#if item.approval_id}<div><dt>Approval ID</dt><dd><code>{item.approval_id}</code></dd></div>{/if}

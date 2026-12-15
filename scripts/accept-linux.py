@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import shutil
 import socket
 import subprocess as sp
 import sys
@@ -144,6 +145,62 @@ class Harness:
         require(receipt["image_digest"] == image, "running image differs from receipt")
         print(f"Verified {op} {image}", flush=True)
         return image
+
+    def check_docker_init(self):
+        """Compare drained Python replacements with and without Docker init."""
+        fixture = Path("python-app")
+        fixture.mkdir()
+        for file in ("Dockerfile", "revision", "commit", "app.py"):
+            shutil.copyfile(SCRIPTS / "benchmarks/real/usability" / file, fixture / file)
+        prefix = "kaien-init-" + secrets.token_hex(8)
+        tags = []
+        try:
+            for revision in ("first", "second"):
+                (fixture / "revision").write_text(revision)
+                tag = f"{prefix}:{revision}"
+                command("docker", "--host=unix:///var/run/docker.sock", "build",
+                        "-t", tag, str(fixture), timeout=180)
+                tags.append(tag)
+            self.start()
+            docker("tag", tags[0], prefix + ":current")
+            tags.append(prefix + ":current")
+            for name in ("app", "local"):
+                self.create(name, {"type": "Image", "image": "local://" + prefix,
+                                   "tag": "current"}, 80, "/health")
+                self.deploy(name=name)
+            for name, revision in (("app", "second"), ("local", "second"),
+                                   ("local", "first"), ("app", "first")):
+                old, = containers(self.ids[name])
+                init = json.loads(docker("inspect", "-f", "{{json .HostConfig.Init}}", old))
+                require(init is True if name == "local" else init in (None, False),
+                        "unexpected init setting, use a default Docker daemon")
+                tag = f"{prefix}:{revision}"
+                docker("tag", tag, prefix + ":current")
+                expected = docker("image", "inspect", "-f", "{{.Id}}", tag)
+                since = str(int(time.time()) - 1)
+                start = time.monotonic()
+                image = self.deploy(name=name)
+                elapsed = time.monotonic() - start
+                require(image == expected and old not in containers(self.ids[name]),
+                        "replacement did not retire the previous container")
+                require(json.loads(serving(name + ".test"))["revision"] == revision,
+                        "wrong revision over HTTPS")
+                events = [json.loads(line) for line in docker(
+                    "events", "--since", since, "--until", str(int(time.time()) + 1),
+                    "--filter", "container=" + old, "--format", "{{json .}}").splitlines()]
+                term, = [e for e in events if e["Action"] == "kill"
+                         and e["Actor"]["Attributes"].get("signal") == "15"]
+                died, = [e for e in events if e["Action"] == "die"]
+                exit_code = int(died["Actor"]["Attributes"]["exitCode"])
+                require(exit_code == (143 if init else 137), "unexpected shutdown path")
+                print(json.dumps({"init": bool(init), "revision": revision,
+                                  "exit_code": exit_code, "deploy_verify_s": elapsed,
+                                  "term_to_exit_s": (died["timeNano"] - term["timeNano"]) / 1e9}),
+                      flush=True)
+        finally:
+            self.cleanup()
+            for tag in tags:
+                docker("image", "rm", tag)
 
     def check_image_source(self, image):
         # A cached tag can outlive its registry. An unreachable registry must
@@ -304,7 +361,11 @@ def main():
     parser.add_argument("binary", type=Path)
     parser.add_argument("--registry", action="store_true", help="also deploy nginx:alpine")
     parser.add_argument("--backup", action="store_true", help="also restore an encrypted controller backup")
+    parser.add_argument("--docker-init-only", action="store_true",
+                        help="compare shutdown of the Python fixture on a default Docker daemon")
     args = parser.parse_args()
+    if args.docker_init_only and (args.registry or args.backup):
+        parser.error("--docker-init-only must run separately")
     require(sys.platform.startswith("linux") and Path("/var/run/docker.sock").is_socket(),
             "run inside a disposable Linux VM with Docker")
     require(not Path("/etc/kaien/kaien.toml").exists(), "use an empty host")
@@ -341,13 +402,20 @@ https_port = 18443
 admin_port = 13900
 ''')
         try:
+            if args.docker_init_only:
+                with Path("kaien.toml").open("a") as config:
+                    config.write('docker_init_apps = ["local"]\n')
+                harness.check_docker_init()
+                print("PASS local Docker init crossover")
+                return
             harness.execute(args.registry, args.backup)
         except Exception:
             print(Path("controller.log").read_text()[-2000:] if Path("controller.log").exists()
                   else "controller did not start", file=sys.stderr)
             raise
         finally:
-            harness.cleanup()
+            if not args.docker_init_only:
+                harness.cleanup()
     print("PASS local Docker lifecycle using fixture TLS, public ACME and host reboot untested")
 
 

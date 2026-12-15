@@ -142,3 +142,75 @@ fn lookup_scaling() {
         }
     }
 }
+
+// Run explicitly on an otherwise idle load generator. Compare the same
+// immutable routes, hashing and Arc operations within one binary.
+#[test]
+#[ignore = "manual paired lease cost benchmark"]
+fn request_lease_cost() {
+    use std::{
+        hint::black_box,
+        sync::{Arc, Barrier},
+        time::Instant,
+    };
+    let snapshot = RouteSnapshot::default().updated(table(1));
+    for workers in [1, 8] {
+        for trial in 0..11 {
+            for offset in 0..3 {
+                let mode = (trial + offset) % 3;
+                let start = Barrier::new(workers + 1);
+                let end = Barrier::new(workers + 1);
+                let elapsed = std::thread::scope(|scope| {
+                    for _ in 0..workers {
+                        scope.spawn(|| {
+                            start.wait();
+                            for _ in 0..100_000 {
+                                let map = black_box(&snapshot);
+                                let host = black_box("app-0.test");
+                                match mode {
+                                    0 => {
+                                        black_box(map.upstream(host, "/").unwrap());
+                                    }
+                                    1 => {
+                                        let key = map.upstream(host, "/").unwrap();
+                                        black_box((key, Arc::clone(&map.leases[&key.0])));
+                                    }
+                                    _ => {
+                                        black_box(map.acquire(host, "/").unwrap());
+                                    }
+                                }
+                            }
+                            end.wait();
+                        });
+                    }
+                    start.wait();
+                    let t = Instant::now();
+                    end.wait();
+                    t.elapsed().as_nanos()
+                });
+                println!("lease_sample {workers} {trial} {mode} {elapsed}");
+            }
+        }
+    }
+}
+
+#[test]
+fn leased_paths_share_exactly_the_tokens_of_their_resolved_origins() {
+    use std::sync::Arc;
+    let a = "127.0.0.1:8000".parse().unwrap();
+    let b = "127.0.0.1:8001".parse().unwrap();
+    let routes = RouteSnapshot::default().updated(HashMap::from([
+        ("app.test".into(), a),
+        ("app.test/api".into(), b),
+        ("alias.test".into(), b),
+    ]));
+    for (host, path, expected) in [
+        ("app.test", "/api/orders", b),
+        ("app.test", "/apidoc", a),
+        ("alias.test", "/", b),
+    ] {
+        let ((addr, _), lease) = routes.acquire(host, path).unwrap();
+        assert_eq!(addr, expected);
+        assert!(Arc::ptr_eq(&lease, &routes.leases[&expected]));
+    }
+}

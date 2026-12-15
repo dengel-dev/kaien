@@ -1,0 +1,12 @@
+{
+  "engines": {
+    "node": "22"
+  },
+  "name": "kaien-railpack-preview",
+  "private": true,
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test"
+  },
+  "version": "0.1.0"
+}

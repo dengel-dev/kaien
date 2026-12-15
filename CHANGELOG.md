@@ -4,6 +4,26 @@ Notable changes to kaien. Format follows [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+## [0.9.0]
+
+- Prepare a private preview from an exact Git commit in the CLI, TUI, Web
+  or MCP. The controller checks the image, API and worker before signing a
+  staging request. Approval and execution remain separate.
+- Drain the previous route after switching traffic. Idle routes can retire
+  immediately. Long requests can finish while Kaien defers cleanup and
+  rechecks container ownership.
+- Enable Docker init for selected local apps with `docker_init_apps`.
+  This opt-in setting applies to new containers only. Skip apps that
+  require PID 1 or already run their own init.
+- Reserve Linux file descriptor table space before starting controller
+  workers without raising the process file limit. See the
+  [five-minute soak results](docs/proxy-soak-09.md).
+- Include a Dockerfile-free Railpack example, graceful HTTP shutdown in
+  the preview API and worker, and an upgrade drill with receipt verification
+  and rollback.
+- Simplify the TUI header to show Kaien and, when space and color allow,
+  the version beside the logo.
+
 ## [0.8.0]
 
 - Ship the portable controller and agent with a checksummed optional x86-64-v3 controller. The installer checks CPU and loader support before selecting it.

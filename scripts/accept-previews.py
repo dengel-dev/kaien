@@ -158,7 +158,17 @@ preview_first = true
             agents["reader"].call("list", denied=True)
             author, reviewer, executor = agents["author"], agents["reviewer"], agents["executor"]
             require(author.call("list")["sources"], "Missing preview sources")
+            identity = dict(source="garden", expected_commit=sha)
+            agents["reader"].call("prepare", denied=True, **identity)
+            author.call("prepare", source="garden", expected_commit="0"*40, denied=True)
+            prepared = author.call("prepare", **identity)
+            self.signed(prepared, "request")
+            require(prepared["commit"] == sha and prepared["live_id"] == baseline["id"],
+                    "Preparation changed traffic or selected another candidate")
+            require(author.call("prepare", **identity)["receipt"] == prepared["receipt"],
+                    "MCP retry replaced the request")
             item = author.call("create", source="garden")
+            require(item["id"] == prepared["id"], "MCP retry duplicated a preview")
             pid = item["id"]
             self.ids.add(pid)
             require(author.call("open", id=pid)["response"]["revision"] == sha, "Wrong MCP sample")
@@ -168,7 +178,10 @@ preview_first = true
             gate = dict(id=pid, confirm=True, approval_id=request["approval_id"])
             author.call("approve", denied=True, **gate)
             require(reviewer.call("inspect", id=pid)["receipt"] == request["receipt"], "Wrong receipt")
-            self.signed(reviewer.call("approve", **gate), "approve")
+            approved = reviewer.call("approve", **gate)
+            self.signed(approved, "approve")
+            require(author.call("prepare", **identity)["receipt"] == approved["receipt"],
+                    "A retry revoked the independent approval")
             reviewer.call("promote", denied=True, **gate)
             live = executor.call("promote", **gate)
             self.signed(live, "promote")
@@ -178,7 +191,7 @@ preview_first = true
             require(restored["image_digest"] == baseline["image_digest"], "MCP rollback mismatch")
             author.call("destroy", id=pid, confirm=True)
             self.api(item["url"], expected=400)
-        print("PASS TLS MCP all ten actions, separate roles, denied reader, self-approval and execution")
+        print("PASS TLS MCP all eleven actions, separate roles, denied reader, self-approval and execution")
 
     def commit(self, label):
         for name in ("app.py", "Dockerfile", "kaien-preview.json"):
@@ -304,6 +317,28 @@ preview_first = true
         require(self.api(live["live_url"])["revision"] == live["commit"], "Wrong live revision")
         return live
 
+    def railpack(self, baseline):
+        # Reuse the same source alias. No Dockerfile remains, so the existing
+        # auto builder has to use Railpack and the pinned BuildKit frontend.
+        run("git", "rm", "-q", "app.py", "Dockerfile", cwd=self.git)
+        for file in self.sample.with_name("preview-railpack").iterdir():
+            if file.is_file():
+                shutil.copyfile(file, self.git / file.name)
+        run("git", "add", ".", cwd=self.git)
+        run("git", "-c", "user.name=Preview", "-c", "user.email=preview@example.test",
+            "commit", "-qm", "railpack", cwd=self.git)
+        sha = run("git", "rev-parse", "HEAD", cwd=self.git)
+        start = time.monotonic()
+        request = self.cli("prepare", "garden", "--commit", sha)
+        elapsed = time.monotonic() - start
+        self.signed(request, "request")
+        require(request["commit"] == sha and request["live_id"] == baseline["id"] and
+                request["status"] == "requested" and set(request["checks"].values()) == {"passed"},
+                "Railpack handoff missing evidence")
+        require(self.api(request["url"])["revision"] == sha, "Railpack revision mismatch")
+        self.cli("destroy", request["id"], "--yes")
+        print(f"PASS Railpack Git to signed private API and worker review in {elapsed:.3f}s", flush=True)
+
     def exercise(self):
         first = self.commit("first")
         self.start()
@@ -316,13 +351,26 @@ preview_first = true
         require(short["commit"] == first and short["status"] == "ready" and not short["live_id"],
                 "Preview-first source did not stop at verification")
         self.ids.add(short["id"])
+        self.api(action="prepare", source="garden", expected_commit="0"*40, expected=400)
+        require(not any(p["source"] == "garden" for p in self.api()["previews"]),
+                "Revision mismatch created a candidate")
+        review = self.cli("prepare", "garden", "--commit", first)
+        self.signed(review, "request")
+        replay = self.api(action="prepare", source="garden", expected_commit=first)
+        require(replay["receipt"] == review["receipt"] and replay["live_id"] is None,
+                "Preparation replay duplicated a request or switched staging")
         a = self.stage(first)
+        require(a["id"] == review["id"], "Existing reviewed image was duplicated")
         self.api(a["live_url"], expected=400)
         a = self.promote(self.approve(a))
         self.api(action="destroy", id=a["id"], confirm=True, expected=400)
         print("PASS isolated stage, signed request/approval, exact image, idempotent promotion", flush=True)
         for label in ["bad-route", "bad-job", "migration"]:
-            bad = self.stage(self.commit(label), False)
+            sha = self.commit(label)
+            blocked = self.api(action="prepare", source="garden", expected_commit=sha)
+            require(blocked["status"] == "blocked" and not blocked["receipt"] and
+                    not blocked["approval_id"], "Blocked candidate received a request")
+            bad = self.stage(sha, False)
             if label == "bad-job":
                 require(bad["checks"]["route"] == "passed" and bad["checks"]["worker"] == "failed", "False worker success")
             if label == "migration":
@@ -353,6 +401,8 @@ preview_first = true
                 and self.api(a["live_url"])["revision"] == first, "Wrong recovery image or revision")
         print("PASS stale approval refused, restart, exact rollback, post-switch route and worker", flush=True)
         self.check_agents(a)
+        if os.getenv("KAIEN_TEST_RAILPACK") == "1":
+            self.railpack(a)
 
         def reclaimed():
             ident = short["id"]

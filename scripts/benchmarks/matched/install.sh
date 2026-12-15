@@ -26,7 +26,7 @@ case "$1" in
       sleep 1
     done
     exit 1 ;;
-  kaien) KAIEN_BENCH_VERSION=0.7.6-rc.1 bash fixture.sh kaien ;;
+  kaien) KAIEN_BENCH_VERSION=${KAIEN_BENCH_VERSION:-0.7.6-rc.1} bash fixture.sh kaien ;;
   dokploy)
     bash fixture.sh dokploy
     for i in {1..90}; do

@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import queue
 import re
+import signal
 import threading
 import time
 from urllib.request import urlopen
@@ -76,4 +77,14 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     if ROLE == "worker":
         threading.Thread(target=process, daemon=True).start()
-    ThreadingHTTPServer(("0.0.0.0", 8080 if ROLE == "api" else 8081), Handler).serve_forever()
+    # Docker sends SIGTERM to PID 1. Stop accepting requests, then wait for
+    # existing handlers instead of forcing the entire Docker stop timeout.
+    with ThreadingHTTPServer(("0.0.0.0", 8080 if ROLE == "api" else 8081), Handler) as server:
+        server.daemon_threads = False
+
+        def stop(*_):
+            # shutdown must run on a different thread from serve_forever.
+            threading.Thread(target=server.shutdown, daemon=True).start()
+
+        signal.signal(signal.SIGTERM, stop)
+        server.serve_forever(poll_interval=0.05)

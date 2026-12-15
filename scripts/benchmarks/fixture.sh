@@ -14,7 +14,7 @@ image() {
   printf '%s@%s' "${tag%:*}" "$digest"
 }
 version=${KAIEN_BENCH_VERSION:-0.6.0}
-[[ $version == 0.6.0 || $version == 0.7.6-rc.1 ]]
+[[ $version == 0.6.0 || $version == 0.7.6-rc.1 || $version == 0.9.0 ]]
 binary="$PWD/kaien-$version-linux-arm64/kaien"
 case "${1:-}" in
   prepare)

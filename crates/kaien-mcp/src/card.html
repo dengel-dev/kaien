@@ -152,7 +152,7 @@ function gitRows(git, publication) {
   row('Pinned settings','App name, branch, folder, Score file and runtime inputs')
   row('Rollback','Stops automatic updates until this source is approved and deployed again.')
 }
-function previewRows(data) {
+function previewRows(data, preparing) {
   title.textContent = 'Private preview'
   const labels = {
     building:'Building image', staged:'Awaiting checks', ready:'Checks passed', blocked:'Blocked',
@@ -173,6 +173,10 @@ function previewRows(data) {
     }
     footer.textContent = 'Use a configured alias to create a private preview. See the tool result for all IDs.'
     return
+  }
+  if (preparing) {
+    title.textContent = 'Private preview review'
+    row('Staging','This operation does not switch traffic.')
   }
   show(label(data.status),['blocked','expired'].includes(data.status))
   row('Project',data.source)
@@ -275,7 +279,7 @@ function render(result) {
   }
   if (!data || typeof data !== 'object') return
   if (operation.startsWith('preview ')) {
-    previewRows(data)
+    previewRows(data, name === 'kaien_preview_prepare')
     return
   }
   if (name === 'kaien_connection_status') {

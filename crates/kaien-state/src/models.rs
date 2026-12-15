@@ -708,6 +708,10 @@ pub struct KaienConfig {
     /// list the roots they are willing to expose.
     #[serde(default)]
     pub allowed_volume_roots: Vec<PathBuf>,
+    /// Exact app names for which local Docker runs a signal-forwarding init.
+    /// Leave other apps on the Docker daemon's own default.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub docker_init_apps: Vec<String>,
     #[serde(default)]
     pub project_sources: std::collections::BTreeMap<String, ProjectSource>,
     #[serde(default)]
@@ -795,6 +799,7 @@ impl Default for KaienConfig {
             admin_aliases: Vec::new(),
             trusted_proxies: Vec::new(),
             allowed_volume_roots: Vec::new(),
+            docker_init_apps: Vec::new(),
             project_sources: Default::default(),
             git_sources: Default::default(),
             preview_sources: Default::default(),

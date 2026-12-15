@@ -30,13 +30,31 @@ available for recovery.
 | KAIEN_PROXY_CACHE_MANIFEST | empty | One approved host and absolute Vite manifest path separated by = |
 | KAIEN_PROXY_CACHE_WARM | 0 | 0 (off), 1 (no encoding header), gzip or br |
 
-For a controlled trial set `KAIEN_PROXY_WORKERS=auto` and compare against
-four workers at identical load. Check upstream reuse, actual origin
-connections, tail latency, CPU and memory together. The
+## Choosing a worker count
+
+Start with four proxy workers, the default. For workloads close to the
+[48,000 requests/s TLS trial](https://kaien.dev/benchmarks/ovh#workers),
+try `KAIEN_PROXY_WORKERS=5` in staging if you have spare CPU. Compare it
+with four at the same offered load before changing a running service.
+
+On an eight-core Xeon E-2288G serving 1 KiB replies over 128 persistent
+connections, five workers passed 20 of 20 six-second windows. Four passed
+19 of 20. Both passed two five-minute runs. Across those long runs, five
+reduced mean p95 latency from 641 to 360.5 microseconds but increased
+controller CPU per valid reply from 78.67 to 89.90 microseconds. The
+generator missed 33 scheduled starts with five workers across all matched
+windows. These trials used an earlier build. Repeat them with the final
+package before relying on this profile.
+
+You can also compare `KAIEN_PROXY_WORKERS=auto` against four workers.
+Check upstream reuse, actual origin connections, missed starts, tail
+latency, CPU and memory together. The
 [dedicated benchmark](../scripts/benchmarks/proxy/README.md) includes
 worker-count, affinity and upstream pool comparisons. See the
 [0.8 dedicated results](proxy-benchmarks-08.md) for measured tradeoffs
 and the experimental PGO build.
+
+## Route updates and upstream reuse
 
 Each write builds a new route index and publishes it together with its cache
 generation using arc-swap. Readers use a stable snapshot. Writes copy the
@@ -56,6 +74,25 @@ The plaintext upstream pool uses a distinct group per normalized host.
 The destination socket remains part of the reuse key. Unchanged hosts
 retain their groups across route table updates. Removing and re-adding
 a host gives it a new group.
+
+## Draining a previous route
+
+When Kaien switches an app to a new upstream, the proxy tracks requests
+still using the old one. If the previous route is known and idle, cleanup
+can start immediately. If it is unknown, Kaien waits five seconds. The
+[Docker stop timeout](installation.md#docker-init-for-compatible-apps)
+is a separate ten seconds for local containers.
+
+If the old upstream is still in use after five seconds, Kaien logs
+`Cleanup deferred` and waits in the background for up to one more hour.
+A long stream or another route pointing to that upstream can keep it in
+use. Before deferred removal Kaien rechecks the active container IDs and
+server, including the agent identity for remote deployments.
+
+The background task does not survive a controller restart. If it times
+out, Kaien retains the old containers and logs a warning. After a restart
+or a cleanup warning, compare the serving route and current container IDs
+with the old revision before intervening.
 
 ## Single-task HTTP/1.1 relay
 

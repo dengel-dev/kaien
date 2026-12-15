@@ -104,6 +104,80 @@ pub async fn lock_app(app_id: Uuid) -> tokio::sync::OwnedMutexGuard<()> {
     lock.lock_owned().await
 }
 
+// A long response or upgraded socket can outlive the deployment. Recheck
+// ownership under the same lifecycle lock as deploy/stop before retiring
+// exact container IDs. Never retain a credential for a different agent.
+fn retire_when_idle(
+    drain: kaien_proxy::handle::Drain,
+    state: &StateStore,
+    app_id: Uuid,
+    ids: Vec<String>,
+    target: Retirement,
+) {
+    let state = state.clone();
+    tokio::spawn(async move {
+        if !drain.wait(Duration::from_secs(3600)).await {
+            tracing::warn!(%app_id, "Route still active after one hour. Retaining previous containers for inspection");
+            return;
+        }
+        let _guard = lock_app(app_id).await;
+        let result = async {
+            let app = state
+                .get_app(app_id)?
+                .ok_or_else(|| anyhow::anyhow!("app removed"))?;
+            let AppStatus::Running { container_ids, .. } = app.status else {
+                anyhow::bail!("app no longer running")
+            };
+            ensure!(
+                !container_ids.is_empty() && ids.iter().all(|id| !container_ids.contains(id)),
+                "runtime ownership changed"
+            );
+            match target {
+                Retirement::Local(docker) => {
+                    ensure!(app.server_id.is_none(), "server changed");
+                    stop_containers(&ids, &docker).await?;
+                }
+                Retirement::Remote {
+                    server,
+                    pin,
+                    client,
+                } => {
+                    ensure!(
+                        app.server_id == Some(server.id)
+                            && state.agent_key(server.id)?.as_ref() == Some(&pin)
+                            && state
+                                .get_server(server.id)?
+                                .is_some_and(|s| s.agent_url == server.agent_url
+                                    && s.agent_token == server.agent_token),
+                        "remote identity changed"
+                    );
+                    for id in ids {
+                        client.stop_container(&id).await?;
+                        client.remove_container(&id).await?;
+                    }
+                }
+            }
+            Ok::<(), anyhow::Error>(())
+        }
+        .await;
+        match result {
+            Ok(()) => info!(%app_id,"Deferred container cleanup completed"),
+            Err(error) => {
+                tracing::warn!(%app_id,%error,"Deferred container cleanup needs inspection")
+            }
+        }
+    });
+}
+
+enum Retirement {
+    Local(Docker),
+    Remote {
+        server: Box<kaien_state::models::Server>,
+        pin: String,
+        client: AgentClient,
+    },
+}
+
 /// Bounds how many deploys build at once across all apps.
 ///
 /// Builds are CPU, memory and disk heavy; unbounded parallelism exhausts a small
@@ -698,7 +772,8 @@ async fn run_deploy(
             return Err(error);
         }
     }
-    let old_addr = proxy.swap_upstream(&app.domain, new_addr).await;
+    let drain = proxy.swap_and_drain(&app.domain, new_addr).await;
+    let old_addr = drain.previous();
     *switched = true;
     let promote = async {
         if connected {
@@ -750,9 +825,12 @@ async fn run_deploy(
 
     // ── Step 5: Drain and remove old containers ───────────────────────────────
     let old_containers: Vec<String> = log.old_containers.clone();
-    if !old_containers.is_empty() {
-        log.append("Draining old containers...");
-        tokio::time::sleep(Duration::from_secs(5)).await;
+    if !old_containers.is_empty() && drain.wait(Duration::from_secs(5)).await {
+        log.append("Previous route drained.");
+        let old_containers: Vec<_> = old_containers
+            .into_iter()
+            .filter(|id| !new_containers.contains(id))
+            .collect();
         // Traffic already points at the new container, so a cleanup failure must
         // not fail the deploy — that would report a live, healthy release as
         // failed. Surface it and carry on.
@@ -763,6 +841,15 @@ async fn run_deploy(
                 e
             ));
         }
+    } else if !old_containers.is_empty() {
+        log.append("Previous route still active. Cleanup deferred until requests finish.");
+        retire_when_idle(
+            drain,
+            state,
+            app.id,
+            old_containers,
+            Retirement::Local(docker.clone()),
+        );
     }
 
     // ── Step 6: Persist state ─────────────────────────────────────────────────
@@ -1024,17 +1111,19 @@ async fn run_remote_deploy(
         anyhow::bail!("Agent signing key was revoked during deployment");
     }
     log.append("Switching traffic to remote server...");
-    let _old_addr = proxy.swap_upstream(&app.domain, new_addr).await;
+    let drain = proxy.swap_and_drain(&app.domain, new_addr).await;
     *switched = true;
 
     // Only after traffic has moved: drain and remove the previous
-    // container(s), same 5s grace as the local path. Non-fatal — the new
+    // container(s) after the last upstream lease expires. Non-fatal — the new
     // release is already live and healthy, and a cleanup failure here must
     // not report a working deploy as failed.
-    if !old_container_ids.is_empty() {
-        log.append("Draining old remote container(s)...");
-        tokio::time::sleep(Duration::from_secs(5)).await;
+    if !old_container_ids.is_empty() && drain.wait(Duration::from_secs(5)).await {
+        log.append("Previous remote route drained.");
         for old_id in &old_container_ids {
+            if response.container_id.as_ref() == Some(old_id) {
+                continue;
+            }
             if let Err(e) = client.stop_container(old_id).await {
                 log.append(&format!(
                     "Warning: could not stop old remote container {old_id}: {e}"
@@ -1047,6 +1136,19 @@ async fn run_remote_deploy(
                 ));
             }
         }
+    } else if !old_container_ids.is_empty() {
+        log.append("Previous remote route still active. Cleanup deferred until requests finish.");
+        retire_when_idle(
+            drain,
+            state,
+            app.id,
+            old_container_ids,
+            Retirement::Remote {
+                server: Box::new(server),
+                pin,
+                client,
+            },
+        );
     }
 
     let status = AppStatus::Running {
@@ -1198,6 +1300,97 @@ mod tests {
     use super::ensure_remote_deploy_can_honour_volumes;
     use kaien_state::models::{App, AppSource, AppStatus, BuildConfig, VolumeMount};
     use uuid::Uuid;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn deferred_remote_cleanup_obeys_leases_and_rechecks_ownership() {
+        use super::{retire_when_idle, AgentClient, HealthStatus, ReceiptSigner, Retirement};
+        use kaien_state::models::{Server, ServerStatus};
+        use std::time::Duration;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::time::timeout;
+
+        let dir = tempfile::tempdir().unwrap();
+        let db = kaien_state::StateStore::open(dir.path().join("kaien.db")).unwrap();
+        let pin = ReceiptSigner::load_or_create(&dir.path().join("key"))
+            .unwrap()
+            .key_id();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mut app = app_with(vec![]);
+        let server = Server {
+            id: app.server_id.unwrap(),
+            name: "test".into(),
+            hostname: "localhost".into(),
+            agent_url: format!("http://{}", listener.local_addr().unwrap()),
+            agent_token: "fixture".into(),
+            status: ServerStatus::Unknown,
+            last_seen: None,
+            created_at: chrono::Utc::now(),
+        };
+        db.add_server(&server).unwrap();
+        db.pin_agent_key(server.id, Some(&pin)).unwrap();
+        app.status = AppStatus::Running {
+            container_ids: vec!["live".into()],
+            since: chrono::Utc::now(),
+            health: HealthStatus::Healthy,
+        };
+        db.create_app(&app).unwrap();
+        let proxy = kaien_proxy::handle::ProxyHandle::new();
+        let a = "127.0.0.1:8081".parse().unwrap();
+        let b = "127.0.0.1:8082".parse().unwrap();
+        let schedule = |drain, id: &str| {
+            let client = AgentClient::new(server.agent_url.clone(), "fixture".into()).unwrap();
+            retire_when_idle(
+                drain,
+                &db,
+                app.id,
+                vec![id.to_string()],
+                Retirement::Remote {
+                    server: Box::new(server.clone()),
+                    pin: pin.clone(),
+                    client,
+                },
+            );
+        };
+        let quiet = async || {
+            assert!(timeout(Duration::from_millis(150), listener.accept())
+                .await
+                .is_err());
+        };
+        proxy.add_route("app.test,alias.test".into(), a).await;
+        schedule(proxy.swap_and_drain("app.test", b).await, "retired");
+        quiet().await;
+        proxy.remove_upstream("alias.test").await;
+        timeout(Duration::from_secs(5), async {
+            for (method, body) in [
+                ("POST /stop ", r#"{"container_id":"retired"}"#),
+                ("DELETE /container/retired ", ""),
+            ] {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut bytes = Vec::new();
+                while !bytes.ends_with(b"\r\n\r\n") {
+                    assert!(bytes.len() < 8192);
+                    bytes.push(stream.read_u8().await.unwrap());
+                }
+                assert!(bytes.starts_with(method.as_bytes()));
+                let mut data = vec![0; body.len()];
+                stream.read_exact(&mut data).await.unwrap();
+                assert_eq!(data, body.as_bytes());
+                stream
+                    .write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+                    .await
+                    .unwrap();
+            }
+        })
+        .await
+        .unwrap();
+        schedule(proxy.swap_and_drain("app.test", a).await, "live");
+        quiet().await;
+        proxy.add_route("alias.test".into(), a).await;
+        schedule(proxy.swap_and_drain("app.test", b).await, "retired");
+        db.pin_agent_key(server.id, None).unwrap();
+        proxy.remove_upstream("alias.test").await;
+        quiet().await;
+    }
 
     #[test]
     fn rollback_restores_verified_git_identity_without_approvals() {

@@ -158,6 +158,8 @@ fn host_for(r: &pingora_http::RequestHeader) -> &str {
 
 #[derive(Default)]
 struct Request {
+    // Includes upgrades and streaming responses until Pingora drops the context.
+    _origin: Option<Arc<()>>,
     started: Option<Instant>,
     // Only the elected cache-fill leader needs storage for a reservation,
     // a response head and an accumulating body. Ordinary requests, hits,
@@ -389,17 +391,20 @@ impl pingora_proxy::ProxyHttp for KaienProxy {
     async fn upstream_peer(
         &self,
         session: &mut pingora_proxy::Session,
-        _ctx: &mut Request,
+        ctx: &mut Request,
     ) -> pingora_core::Result<Box<pingora_core::upstreams::peer::HttpPeer>> {
         // Deliberately no per-request header logging here: it wrote Authorization,
         // Cookie and webhook credentials into the journal for every request.
         let host = normalize_host(host_for(session.req_header()));
         let path = session.req_header().uri.path();
 
-        let resolved = self.routes.load().upstream(&host, path);
+        let resolved = self.routes.load().acquire(&host, path);
 
         match resolved {
-            Some((addr, group)) => Ok(plaintext_peer(addr, group, self.idle)),
+            Some(((addr, group), lease)) => {
+                ctx._origin = Some(lease);
+                Ok(plaintext_peer(addr, group, self.idle))
+            }
             None => {
                 tracing::debug!("No route for host '{}'", host);
                 Err(pingora_core::Error::new(

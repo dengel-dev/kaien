@@ -34,6 +34,10 @@ enum Action {
     Create {
         source: String,
     },
+    Prepare {
+        source: String,
+        expected_commit: String,
+    },
     Inspect {
         id: Uuid,
     },
@@ -149,7 +153,13 @@ fn key(s: &AppState) -> Result<ReceiptSigner> {
         .map_err(|_| anyhow!("Cannot access controller receipt key"))
 }
 
-async fn stage(s: &AppState, a: &Actor, alias: &str, automatic: bool) -> Result<Value> {
+async fn stage(
+    s: &AppState,
+    a: &Actor,
+    alias: &str,
+    automatic: bool,
+    expected: Option<&str>,
+) -> Result<Value> {
     let (cfg, git, _) = source(s, alias)?;
     let checkout = git_project::resolve(git)
         .await
@@ -158,6 +168,13 @@ async fn stage(s: &AppState, a: &Actor, alias: &str, automatic: bool) -> Result<
         .as_str()
         .context("Missing revision")?
         .to_owned();
+    // Check the actual frozen checkout before lookup, build or ledger writes.
+    if let Some(expected) = expected {
+        ensure!(
+            commit == expected,
+            "Source revision changed. Review the current commit"
+        );
+    }
     let policy_hash = digest(&cfg)?;
     let fingerprint = digest(&(&policy_hash, &commit))?;
     let mut db = Ledger::read(s)?;
@@ -427,14 +444,107 @@ async fn switch(s: &AppState, db: &mut Ledger, id: Uuid, who: &str, rollback: bo
     db.save(s)
 }
 
+// Caller holds preview_lock across checkout, staging, verification and signing.
+// A retry must never revoke an existing approval or change staging traffic.
+async fn prepare_review(
+    s: &AppState,
+    a: &Actor,
+    id: Uuid,
+    alias: &str,
+    expected: &str,
+) -> Result<Value> {
+    let who = identity(a)?;
+    let mut db = Ledger::read(s)?;
+    let mut p = db
+        .items
+        .get(&id)
+        .filter(|p| visible(p, a))
+        .context("Unknown preview")?
+        .clone();
+    let t = db.target(alias);
+    ensure!(
+        p.commit == expected
+            && p.source == alias
+            && active(&p, &t)
+            && t.pending.is_none()
+            && !protected(&p, &t)
+            && t.latest == Some(id),
+        "Review the latest unexpired candidate"
+    );
+    recheck_policy(s, &p)?;
+    match p.status.as_str() {
+        "requested" | "approved" => {
+            let action = if p.status == "approved" {
+                "approve"
+            } else {
+                "request"
+            };
+            p.guard(&t, &key(s)?, p.approval_id.as_deref(), action)?;
+            ensure!(
+                p.previous_revision == observed_baseline(s, &db, &p, &t).await?,
+                "Serving revision changed. Review again"
+            );
+            return Ok(p.view(&db));
+        }
+        "staged" | "ready" | "blocked" => (),
+        _ => bail!("Candidate is no longer available for review"),
+    }
+    verify_item(s, &mut p, &who).await;
+    db.items.insert(id, p.clone());
+    db.save(s)?;
+    if p.status == "blocked" {
+        return Ok(p.view(&db));
+    }
+    // A build can take minutes. Refuse to request approval if the branch
+    // has advanced during that time. The signed image always stays pinned.
+    let (_, git, _) = source(s, alias)?;
+    let checkout = git_project::resolve(git)
+        .await
+        .map_err(|_| anyhow!("Could not recheck reviewed Git source"))?;
+    ensure!(
+        checkout.identity["commit"] == expected,
+        "Source revision changed. Review the current commit"
+    );
+    p.previous_revision = observed_baseline(s, &db, &p, &t).await?;
+    ensure!(p.expires_at > Utc::now(), "Preview expired before review");
+    p.request(&t, &key(s)?, &who)?;
+    p.event("requested", &who);
+    db.items.insert(id, p.clone());
+    db.save(s)?;
+    Ok(p.view(&db))
+}
+
 async fn mutate(s: &AppState, a: &Actor, r: Action) -> Result<Value> {
     use Capability::*;
     let who = identity(a)?;
     let _guard = s.preview_lock.lock().await;
     let (id, cap) = match &r {
+        Action::Prepare {
+            source,
+            expected_commit,
+        } => {
+            for capability in [
+                PreviewInspect,
+                PreviewCreate,
+                PreviewVerify,
+                PromotionRequest,
+            ] {
+                require(a, capability)?;
+            }
+            ensure!(
+                expected_commit.len() == 40
+                    && expected_commit
+                        .bytes()
+                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
+                "Expected the full lowercase Git commit"
+            );
+            let staged = stage(s, a, source, false, Some(expected_commit)).await?;
+            let id = serde_json::from_value(staged["id"].clone()).context("Missing preview ID")?;
+            return prepare_review(s, a, id, source, expected_commit).await;
+        }
         Action::Create { source } => {
             require(a, PreviewCreate)?;
-            return stage(s, a, source, false).await;
+            return stage(s, a, source, false, None).await;
         }
         Action::Verify { id } => (*id, PreviewVerify),
         Action::Request { id } => (*id, PromotionRequest),
@@ -593,6 +703,7 @@ pub async fn execute(s: &AppState, a: &Actor, args: Value) -> Result<Value> {
             // A disconnected client must not cancel a cutover or resource cleanup.
             let (s, a) = (s.clone(), a.clone());
             let action = match r {
+                Action::Prepare { .. } => "prepare",
                 Action::Create { .. } => "create",
                 Action::Verify { .. } => "verify",
                 Action::Request { .. } => "request",
@@ -738,7 +849,7 @@ pub async fn watch(s: AppState) {
             for (name, cfg) in &s.config.preview_sources {
                 if cfg.preview_first {
                     let _guard = s.preview_lock.lock().await;
-                    if stage(&s, &Actor::Cli, name, true).await.is_err() {
+                    if stage(&s, &Actor::Cli, name, true, None).await.is_err() {
                         tracing::warn!(source = name, "Preview stage deferred");
                     }
                 }

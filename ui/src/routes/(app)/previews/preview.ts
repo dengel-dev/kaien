@@ -17,7 +17,26 @@ export type Check = keyof typeof checks;
 export type Status = keyof typeof stages;
 export type Source = { name: string; repository: string; branch: string; preview_first: boolean };
 type Event = { action: string; actor: string; at: string };
-type Receipt = { payload: Event & { id: string; source: string; commit: string; image_digest: string; config_hash: string; previous_live_id: string | null; approval_id: string | null; environment: string; migration: string }; signing_key_id: string; signature: string };
+type Receipt = {
+	payload: Event & {
+		type?: string;
+		repository?: string;
+		expires_at?: string;
+		verified_job?: string | null;
+		checks?: Partial<Record<Check, string>>;
+		id: string;
+		source: string;
+		commit: string;
+		image_digest: string;
+		config_hash: string;
+		previous_live_id: string | null;
+		approval_id: string | null;
+		environment: string;
+		migration: string;
+	};
+	signing_key_id: string;
+	signature: string;
+};
 export type Preview = {
 	id: string;
 	source: string;
@@ -30,6 +49,7 @@ export type Preview = {
 	expires_at: string;
 	status: Status;
 	checks: Partial<Record<Check, 'passed' | 'failed' | 'inconclusive'>>;
+	verified_job?: string | null;
 	approval_id: string | null;
 	live_id: string | null;
 	live_commit: string | null;
@@ -112,6 +132,30 @@ export function availability(item: Preview, now: number) {
 		rollback: live && safe && item.status === 'live' && item.id !== item.rollback_id && !!item.rollback_id && uuid.test(item.rollback_id) && !item.rollback_reason,
 		destroy: !expired && !retained && !['destroyed', 'building', 'live'].includes(item.status)
 	};
+}
+
+export const reviewedCommit = /^[0-9a-f]{40}$/;
+
+export function preparation(source: Source, commit: string) {
+	if (!/^[a-zA-Z0-9-]{1,63}$/.test(source.name) || !reviewedCommit.test(commit)) {
+		throw new Error('Choose a preview source and enter the full reviewed Git commit.');
+	}
+	return { action: 'prepare', source: source.name, expected_commit: commit } as const;
+}
+
+// Only the controller authenticates the receipt. This consistency check keeps
+// a stale response or a different candidate out of the review path.
+export function matchesPreparation(item: Preview, source: Source, commit: string, now = Date.now()) {
+	if (!isPreview(item) || !reviewedCommit.test(commit) || item.source !== source.name ||
+		item.repository !== source.repository || item.commit !== commit || !item.checks ||
+		typeof item.checks !== 'object' || Array.isArray(item.checks)) return false;
+	const allowed = availability(item, now);
+	if (item.status === 'blocked') return item.approval_id === null && !item.receipt && !allowed.retained;
+	const proof = item.receipt?.payload;
+	return (allowed.approve || allowed.promote) && proof?.type === 'kaien-preview-v1' &&
+		proof.repository === source.repository && proof.expires_at === item.expires_at &&
+		!!item.verified_job && proof.verified_job === item.verified_job &&
+		outcomes(item).every(({ key, verdict }) => proof.checks?.[key] === verdict);
 }
 
 export function command(item: Preview, action: Operation, confirmed = false, now = Date.now()) {

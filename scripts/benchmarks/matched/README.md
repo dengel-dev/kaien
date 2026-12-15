@@ -181,3 +181,43 @@ repeating the experiment.
 coollabsio/coolify-helper:1.0.19 sha256:b0cf60e6d6ecc73696811fe105d7b187b0fa387bd8ec62c647177420daf42bad
 coollabsio/sentinel:1.1.5 sha256:b3ee40d4d00b508c1018e67dc6a9e5693d0027b117f560c9fb003f464879243e
 ```
+
+## December 14 rerun with the 0.9.0 candidate
+
+Use the prebuilt image protocol above. The ARM64 controller for this run
+was built from the revised 0.9.0 candidate with the embedded UI, with
+CARGO_PROFILE_RELEASE_STRIP=debuginfo and cargo zigbuild --release --locked
+--target aarch64-unknown-linux-gnu -p kaien-core --bin kaien. The measured
+executable had SHA-256
+11d15d0994f1d0ed4ba2966deabd0f6a38b908749267db1d80007aef4b2bebb5.
+This is a local candidate measurement. No signed release is implied.
+
+Put the new binary at bench/kaien-0.9.0-linux-arm64/kaien in its own
+guest, with the execute bit set. For the Kaien fixture use this command
+in place of the previous install line.
+
+    guest env KAIEN_BENCH_VERSION=0.9.0 bash bench/matched/install.sh kaien
+
+For this campaign the template was stopped before cloning the disk.
+Each server used a separate copy on Lima user-v2 with the same load guest.
+The order was Kaien, Dokploy, Coolify, Compose, Dokku. The Compose version
+was 2.26.1. Coolify used Traefik v3.8 with digest
+sha256:2726607832a1f9475c4b011547ccc27bba3d29bca70841696e46fd3f3cdaf267.
+The helper and sentinel digests matched the list above.
+
+The first Dokku attempt stopped before change seven when Docker no longer
+had the v1 tag. Its local registry still returned the exact same image ID.
+The harness now pulls the requested version from that registry before each
+Dokku publication, outside the measured interval. The report uses only the
+complete run from a fresh VM. Never concatenate trials from the two runs.
+
+To reproduce the website report, from the repository root run
+
+    python3 -B scripts/benchmarks/matched/analyze.py site/src/evidence/*.jsonl
+    python3 -B site/capture.py site/src/evidence
+    git diff --exit-code -- site/src/campaign.json site/src/evidence
+
+Compare only the platforms in this run. The older samples in the matched
+directory belong to 0.7.6-rc.1. Keep the two sets separate. Working-set
+memory excludes inactive file pages. CPU and throughput in these short,
+shared-machine windows are diagnostics and cannot establish capacity.

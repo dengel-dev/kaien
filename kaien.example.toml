@@ -22,6 +22,13 @@ domain = "kaien.example.com"
 # Empty by default, so an instance never inherits another operator's domain.
 # admin_aliases = ["kaien.example.net"]
 
+# Recommended for compatible local Docker apps. Opt in by exact name.
+# Skip apps that need PID 1 or already run an init such as Tini.
+# Omitted apps inherit the Docker daemon setting. See docs/installation.md.
+# Restart Kaien and redeploy each app. The old container keeps its original
+# behavior until replaced. Compose and remote agents manage their own init.
+# docker_init_apps = ["api", "worker"]
+
 # The directory where SQLite state, repos, and TLS certs are stored
 data_dir = "/etc/kaien/data"
 docker_socket = "/var/run/docker.sock"

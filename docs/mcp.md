@@ -13,7 +13,7 @@ preference is local to the host profile when storage is available.
 Use Developer to inspect hashes and identifiers. Both views show
 service approvals, unknown pricing and missing input names.
 
-All 44 tools advertise the Dengel icon and a shared
+All 45 tools advertise the Dengel icon and a shared
 [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview)
 view at `ui://kaien/result-v1.html`. Hosts that support this extension can
 read the HTML through `resources/read` and display it in a sandbox.
@@ -77,6 +77,7 @@ To expose it on a real hostname, set `KAIEN_MCP_BIND_ADDR` and make sure the nam
 | `kaien_preview_inspect` | preview_inspect | Read a preview, its evidence, staging baseline and recovery limits |
 | `kaien_preview_open` | preview_inspect | Fetch a private response sample under this identity |
 | `kaien_preview_create` | preview_create | Build or reuse an expiring preview from a configured source alias |
+| `kaien_preview_prepare` | preview_inspect + preview_create + preview_verify + promotion_request | Prepare an exact Git commit for independent review, leaving traffic unchanged |
 | `kaien_preview_verify` | preview_verify | Run the three checks and invalidate any pending request or approval |
 | `kaien_preview_request` | promotion_request | Request staging promotion for the tested image |
 | `kaien_preview_approve` | promotion_approve | Independently approve the exact request |
@@ -129,12 +130,45 @@ from independent approval. The controller checks the calling agent and the
 preview owner on every operation. Switching between Guided and Developer
 changes the display only.
 
+### Prepare a reviewed commit
+
+For an agent that knows the exact reviewed revision, use one call to
+`kaien_preview_prepare`. Select an operator-configured alias from
+`kaien_preview_list` and supply the full lowercase Git commit. The
+controller uses the configured repository and branch for Dengel Git,
+GitHub or local Git. It refuses to substitute a newer branch tip for
+your reviewed commit.
+
+```json
+{
+  "expected_commit": "a012345678a012345678a012345678a012345678",
+  "source": "garden"
+}
+```
+
+Preparation requires all four grants in the tool table. It builds or
+reuses a private preview, runs the checks and requests review when
+eligible. Inspect the returned status even when the tool call succeeds.
+
+- `requested` means the signed evidence is ready for independent review.
+  Compare `commit` with the reviewed revision. Give the reviewer the
+  preview ID, exact `approval_id`, checks and receipt.
+- `blocked` means the agent must stop. Inspect each check and the migration
+  assessment before attempting a new review.
+- `approved` on replay reflects an existing approval. Preparation never
+  approves a request, promotes an image or switches traffic.
+
+If the commit changed, review the new revision before trying again.
+Keep approval and execution credentials separate from the preparer.
+
+### Perform individual operations
+
 1. Call `kaien_preview_list` with `{}` to find configured aliases. Pass a
    `source` alias to `kaien_preview_create`. The resulting private preview
    expires. Creating it leaves the serving release untouched.
 2. Use its `id` with `kaien_preview_open` for a response sample or
-   `kaien_preview_inspect` for saved evidence. Only `kaien_preview_verify`
-   runs the route, worker round-trip and runtime identity checks. Treat
+   `kaien_preview_inspect` for saved evidence. Use `kaien_preview_verify`
+   to run the route, worker round-trip and runtime identity checks. Treat
    failed and inconclusive results separately. Neither authorizes promotion.
 3. After successful verification, call `kaien_preview_request` with `id`.
    Give a separate reviewer the exact returned `approval_id`. Review the

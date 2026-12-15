@@ -8,7 +8,7 @@ keyring outside the download directory.
 
 ```sh
 # Substitute the published version and architecture.
-archive=kaien-0.8.0-linux-x86_64.tar.gz
+archive=kaien-0.9.0-linux-x86_64.tar.gz
 gpgv --keyring /etc/kaien-release.gpg "$archive.asc" "$archive" || exit 1
 test "$(cat "$archive.sha256")" = "$(sha256sum "$archive")" || exit 1
 mkdir -m 700 bundle && tar -xzf "$archive" -C bundle || exit 1
@@ -22,6 +22,33 @@ The default is the portable Linux controller for that architecture. Use
 `sudo sh ./install.sh --agent .` to install the separate fleet agent
 on its target host. These commands replace one binary in /usr/local/bin.
 They do not change configuration, credentials or running services.
+
+## Docker init for compatible apps
+
+We recommend Docker init for local Docker apps that can run as a child
+process and do not already include an init such as Tini or dumb-init.
+Skip apps that require PID 1. Compose and remote agents manage their own
+settings. This option is opt-in and requires a controller with
+`docker_init_apps` support (tested on candidate `2b97f5c`).
+
+In staging, add exact app names at the top level of `kaien.toml`, before
+any table headers. Apps outside the list inherit the Docker daemon setting.
+
+```toml
+docker_init_apps = ["api", "worker"]
+```
+
+Restart Kaien and redeploy each selected app. Check the new container with
+`docker inspect --format '{{.HostConfig.Init}}' CONTAINER` and expect
+`true`. The old container still uses its original shutdown behavior.
+Deploy again under load and test rollback. Verify that in-flight requests
+finish and jobs shut down safely. To undo, remove the names, restart
+Kaien and redeploy.
+
+[Docker init](https://docs.docker.com/reference/cli/docker/container/run/#init)
+forwards signals and reaps children. Apps still need their own cleanup logic.
+Kaien keeps its drain checks and ten-second stop timeout. See the
+[measured shutdown times](https://kaien.dev/benchmarks/ovh#docker-init).
 
 ## Optional x86-64-v3 controller
 
@@ -58,7 +85,7 @@ cargo build --locked --release -p kaien-core -p kaien-agent --bins
 target/release/kaien --version
 scripts/test-install.sh
 python3 scripts/test-package-linux.py
-python3 scripts/package-linux.py --version 0.8.0 --arch x86_64 \
+python3 scripts/package-linux.py --version 0.9.0 --arch x86_64 \
   --bin-dir target/release --output dist --notices /path/to/THIRD-PARTY-NOTICES.txt \
   --v3 /path/to/qualified/kaien-trained --sign-key "$SIGNING_FINGERPRINT"
 ```

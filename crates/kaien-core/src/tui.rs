@@ -174,6 +174,28 @@ struct Dashboard {
 }
 
 impl Dashboard {
+    fn new(api: Operator, view: View) -> Self {
+        Self {
+            api,
+            view,
+            preference_error: false,
+            overview: None,
+            project: None,
+            previews: None,
+            connected_app: None,
+            apps: Vec::new(),
+            selection: ListState::default(),
+            tab: Tab::Details,
+            content: String::new(),
+            message: String::new(),
+            failed: false,
+            scroll: 0,
+            input: None,
+            stream: None,
+            pending: Vec::new(),
+        }
+    }
+
     fn fail(&mut self, message: String) {
         self.message = message;
         self.failed = true;
@@ -205,7 +227,7 @@ impl Dashboard {
         if area.width < 44 || area.height < 12 {
             frame.render_widget(
                 Paragraph::new(vec![
-                    Line::styled("Kaien by Dengel", accent),
+                    Line::styled("Kaien", accent),
                     Line::raw("Resize to 44 x 12 or larger."),
                     Line::styled("q Quit", muted),
                 ]),
@@ -262,13 +284,12 @@ impl Dashboard {
                 Paragraph::new(vec![
                     Line::raw(""),
                     Line::styled("  Kaien", accent),
-                    Line::raw("  by Dengel"),
                     Line::styled(concat!("  v", env!("CARGO_PKG_VERSION")), muted),
                 ]),
                 wordmark,
             );
         } else {
-            frame.render_widget(Line::styled("Kaien by Dengel", accent), header);
+            frame.render_widget(Line::styled("Kaien", accent), header);
         }
         if let Some(panel) = &mut self.previews {
             panel.draw(frame, apps, detail, footer, color, guided);
@@ -849,25 +870,7 @@ pub async fn run(api: Operator, view: View) -> Result<()> {
         io::stdin().is_terminal() && io::stdout().is_terminal(),
         "kaien tui requires a terminal"
     );
-    let mut dashboard = Dashboard {
-        api,
-        view,
-        preference_error: false,
-        overview: None,
-        project: None,
-        previews: None,
-        connected_app: None,
-        apps: Vec::new(),
-        selection: ListState::default(),
-        tab: Tab::Details,
-        content: String::new(),
-        message: String::new(),
-        failed: false,
-        scroll: 0,
-        input: None,
-        stream: None,
-        pending: Vec::new(),
-    };
+    let mut dashboard = Dashboard::new(api, view);
     dashboard.refresh().await?;
     terminal::enable_raw_mode()?;
     let _restore = RestoreTerminal;
@@ -947,8 +950,36 @@ impl Drop for RestoreTerminal {
 }
 
 #[cfg(test)]
-mod service_tests {
+mod tests {
     use super::*;
+
+    #[test]
+    fn header_uses_kaien_alone_in_every_layout() {
+        let api = Operator::with_config(&kaien_state::KaienConfig::default()).unwrap();
+        let mut dashboard = Dashboard::new(api, View::Guided);
+        for (width, height, color) in [
+            (93, 25, true),
+            (93, 25, false),
+            (60, 18, true),
+            (40, 10, true),
+        ] {
+            let backend = ratatui::backend::TestBackend::new(width, height);
+            let mut terminal = Terminal::new(backend).unwrap();
+            terminal.draw(|frame| dashboard.draw(frame, color)).unwrap();
+            let rendered: String = terminal
+                .backend()
+                .buffer()
+                .content
+                .iter()
+                .map(|cell| cell.symbol())
+                .collect();
+            assert!(rendered.contains("Kaien"));
+            assert!(!rendered.contains("by Dengel"));
+            if color && width == 93 {
+                assert!(rendered.contains(concat!("v", env!("CARGO_PKG_VERSION"))));
+            }
+        }
+    }
 
     #[test]
     fn score_preview_loads_only_bounded_local_files_and_redacts_values() {

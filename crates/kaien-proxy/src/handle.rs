@@ -2,7 +2,36 @@ use crate::routing::RouteSnapshot;
 use arc_swap::{ArcSwap, Guard};
 use std::collections::HashMap;
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
+use std::time::Duration;
+
+/// A weak reference never keeps an old origin alive. Readers of a snapshot
+/// loaded before the swap keep it alive until they acquire their own lease.
+pub struct Drain {
+    previous: Option<SocketAddr>,
+    leases: Vec<Weak<()>>,
+    unknown: bool,
+}
+
+impl Drain {
+    pub fn previous(&self) -> Option<SocketAddr> {
+        self.previous
+    }
+
+    pub async fn wait(&self, timeout: Duration) -> bool {
+        if self.unknown {
+            tokio::time::sleep(Duration::from_secs(5).min(timeout)).await;
+        }
+        let deadline = tokio::time::Instant::now() + timeout;
+        while self.leases.iter().any(|lease| lease.strong_count() > 0) {
+            if tokio::time::Instant::now() >= deadline {
+                return false;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        true
+    }
+}
 use tokio::sync::Mutex;
 
 /// Readers see either the entire previous route set or the entire new one.
@@ -10,7 +39,7 @@ use tokio::sync::Mutex;
 #[derive(Default)]
 pub struct RouteTable {
     current: ArcSwap<RouteSnapshot>,
-    writer: Mutex<()>,
+    writer: Mutex<HashMap<SocketAddr, Weak<()>>>,
 }
 
 impl RouteTable {
@@ -23,12 +52,20 @@ impl RouteTable {
         self.current.load()
     }
 
-    async fn update<T>(&self, edit: impl FnOnce(&mut HashMap<String, SocketAddr>) -> T) -> T {
-        let _writer = self.writer.lock().await;
+    async fn update<T>(
+        &self,
+        edit: impl FnOnce(&RouteSnapshot, &mut HashMap<String, SocketAddr>) -> T,
+    ) -> T {
+        let mut registry = self.writer.lock().await;
         let previous = self.current.load_full();
         let mut entries = (*previous.entries).clone();
-        let result = edit(&mut entries);
-        self.current.store(Arc::new(previous.updated(entries)));
+        let result = edit(&previous, &mut entries);
+        // An immediate rollback (A -> B -> A) can restore an origin with
+        // live streams from its first generation. Preserve those leases,
+        // without keeping any retired endpoint alive from the writer.
+        registry.retain(|_, token| token.strong_count() > 0);
+        let next = previous.with_registry(entries, &mut registry);
+        self.current.store(Arc::new(next));
         result
     }
 }
@@ -63,21 +100,33 @@ impl ProxyHandle {
     /// Atomically swap the upstream for a domain and return the first old
     /// upstream for draining.
     pub async fn swap_upstream(&self, domain: &str, addr: SocketAddr) -> Option<SocketAddr> {
+        self.swap_and_drain(domain, addr).await.previous()
+    }
+
+    pub async fn swap_and_drain(&self, domain: &str, addr: SocketAddr) -> Drain {
         self.routes
-            .update(|routes| {
-                let mut old = None;
+            .update(|snapshot, routes| {
+                let mut previous = None;
+                let mut leases = Vec::new();
                 for key in normalized_keys(domain) {
-                    let previous = routes.insert(key, addr);
-                    old = old.or(previous);
+                    if let Some(&old) = snapshot.entries.get(&key) {
+                        previous.get_or_insert(old);
+                        leases.push(Arc::downgrade(&snapshot.leases[&old]));
+                    }
+                    routes.insert(key, addr);
                 }
-                old
+                Drain {
+                    previous,
+                    unknown: leases.is_empty(),
+                    leases,
+                }
             })
             .await
     }
 
     pub async fn remove_upstream(&self, domain: &str) {
         self.routes
-            .update(|routes| {
+            .update(|_, routes| {
                 for key in normalized_keys(domain) {
                     routes.remove(&key);
                 }
@@ -88,7 +137,7 @@ impl ProxyHandle {
     /// Replace all routes for an app in one publication, with no missing-route window.
     pub async fn replace_routes(&self, old_domain: &str, new_domain: &str, addr: SocketAddr) {
         self.routes
-            .update(|routes| {
+            .update(|_, routes| {
                 for key in normalized_keys(old_domain) {
                     routes.remove(&key);
                 }
@@ -139,6 +188,53 @@ impl Default for ProxyHandle {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn drain_tracks_old_streams_across_unrelated_publications() {
+        let handle = ProxyHandle::new();
+        let a = "127.0.0.1:8000".parse().unwrap();
+        let b = "127.0.0.1:8001".parse().unwrap();
+        handle.add_route("app.test,api.test/p".into(), a).await;
+        let old = handle.routes.load();
+        handle.add_route("other.test".into(), b).await;
+        let drain = handle.swap_and_drain("app.test,api.test/p", b).await;
+        assert_eq!(drain.previous(), Some(a));
+        assert!(!drain.wait(Duration::ZERO).await);
+        let (_, stream) = old.acquire("api.test", "/p/get").unwrap();
+        drop(old);
+        assert!(!drain.wait(Duration::ZERO).await);
+        let (key, _new) = handle.routes.load().acquire("app.test", "/").unwrap();
+        assert_eq!(key.0, b);
+        drop(stream);
+        assert!(drain.wait(Duration::ZERO).await);
+    }
+
+    #[tokio::test]
+    async fn rollback_preserves_pre_switch_requests() {
+        let handle = ProxyHandle::new();
+        let a = "127.0.0.1:8000".parse().unwrap();
+        let b = "127.0.0.1:8001".parse().unwrap();
+        handle.add_route("app.test".into(), a).await;
+        let (_, stream) = handle.routes.load().acquire("app.test", "/").unwrap();
+        handle.swap_upstream("app.test", b).await;
+        handle.swap_upstream("app.test", a).await;
+        let drain = handle.swap_and_drain("app.test", b).await;
+        assert!(!drain.wait(Duration::ZERO).await);
+        drop(stream);
+        assert!(drain.wait(Duration::ZERO).await);
+    }
+
+    #[tokio::test]
+    async fn drain_does_not_retire_an_origin_with_a_live_alias() {
+        let handle = ProxyHandle::new();
+        let a = "127.0.0.1:8000".parse().unwrap();
+        let b = "127.0.0.1:8001".parse().unwrap();
+        handle.add_route("a.test,b.test".into(), a).await;
+        let drain = handle.swap_and_drain("a.test", b).await;
+        assert!(!drain.wait(Duration::ZERO).await);
+        handle.remove_upstream("b.test").await;
+        assert!(drain.wait(Duration::ZERO).await);
+    }
 
     #[tokio::test]
     async fn replace_routes_removes_stale_paths_and_adds_declared_paths() {

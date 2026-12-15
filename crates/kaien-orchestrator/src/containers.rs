@@ -136,6 +136,22 @@ pub async fn start_containers(
     start_with_services(image, app, log_id, docker, env, config, Vec::new()).await
 }
 
+fn local_host_config(app: &App, config: &kaien_state::models::KaienConfig) -> Result<HostConfig> {
+    let mounts = volume_mounts(app, &config.allowed_volume_roots)?;
+    let memory_bytes = app.memory_limit_mb.map(|mb| i64::from(mb) * 1024 * 1024);
+    Ok(HostConfig {
+        network_mode: Some(KAIEN_NETWORK.to_string()),
+        mounts,
+        init: config.docker_init_apps.contains(&app.name).then_some(true),
+        // Equal `memory` and `memory_swap` = no swap, so the cap is real.
+        // `None` leaves both unset: an uncapped app's container is
+        // unchanged.
+        memory: memory_bytes,
+        memory_swap: memory_bytes,
+        ..Default::default()
+    })
+}
+
 pub(crate) async fn start_with_services(
     image: &str,
     app: &App,
@@ -192,27 +208,12 @@ pub(crate) async fn start_with_services(
         }
     }
 
-    // Computed before `config` is shadowed below, while it still names the
-    // KaienConfig that carries the allowed roots.
-    let mounts = volume_mounts(app, &config.allowed_volume_roots)?;
-
-    let memory_bytes = app.memory_limit_mb.map(|mb| i64::from(mb) * 1024 * 1024);
-
     let config = ContainerCreateBody {
         image: Some(image.to_string()),
         labels: Some(labels),
         env,
         networking_config,
-        host_config: Some(HostConfig {
-            network_mode: Some(KAIEN_NETWORK.to_string()),
-            mounts,
-            // Equal `memory` and `memory_swap` = no swap, so the cap is real.
-            // `None` leaves both unset: an uncapped app's container is
-            // unchanged.
-            memory: memory_bytes,
-            memory_swap: memory_bytes,
-            ..Default::default()
-        }),
+        host_config: Some(local_host_config(app, config)?),
         ..Default::default()
     };
 
@@ -517,6 +518,17 @@ mod tests {
             updated_at: chrono::Utc::now(),
             last_deployed_at: None,
         }
+    }
+
+    #[test]
+    fn init_is_opt_in_for_exact_local_app_names_only() {
+        let app = test_app(vec![]);
+        let mut config = kaien_state::models::KaienConfig::default();
+        assert_eq!(local_host_config(&app, &config).unwrap().init, None);
+        config.docker_init_apps = vec!["test".into(), "test-app-old".into(), "*".into()];
+        assert_eq!(local_host_config(&app, &config).unwrap().init, None);
+        config.docker_init_apps.push(app.name.clone());
+        assert_eq!(local_host_config(&app, &config).unwrap().init, Some(true));
     }
 
     /// The property that matters most: an app with no volumes must not just

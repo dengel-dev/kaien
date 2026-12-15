@@ -44,6 +44,14 @@ pub(crate) enum Action {
     List,
     /// Build or reuse a private preview for a configured source alias
     Create { source: String },
+    /// Build and verify an exact commit and request review without promoting
+    Prepare {
+        /// Configured source alias from preview list
+        source: String,
+        /// Full reviewed Git commit, 40 lowercase hexadecimal characters
+        #[arg(long)]
+        commit: String,
+    },
     /// Read the preview, current checks and release identity
     Inspect { id: Uuid },
     /// Read the preview's private response through the authenticated controller
@@ -80,6 +88,7 @@ impl Action {
         match self {
             Self::List => "list",
             Self::Create { .. } => "create",
+            Self::Prepare { .. } => "prepare",
             Self::Inspect { .. } => "inspect",
             Self::Open { .. } => "open",
             Self::Verify { .. } => "verify",
@@ -93,7 +102,7 @@ impl Action {
 
     fn id(&self) -> Option<Uuid> {
         match self {
-            Self::List | Self::Create { .. } => None,
+            Self::List | Self::Create { .. } | Self::Prepare { .. } => None,
             Self::Inspect { id }
             | Self::Open { id }
             | Self::Verify { id }
@@ -161,7 +170,7 @@ impl Action {
             body["id"] = json!(id);
         }
         match self {
-            Self::Create { source } => {
+            Self::Create { source } | Self::Prepare { source, .. } => {
                 ensure!(
                     (1..=63).contains(&source.len())
                         && source
@@ -170,6 +179,10 @@ impl Action {
                     "Use a configured preview source from kaien preview list"
                 );
                 body["source"] = json!(source);
+                if let Self::Prepare { commit, .. } = self {
+                    check_commit(commit)?;
+                    body["expected_commit"] = json!(commit);
+                }
             }
             Self::Approve(g) | Self::Promote(g) => {
                 ensure!(
@@ -251,6 +264,7 @@ impl Action {
                     body["source"] == *source,
                     "Unexpected preview source. Inspect again."
                 ),
+                Self::Prepare { source, commit } => check_preparation(&body, source, commit)?,
                 Self::Open { .. } => ensure!(
                     body["commit"].is_string() && body["response"]["revision"] == body["commit"],
                     "Private response does not match the preview revision."
@@ -270,6 +284,73 @@ impl Action {
         }
         Ok(body)
     }
+}
+
+pub(crate) fn check_commit(commit: &str) -> Result<()> {
+    ensure!(
+        commit.len() == 40
+            && commit
+                .bytes()
+                .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()),
+        "Enter the full reviewed Git commit, 40 lowercase hexadecimal characters."
+    );
+    Ok(())
+}
+
+// The authenticated controller is the authority. Check consistency of the
+// returned receipt with its own public key and the exact operation selected.
+fn check_preparation(item: &Value, source: &str, commit: &str) -> Result<()> {
+    ensure!(
+        item["source"] == source && item["commit"] == commit && item["environment"] == "staging",
+        "Unexpected prepared candidate. Inspect the source and revision."
+    );
+    let action = match item["status"].as_str() {
+        Some("blocked") => {
+            ensure!(
+                item["checks"].is_object() && item["approval_id"].is_null(),
+                "Invalid blocked preview. Inspect the candidate."
+            );
+            return Ok(());
+        }
+        Some("requested") => "request",
+        Some("approved") => "approve",
+        _ => bail!("Unexpected preparation status. Inspect the preview."),
+    };
+    let receipt = &item["receipt"];
+    let payload = &receipt["payload"];
+    ensure!(
+        payload["type"] == "kaien-preview-v1"
+            && payload["action"] == action
+            && item["approval_id"].as_str().is_some_and(is_digest)
+            && item["image_digest"].as_str().is_some_and(is_digest)
+            && ["route", "worker", "runtime"]
+                .iter()
+                .all(|k| item["checks"][k] == "passed")
+            && [
+                "id",
+                "source",
+                "commit",
+                "environment",
+                "repository",
+                "image_digest",
+                "config_hash",
+                "migration",
+                "checks",
+                "verified_job",
+                "expires_at",
+                "approval_id"
+            ]
+            .iter()
+            .all(|k| !item[k].is_null() && payload[k] == item[k])
+            && payload["previous_live_id"] == item["live_id"]
+            && kaien_state::receipts::verify_signature(
+                receipt["signing_key_id"].as_str().unwrap_or_default(),
+                &serde_json::to_vec(payload)?,
+                receipt["signature"].as_str().unwrap_or_default(),
+            ),
+        "Invalid review receipt. Inspect the preview before continuing."
+    );
+    Ok(())
 }
 
 pub(crate) fn uuid_field(item: &Value, key: &str) -> Result<Uuid> {
@@ -338,5 +419,9 @@ pub async fn run(options: Options, preference: Option<View>) -> Result<()> {
         "{}",
         describe(&item, terminal && !action.yes() && view.guided())
     );
+    // Keep evidence on stdout but signal unsuccessful preparation to automation.
+    if matches!(action, Action::Prepare { .. }) && item["status"] == "blocked" {
+        bail!("Preparation blocked. Inspect the verification results.");
+    }
     Ok(())
 }

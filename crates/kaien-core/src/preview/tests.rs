@@ -156,6 +156,10 @@ async fn operator_preview_commands_reach_authenticated_handlers_and_reject_an_in
         Action::Create {
             source: "missing".into(),
         },
+        Action::Prepare {
+            source: "missing".into(),
+            commit: "a".repeat(40),
+        },
         Action::Inspect { id },
         Action::Open { id },
         Action::Verify { id },
@@ -177,5 +181,93 @@ async fn operator_preview_commands_reach_authenticated_handlers_and_reject_an_in
         }
     }
     server.abort();
+    Ok(())
+}
+
+#[test]
+fn prepare_pins_exact_source_and_never_grants_approval() -> Result<()> {
+    let commit = "ab23".repeat(10);
+    let args = ["prepare", "garden", "--commit", &commit];
+    let op = cli(&args)?;
+    assert_eq!(
+        op.payload(false)?,
+        json!({"action":"prepare","source":"garden","expected_commit":commit})
+    );
+    assert_eq!(op.payload(false)?, op.payload(true)?);
+    assert!(op.confirmation().is_none());
+    assert!(cli(&["prepare", "garden"]).is_err());
+    assert!(cli(&["prepare", "garden", "--commit", &commit, "--yes"]).is_err());
+    for bad in ["abc", &"G".repeat(40), &"A".repeat(40), &"a".repeat(41)] {
+        assert!(cli(&["prepare", "garden", "--commit", bad])?
+            .payload(false)
+            .is_err());
+    }
+    assert!(cli(&["prepare", "../raw", "--commit", &commit])?
+        .payload(false)
+        .is_err());
+    Ok(())
+}
+
+#[test]
+fn prepared_review_binds_displayed_evidence_and_preserves_a_blocked_result() -> Result<()> {
+    use ed25519_dalek::{Signer, SigningKey};
+    let commit = "c".repeat(40);
+    let key = SigningKey::from_bytes(&[7; 32]);
+    let mut item = json!({
+        "id":Uuid::new_v4(),"source":"garden","environment":"staging","repository":"local",
+        "commit":commit,"image_digest":format!("sha256:{}", "a".repeat(64)),
+        "config_hash":format!("sha256:{}", "b".repeat(64)),"migration":"none",
+        "checks":{"route":"passed","worker":"passed","runtime":"passed"},
+        "verified_job":Uuid::new_v4(),"expires_at":"2030-01-02T03:04:05Z",
+        "approval_id":format!("sha256:{}", "d".repeat(64))
+    });
+    for (status, action) in [("requested", "request"), ("approved", "approve")] {
+        let mut payload = item.clone();
+        payload.as_object_mut().unwrap().remove("receipt");
+        payload.as_object_mut().unwrap().remove("status");
+        payload["type"] = json!("kaien-preview-v1");
+        payload["action"] = json!(action);
+        payload["previous_live_id"] = Value::Null;
+        item["status"] = json!(status);
+        item["receipt"] = json!({
+            "signing_key_id":hex::encode(key.verifying_key().as_bytes()),
+            "signature":hex::encode(key.sign(&serde_json::to_vec(&payload)?).to_bytes()),
+            "payload":payload
+        });
+        check_preparation(&item, "garden", &commit)?;
+        assert!(describe(&item, true).contains(&commit));
+        assert_eq!(
+            serde_json::from_str::<Value>(&describe(&item, false))?,
+            item
+        );
+        assert!(check_preparation(&item, "other", &commit).is_err());
+        assert!(check_preparation(&item, "garden", &"b".repeat(40)).is_err());
+        for field in [
+            "receipt",
+            "approval_id",
+            "image_digest",
+            "checks",
+            "verified_job",
+            "status",
+            "live_id",
+        ] {
+            let mut altered = item.clone();
+            altered[field] = json!("different");
+            assert!(
+                check_preparation(&altered, "garden", &commit).is_err(),
+                "{field}"
+            );
+        }
+        let mut altered = item.clone();
+        altered["receipt"]["signature"] = json!("0".repeat(128));
+        assert!(check_preparation(&altered, "garden", &commit).is_err());
+    }
+    item["status"] = json!("blocked");
+    item["checks"]["worker"] = json!("failed");
+    assert!(check_preparation(&item, "garden", &commit).is_err());
+    item["approval_id"] = Value::Null;
+    item["receipt"] = Value::Null;
+    check_preparation(&item, "garden", &commit)?;
+    assert!(describe(&item, true).contains("Worker  failed"));
     Ok(())
 }

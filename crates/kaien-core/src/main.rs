@@ -3,6 +3,8 @@ mod brand;
 mod config;
 mod connect;
 mod doctor;
+#[cfg(target_os = "linux")]
+mod fd_table;
 mod init;
 mod mcp_tls;
 mod operator;
@@ -337,6 +339,9 @@ fn main() -> Result<()> {
 
     let mut runtime = tokio::runtime::Builder::new_multi_thread();
     if cfg!(target_os = "linux") && matches!(cli.command, Commands::Start) {
+        #[cfg(target_os = "linux")]
+        fd_table::reserve();
+
         // Pingora owns its ingress workers. The admin API and background
         // tasks need a separate multi-thread runtime for block_in_place,
         // but do not need a second full set of workers on large machines.

@@ -2,7 +2,7 @@
 use crate::{
     brand,
     operator::Operator,
-    preview::{describe, field, uuid_field, Action, Gate},
+    preview::{check_commit, describe, field, uuid_field, Action, Gate},
 };
 use anyhow::{Context, Result};
 use crossterm::event::KeyCode;
@@ -16,12 +16,21 @@ use ratatui::{
 use serde_json::Value;
 use tokio::task::JoinHandle;
 
+// Source selection stays frozen throughout commit entry and confirmation.
+// This confirmation only submits a prepare request and grants no release rights.
+enum Preparation {
+    Choose,
+    Commit(String),
+    Review { commit: String, typed: String },
+}
+
 #[derive(Default)]
 pub(super) struct Panel {
     sources: Vec<Value>,
     items: Vec<Value>,
     selected: usize,
     choosing: Option<usize>,
+    preparation: Option<Preparation>,
     confirmation: Option<(Action, String)>,
     pending: Option<(Action, JoinHandle<Result<Value>>)>,
     error: String,
@@ -189,6 +198,60 @@ impl Panel {
         }
     }
 
+    fn prepare_key(&mut self, key: KeyCode, api: &Operator) -> Result<()> {
+        self.scroll = 0;
+        if key == KeyCode::Esc {
+            self.choosing = None;
+            self.preparation = None;
+            return Ok(());
+        }
+        match self.preparation.as_mut() {
+            Some(Preparation::Commit(commit)) => match key {
+                KeyCode::Char(c) if commit.len() <= 40 => {
+                    commit.push(if c.is_ascii_hexdigit() { c } else { '?' })
+                }
+                KeyCode::Backspace => {
+                    commit.pop();
+                }
+                KeyCode::Enter => {
+                    check_commit(commit)?;
+                    self.preparation = Some(Preparation::Review {
+                        commit: std::mem::take(commit),
+                        typed: String::new(),
+                    });
+                }
+                _ => {}
+            },
+            Some(Preparation::Review { commit, typed }) => match key {
+                KeyCode::Char(c) if typed.len() < 12 => {
+                    typed.push(if c.is_ascii_alphabetic() { c } else { '?' })
+                }
+                KeyCode::Backspace => {
+                    typed.pop();
+                }
+                KeyCode::Enter => {
+                    anyhow::ensure!(typed == "yes", "Type yes to prepare or Esc to cancel.");
+                    let source = self
+                        .choosing
+                        .and_then(|i| self.sources.get(i))
+                        .and_then(|s| s["name"].as_str())
+                        .context("Choose a saved source.")?
+                        .to_owned();
+                    let action = Action::Prepare {
+                        source,
+                        commit: commit.clone(),
+                    };
+                    self.choosing = None;
+                    self.preparation = None;
+                    self.send(api, action, false);
+                }
+                _ => {}
+            },
+            _ => {}
+        }
+        Ok(())
+    }
+
     fn handle(&mut self, key: KeyCode, api: &Operator) -> Result<bool> {
         match key {
             KeyCode::PageUp => {
@@ -205,6 +268,13 @@ impl Panel {
             return Ok(matches!(key, KeyCode::Esc | KeyCode::Char('q')));
         }
         self.error.clear();
+        if matches!(
+            self.preparation,
+            Some(Preparation::Commit(_) | Preparation::Review { .. })
+        ) {
+            self.prepare_key(key, api)?;
+            return Ok(false);
+        }
         if let Some((_, text)) = self.confirmation.as_mut() {
             match key {
                 KeyCode::Esc => self.confirmation = None,
@@ -231,7 +301,13 @@ impl Panel {
             self.choose(key);
         } else if let Some(i) = self.choosing {
             match key {
-                KeyCode::Esc | KeyCode::Char('q') => self.choosing = None,
+                KeyCode::Esc | KeyCode::Char('q') => {
+                    self.choosing = None;
+                    self.preparation = None;
+                }
+                KeyCode::Enter if self.preparation.is_some() => {
+                    self.preparation = Some(Preparation::Commit(String::new()));
+                }
                 KeyCode::Enter => {
                     let source = self.sources[i]["name"]
                         .as_str()
@@ -246,12 +322,13 @@ impl Panel {
             match key {
                 KeyCode::Esc | KeyCode::Char('q') => return Ok(true),
                 KeyCode::Char('l') => self.send(api, Action::List, false),
-                KeyCode::Char('c') => {
+                KeyCode::Char('c' | 'g') => {
                     anyhow::ensure!(
                         !self.sources.is_empty(),
                         "No saved sources. Check permissions and refresh with l."
                     );
                     self.choosing = Some(0);
+                    self.preparation = (key == KeyCode::Char('g')).then_some(Preparation::Choose);
                 }
                 _ => {
                     if let Some(action) = self.selected_action(key)? {
@@ -272,7 +349,29 @@ impl Panel {
     fn content(&self, guided: bool) -> String {
         let mut text = if let Some(index) = self.choosing {
             let source = &self.sources[index];
-            if guided {
+            if let Some(step) = &self.preparation {
+                let instruction = match step {
+                    Preparation::Choose => "Choose the source of the reviewed commit.".to_owned(),
+                    Preparation::Commit(_) => {
+                        "Enter the 40 lowercase hexadecimal characters of the reviewed Git commit."
+                            .to_owned()
+                    }
+                    Preparation::Review { commit, .. } => {
+                        format!("Prepare this commit for review?\n{commit}")
+                    }
+                };
+                let details = if guided {
+                    format!(
+                        "{}\n{}\nBranch  {}",
+                        field(source, "name"),
+                        field(source, "repository"),
+                        field(source, "branch")
+                    )
+                } else {
+                    format!("{source:#}")
+                };
+                format!("{instruction}\n\n{details}\n\nBuild a private preview, check the route, worker and runtime, then request review. No approval or traffic change.")
+            } else if guided {
                 let mode = if source["preview_first"] == true {
                     "Kaien also creates and verifies private previews for new revisions."
                 } else {
@@ -290,7 +389,7 @@ impl Panel {
         } else if self.sources.is_empty() {
             "No visible previews or configured sources. Check controller permissions.".into()
         } else {
-            "No private previews yet.\n\nPress c to choose a saved source. Verify the candidate before requesting promotion to staging.".into()
+            "No private previews yet.\n\nPress g to prepare a reviewed commit. Press c to create a preview and run each check manually.".into()
         };
         if let Some((op, _)) = &self.confirmation {
             let question = op
@@ -368,7 +467,9 @@ impl Panel {
             frame.render_stateful_widget(list, apps, &mut state);
             detail
         };
-        let title = if self.confirmation.is_some() {
+        let title = if self.preparation.is_some() {
+            " Prepare for review "
+        } else if self.confirmation.is_some() {
             " Review action "
         } else if self.choosing.is_some() {
             " Create preview "
@@ -407,6 +508,24 @@ impl Panel {
                 Line::styled(format!("Waiting for {}...", op.name()), accent),
                 Line::raw("Esc closes. Inspect before retrying."),
             ]
+        } else if let Some(step) = &self.preparation {
+            match step {
+                Preparation::Choose => vec![
+                    Line::styled("Up/Down Choose   Enter Set commit", accent),
+                    Line::raw("Esc Cancel"),
+                ],
+                Preparation::Commit(text) => vec![
+                    Line::styled("Full Git commit", accent),
+                    Line::raw(format!("> {text}")),
+                    Line::raw("Enter Review   Esc Cancel"),
+                ],
+                Preparation::Review { commit, typed } => vec![
+                    Line::raw(commit.as_str()),
+                    Line::styled("Type yes to prepare", accent),
+                    Line::raw(format!("> {typed}")),
+                    Line::raw("Enter Confirm   Esc Cancel"),
+                ],
+            }
         } else if let Some((op, typed)) = &self.confirmation {
             // Keep the exact target in sight even while paging through the
             // evidence. The ID line fits at the 44-column minimum.
@@ -428,7 +547,7 @@ impl Panel {
             ]
         } else if compact {
             vec![
-                Line::styled("c Create  l Refresh  Up/Down Select", accent),
+                Line::styled("g Prepare  c Create  l Refresh  Up/Down", accent),
                 Line::raw("Enter Inspect  o Open  v Verify"),
                 Line::raw("r Request  a Approve  p Promote"),
                 Line::raw("b Rollback  x Discard  Esc Back"),
@@ -436,7 +555,7 @@ impl Panel {
         } else {
             vec![
                 Line::styled(
-                    "c Create   l Refresh   Up/Down Select   Enter Inspect   o Open   v Verify",
+                    "g Prepare  c Create  l Refresh  Up/Down  Enter Inspect  o Open  v Verify",
                     accent,
                 ),
                 Line::raw(
@@ -534,5 +653,59 @@ mod tests {
         panel.keep_recovery = true;
         panel.receive(&Action::List, json!({"sources":[],"previews":[item]}));
         assert!(!panel.content(false).contains("proof"));
+    }
+    #[tokio::test]
+    async fn prepare_requires_a_full_commit_and_explicit_review_with_no_preview_selected(
+    ) -> Result<()> {
+        use kaien_api::test_support::TestHarness;
+        let fixture = TestHarness::with_config(|_| {});
+        let api = Operator::with_config(&fixture.state.config)?;
+        let mut panel = Panel::default();
+        panel.sources = vec![json!({"name":"garden"}), json!({"name":"second"})];
+        let commit = "a".repeat(40);
+        panel.handle(KeyCode::Char('g'), &api)?;
+        panel.handle(KeyCode::Enter, &api)?;
+        panel.handle(KeyCode::Char('b'), &api)?;
+        assert!(panel.handle(KeyCode::Enter, &api).is_err());
+        panel.handle(KeyCode::Backspace, &api)?;
+        for c in commit.chars() {
+            panel.handle(KeyCode::Char(c), &api)?;
+        }
+        panel.handle(KeyCode::Char('b'), &api)?;
+        assert!(panel.handle(KeyCode::Enter, &api).is_err());
+        panel.handle(KeyCode::Backspace, &api)?;
+        panel.handle(KeyCode::Enter, &api)?;
+        panel.handle(KeyCode::Down, &api)?;
+        assert!(panel.handle(KeyCode::Enter, &api).is_err());
+        for c in "ye".chars() {
+            panel.handle(KeyCode::Char(c), &api)?;
+        }
+        for guided in [true, false, true] {
+            let content = panel.content(guided);
+            assert!(content.contains("garden") && content.contains(&commit));
+            assert!(content.contains("No approval or traffic change"));
+            assert!(panel.pending.is_none());
+        }
+        panel.handle(KeyCode::Esc, &api)?;
+        assert!(panel.choosing.is_none() && panel.preparation.is_none() && panel.pending.is_none());
+        panel.handle(KeyCode::Char('g'), &api)?;
+        panel.handle(KeyCode::Down, &api)?;
+        panel.handle(KeyCode::Enter, &api)?;
+        for c in commit.chars() {
+            panel.handle(KeyCode::Char(c), &api)?;
+        }
+        panel.handle(KeyCode::Enter, &api)?;
+        for c in "yes".chars() {
+            panel.handle(KeyCode::Char(c), &api)?;
+        }
+        panel.handle(KeyCode::Enter, &api)?;
+        let (op, task) = panel.pending.take().unwrap();
+        // Inspect the queued operation before this single-threaded test
+        // yields to the HTTP client. Do not submit to a local controller.
+        task.abort();
+        assert!(
+            matches!(op, Action::Prepare { source, commit: sha } if source == "second" && sha == commit)
+        );
+        Ok(())
     }
 }

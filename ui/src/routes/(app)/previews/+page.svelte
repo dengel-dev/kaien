@@ -7,14 +7,14 @@
 	import '#lib/deployment.css';
 	import Evidence from './Evidence.svelte';
 	import {
-		approvedRoute, availability, command, failure, formatted, isPreview, short, stages,
+		approvedRoute, availability, command, failure, formatted, isPreview, matchesPreparation, preparation, reviewedCommit, short, stages,
 		type Inventory, type Operation, type Preview
 	} from './preview.ts';
 
 	const endpoint = '/api/previews';
 	const controller = new AbortController();
 	const labels = {
-		create: 'Create private preview', inspect: 'Refresh preview', open: 'Open preview',
+		create: 'Create private preview', prepare: 'Prepare for review', inspect: 'Refresh preview', open: 'Open preview',
 		verify: 'Run checks', request: 'Request promotion', approve: 'Approve request',
 		promote: 'Promote to staging', rollback: 'Restore previous release', destroy: 'Discard preview'
 	};
@@ -28,14 +28,18 @@
 	type Decision = keyof typeof prompts;
 	let inventory: Inventory = { sources: [], previews: [] };
 	let selected = '';
+	let prepare = false;
+	let commit = '';
 	let item: Preview | undefined;
 	let loading = true;
-	let busy: Operation | 'create' | undefined;
+	type Action = Operation | 'create' | 'prepare';
+	let busy: Action | undefined;
 	let decision: Decision | undefined;
 	let error = '';
 	let refreshRequired = false;
 	let now = Date.now();
 	$: source = inventory.sources.find(row => row.name === selected);
+	$: validCommit = reviewedCommit.test(commit);
 	$: allowed = item && availability(item, now);
 	$: target = inventory.previews.find(row => row.id === item?.rollback_id && row.source === item?.source);
 	$: livePath = item && approvedRoute(item, true);
@@ -60,6 +64,7 @@
 		try {
 			const list: Inventory = await api.get(endpoint, controller.signal);
 			if (!Array.isArray(list.sources) || !Array.isArray(list.previews) || !list.previews.every(isPreview)) throw new Error();
+			if (!list.sources.some(row => row.name === selected && row.repository === source?.repository && row.branch === source?.branch)) commit = '';
 			inventory = list;
 			if (!list.sources.some(row => row.name === selected)) selected = list.sources[0]?.name ?? '';
 			if (id) {
@@ -79,10 +84,17 @@
 		void tick().then(() => document.getElementById(id)?.focus());
 	}
 
+	function selectSource(alias: string) {
+		selected = alias;
+		commit = '';
+		error = '';
+	}
+
 	function choose(preview?: Preview) {
 		if (locked) return;
 		decision = undefined;
 		error = '';
+		commit = '';
 		item = preview;
 		replaceState(preview ? '/previews?id=' + preview.id : '/previews', {});
 		if (preview) void run('inspect');
@@ -95,20 +107,32 @@
 		focus('decision');
 	}
 
-	async function run(action: Operation | 'create') {
+	async function run(action: Action) {
 		if (locked || (refreshRequired && item && action !== 'inspect')) return;
 		const prior = item;
-		if (action !== 'create' && !prior) return;
-		if (action === 'create' && (!source || item)) return;
+		const start = action === 'create' || action === 'prepare';
+		const chosen = source;
+		const expected = commit;
+		if (start ? (!chosen || prior) : !prior) return;
+		if (action === 'prepare' && (!prepare || !validCommit)) return;
+		if (action === 'create' && prepare) return;
 		busy = action;
+		let mismatch = false;
 		error = '';
 		try {
-			const body = action === 'create' ? { action, source: selected } : command(prior!, action, decision === action);
+			const body = action === 'prepare' ? preparation(chosen!, expected)
+				: action === 'create' ? { action, source: chosen!.name }
+				: command(prior!, action, decision === action);
 			decision = undefined;
 			const result: Preview = await api.post(endpoint, body);
 			if (controller.signal.aborted) return;
+			if (action === 'prepare' && !matchesPreparation(result, chosen!, expected)) {
+				mismatch = true;
+				throw new Error();
+			}
 			if (!isPreview(result) || result.source !== (prior?.source ?? selected) ||
 				(prior && result.id !== prior.id && !(action === 'rollback' && result.id === prior.rollback_id))) throw new Error();
+			commit = '';
 			item = result;
 			refreshRequired = false;
 			now = Date.now();
@@ -131,7 +155,7 @@
 			}
 			focus('detail');
 		} catch (cause) {
-			error = failure(cause);
+			error = mismatch ? 'The response did not match the reviewed commit or its evidence. Refresh the list and inspect the preview before continuing.' : failure(cause);
 			refreshRequired = !!prior;
 			decision = undefined;
 			focus('issue');
@@ -175,7 +199,7 @@
 				<h2>What would you like to test?</h2>
 				{#if inventory.sources.length}
 					<label class="choice">Configured source
-						<select id="source" disabled={locked} class="input" bind:value={selected}>
+						<select id="source" disabled={locked} class="input" value={selected} on:change={e => selectSource(e.currentTarget.value)}>
 							{#each inventory.sources as row}
 								<option value={row.name}>{row.name} · {row.branch}</option>
 							{/each}
@@ -187,6 +211,26 @@
 							<p>{source.repository} · {source.branch}</p>
 							{#if source.preview_first}<p>Preview first · Check the image before requesting a staging release.</p>{/if}
 						</div>
+						<div class="purpose" role="group" aria-label="Preview workflow">
+							<button disabled={locked} aria-pressed={!prepare} on:click={() => prepare = false}>Preview only</button>
+							<button disabled={locked} aria-pressed={prepare} on:click={() => prepare = true}>Prepare for review</button>
+						</div>
+						{#if prepare}
+							<label class="choice" for="commit">Reviewed Git commit</label>
+							<input class="input sha" id="commit" disabled={locked} bind:value={commit}
+								aria-invalid={!!commit && !validCommit} aria-describedby="commit-help"
+								placeholder="Paste the full commit SHA" spellcheck="false" autocapitalize="off" autocomplete="off" />
+							<small id="commit-help" class:invalid={commit && !validCommit}>
+								{#if validCommit}
+									Kaien stops if {source.branch} points to a different commit.
+								{:else}
+									Copy the full 40-character commit ID from the change you reviewed. Use digits and lowercase a–f.
+								{/if}
+							</small>
+							{#if $developer && validCommit}
+								<pre>kaien preview prepare {source.name} --commit {commit}</pre>
+							{/if}
+						{/if}
 					{/if}
 				{:else if !error}
 					<p class="note">Ask your operator to configure a preview source on this controller. Preview sources are separate from regular deployments.</p>
@@ -197,14 +241,27 @@
 			</section>
 			<aside class="sheet impact">
 				<div class="micro">Private access</div>
-				<h2>Build a preview</h2>
-				<p>Kaien builds or reuses a temporary preview. Staging keeps serving its current release.</p>
+				<h2>{prepare ? 'Prepare a review' : 'Build a preview'}</h2>
+				{#if prepare}
+					<p>Kaien builds or reuses this commit, checks the API, worker and running image, then requests independent approval. Staging stays unchanged.</p>
+				{:else}
+					<p>Kaien builds or reuses a temporary preview. Staging keeps serving its current release.</p>
+				{/if}
 				<dl>
+					{#if prepare}
+						<div><dt>Source</dt><dd>{source?.name ?? 'Choose a source'}</dd></div>
+						<div><dt>Commit</dt><dd>{#if validCommit}<code>{$developer ? commit : short(commit)}</code>{:else}Waiting for commit{/if}</dd></div>
+					{/if}
 					<div><dt>Access</dt><dd>Authenticated</dd></div>
 					<div><dt>Lifetime</dt><dd>Controller limit</dd></div>
 					<div><dt>Cost</dt><dd>Price unavailable</dd></div>
 				</dl>
-				<button class="action" disabled={locked || !source} on:click={() => run('create')}>{busy ? 'Preparing preview…' : labels.create}</button>
+				{#if prepare}
+					<button class="action" disabled={locked || !source || !validCommit} on:click={() => run('prepare')}>{busy ? 'Preparing review…' : labels.prepare}</button>
+					{#if busy}<p class="limit" role="status">Preparing the exact revision. This can take several minutes.</p>{/if}
+				{:else}
+					<button class="action" disabled={locked || !source} on:click={() => run('create')}>{busy ? 'Preparing preview…' : labels.create}</button>
+				{/if}
 			</aside>
 		</div>
 	{:else}
@@ -268,6 +325,8 @@
 						<p>Review this exact request independently. An agent cannot approve its own preview or request.</p>
 					{:else if allowed.promote}
 						<p>Review the approved image before replacing the current staging release.</p>
+					{:else if item.status === 'blocked' && allowed.safe}
+						<p role="status">Checks blocked this release. Review the results before retrying. Staging stays unchanged.</p>
 					{:else if !allowed.safe}
 						<p>Promotion blocked. Review the migration impact before requesting a staging release.</p>
 					{:else if needsReview}
@@ -327,6 +386,13 @@
 	.toolbar label { flex: 1 1 260px; }
 	label { display: grid; gap: 6px; min-width: 0; font-size: 13px; font-weight: 600; }
 	.choice { margin-top: 22px; }
+	.purpose { display: flex; padding: 4px; background: #eff1e9; gap: 4px; border-radius: 14px; margin-top: 20px; }
+	.purpose button { flex: 1; background: transparent; padding: 8px; border: 1px solid transparent; border-radius: 11px; font-size: 14px; font-weight: 600; min-height: 46px; }
+	.purpose [aria-pressed=true] { border-color: #dbe0ce; background: white; box-shadow: 0 1px 5px #1f280c1a; }
+	.sha { font: 14px var(--font-mono); margin: 6px 0; }
+	.sha[aria-invalid=true] { border-color: var(--danger); }
+	#commit-help.invalid { color: var(--danger); }
+	.impact button:disabled { opacity: .6; cursor: not-allowed; }
 	.input, .btn { min-height: 46px; border-radius: 11px; }
 	.input { width: 100%; font-size: 15px; }
 	.sheet h2 { margin: 10px 0 6px; }

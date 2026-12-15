@@ -53,6 +53,48 @@ networks off this node. Use separate infrastructure for untrusted builds.
   existing apps through a separate alias. They bypass preview review by
   design. Do not run automatic delivery for an app that requires a gate.
 
+## Prepare a reviewed commit
+
+For a single request from a coding agent, give it only
+`preview_inspect`, `preview_create`, `preview_verify` and
+`promotion_request`. Give the reviewer and executor their own credentials.
+Use the full 40-character lowercase SHA from the reviewed change. An
+alias must already point at the reviewed branch. Do not fetch a newer
+SHA automatically to get past a mismatch.
+
+```sh
+kaien preview prepare garden --commit "$REVIEWED_SHA"
+```
+
+In the terminal dashboard press **P**, then **g**. In the Web dashboard
+open **Previews**, choose the source and **Prepare for review**. In MCP
+call `kaien_preview_prepare` with `source` and `expected_commit`. Guided
+and Developer modes use the same controller. The controller checks the
+frozen checkout before creating anything. A project with a Dockerfile
+uses it. For Railpack, commit the contents of the
+[Node API and worker example](../examples/preview-railpack/) instead.
+Both use the same private network, image and synthetic check contract.
+
+After the build and checks, the controller reads the branch again
+before requesting review. A changed head stops that request. The
+review remains bound to the exact image and observed live generation.
+Retrying a current request or approval returns the same signed evidence.
+A new attempt on a blocked preview reruns checks. A retained release
+cannot be prepared again. Inspect it instead.
+
+- **requested** means an independent reviewer can inspect the signed
+  evidence. Check the digest, commit, job, live revision, migration
+  compatibility and expiry before approval.
+- **approved** on replay means a reviewer already acted. The agent
+  must stop here too.
+- **blocked** means failed or incomplete evidence, or an incompatible
+  migration. No approval is issued. CLI automation should inspect the
+  JSON on failure. Never treat a successful HTTP response as approval.
+
+The action leaves staging and production traffic unchanged. Use separate
+operations for review, promotion and recovery. The mode below lets you
+inspect each step before asking for review.
+
 ## Try it
 
 In the dashboard open **Previews**. Use **P** in the terminal dashboard,
@@ -162,7 +204,7 @@ and expiry. Four disposable agent identities test role separation. The
 worker that fails only after cutover exercises automatic recovery.
 
 ```sh
-sudo env KAIEN_TEST_DISPOSABLE=1 \
+sudo env KAIEN_TEST_DISPOSABLE=1 KAIEN_TEST_RAILPACK=1 \
   KAIEN_BUILDKIT_HOST=unix:///run/kaien-buildkit/buildkitd.sock \
   python3 scripts/accept-previews.py /path/to/kaien
 ```

@@ -1250,7 +1250,7 @@ mod tests {
     fn tool_discovery_advertises_every_dispatchable_tool_once() {
         let advertised = tools();
         let names: HashSet<_> = advertised.iter().map(|tool| tool.name.as_ref()).collect();
-        assert_eq!(advertised.len(), 44);
+        assert_eq!(advertised.len(), 45);
         assert_eq!(names.len(), advertised.len(), "tool names must be unique");
         for expected in [
             "kaien_connection_status",
@@ -1260,6 +1260,7 @@ mod tests {
             "kaien_project_status",
             "kaien_preview_list",
             "kaien_preview_create",
+            "kaien_preview_prepare",
             "kaien_preview_open",
             "kaien_preview_inspect",
             "kaien_preview_verify",

@@ -104,7 +104,11 @@ def load_window(row):
     check(
         0 <= row["missed"] <= row["errors"]
         and valid >= 0
-        and valid + row["errors"] == row["scheduled"] == row["rate"],
+        and row.get("duration", 1) in (1, 2, 6, 300)
+        and valid + row["errors"]
+        == row["scheduled"]
+        == row["rate"] * row.get("duration", 1)
+        and row["seconds"] >= row.get("duration", 1) * 0.97,
         "bad counts",
     )
     check(end["t"] - start["t"] >= row["seconds"] * 0.97, "short CPU window")

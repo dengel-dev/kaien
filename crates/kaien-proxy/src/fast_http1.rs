@@ -214,8 +214,10 @@ impl KaienProxy {
         let key = self
             .routes
             .load()
-            .upstream(&normalize_host(host), r.uri.path());
-        let Some(key) = key else { return Ok(false) };
+            .acquire(&normalize_host(host), r.uri.path());
+        let Some((key, _origin)) = key else {
+            return Ok(false);
+        };
 
         if !session.is_body_empty() {
             return Ok(false);

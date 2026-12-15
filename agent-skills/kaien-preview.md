@@ -9,6 +9,21 @@ Use the [staging workflow](../docs/previews.md) on an isolated test
 controller with synthetic data. Use a scoped MCP credential. Leave
 production credentials and deployment permissions out of the workspace.
 
+## Prepare in one call
+
+Obtain the reviewed commit from the approval context. Use the configured
+alias and full lowercase SHA with `kaien_preview_prepare` (arguments
+`source` and `expected_commit`) or run
+`kaien preview prepare garden --commit "$REVIEWED_SHA"`. Never silently
+replace a reviewed SHA with a branch tip. Compare both returned
+identities with the request. Stop on failure or a blocked outcome.
+A request or a replayed approval is a handoff, never permission to
+switch traffic. Share the signed evidence described in step 4 below.
+If interrupted, retry the same alias and SHA. Do not rerun verify
+on a pending review.
+
+## Inspect each step manually
+
 1. Call `kaien_preview_list` to find the configured Dengel Git, GitHub or
    local review alias. For an unpublished candidate use a dedicated local
    review branch supplied by the operator. Check the intended full Git SHA.

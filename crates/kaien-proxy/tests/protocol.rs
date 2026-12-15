@@ -283,8 +283,14 @@ mod linux {
         }
         // Keep all four responses and the upgraded tunnel active through
         // repeated publications. Each new lookup must see the latest route.
+        let mut drains = Vec::new();
         for (next, previous, revision) in [(b, a, "v2"), (a, b, "v1"), (b, a, "v2")] {
-            assert_eq!(routes.swap_upstream("app.test", next).await, Some(previous));
+            let drain = routes.swap_and_drain("app.test", next).await;
+            assert_eq!(drain.previous(), Some(previous));
+            if previous == a {
+                assert!(!drain.wait(Duration::ZERO).await);
+                drains.push(drain);
+            }
             tokio::join!(client.get("1.1", revision), client.get("2", revision));
         }
         frame(&mut read, &mut write, b'b').await;
@@ -321,7 +327,15 @@ mod linux {
             fs::remove_file(dir.join("received")).unwrap();
         }
         frame(&mut read, &mut write, b'c').await;
+        assert_eq!(drains.len(), 2);
+        // Only the upgraded connection remains at the first origin.
+        for drain in &drains {
+            assert!(!drain.wait(Duration::ZERO).await);
+        }
         ws.kill().await.unwrap();
+        for drain in drains {
+            assert!(drain.wait(Duration::from_secs(3)).await);
+        }
         let metrics = routes.proxy_metrics();
         let fast = std::env::var("KAIEN_PROTOCOL_CHILD").unwrap() == "1";
         assert_eq!(metrics["coalesce"], fast);

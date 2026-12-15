@@ -282,3 +282,92 @@ async fn retained_and_expired_previews_have_distinct_cleanup_rules() {
     assert_eq!(t.live, Some(p.id));
     assert_eq!(t.pending, None);
 }
+
+#[tokio::test]
+async fn prepare_validates_grants_and_exact_revision_before_side_effects() {
+    let h = configured();
+    let s = &h.state;
+    let all = [
+        PreviewInspect,
+        PreviewCreate,
+        PreviewVerify,
+        PromotionRequest,
+    ];
+    for missing in all {
+        let actor = agent(
+            "author",
+            all.into_iter().filter(|c| *c != missing).collect(),
+        );
+        let err = execute(
+            s,
+            &actor,
+            json!({"action":"prepare","source":"missing","expected_commit":"c".repeat(40)}),
+        )
+        .await
+        .unwrap_err();
+        assert!(err.to_string().contains(missing.as_str()));
+    }
+    for sha in [
+        "main".into(),
+        "C".repeat(40),
+        "b".repeat(39),
+        "0".repeat(41),
+        "g".repeat(40),
+    ] {
+        let err = execute(
+            s,
+            &Actor::Cli,
+            json!({"action":"prepare","source":"garden","expected_commit":sha}),
+        )
+        .await
+        .unwrap_err();
+        assert!(err.to_string().contains("full lowercase Git commit"));
+    }
+    assert!(execute(s,&Actor::Cli,json!({"action":"prepare","source":"garden","expected_commit":"a".repeat(40),"confirm":true})).await.is_err());
+    assert!(Ledger::read(s).unwrap().items.is_empty());
+}
+
+#[tokio::test]
+async fn prepare_retries_preserve_signed_review_and_never_switch_traffic() {
+    let h = configured();
+    let s = &h.state;
+    let p = seed(s);
+    let author = agent(
+        "author",
+        vec![
+            PreviewInspect,
+            PreviewCreate,
+            PreviewVerify,
+            PromotionRequest,
+        ],
+    );
+    let requested = execute(s, &author, json!({"action":"request","id":p.id}))
+        .await
+        .unwrap();
+    let replay = || prepare_review(s, &author, p.id, "garden", &p.commit);
+    assert_eq!(replay().await.unwrap(), requested);
+    let approved = execute(
+        s,
+        &agent("reviewer", vec![PromotionApprove]),
+        json!({"action":"approve","id":p.id,"approval_id":requested["approval_id"],"confirm":true}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(replay().await.unwrap(), approved);
+    assert!(prepare_review(s, &author, p.id, "garden", &"a".repeat(40))
+        .await
+        .is_err());
+    let mut db = Ledger::read(s).unwrap();
+    assert_eq!(db.items.len(), 1);
+    assert!(db.target("garden").live.is_none());
+    db.targets.get_mut("garden").unwrap().generation += 1;
+    db.save(s).unwrap();
+    assert!(replay().await.is_err());
+    assert_eq!(
+        Ledger::read(s).unwrap().items[&p.id]
+            .receipt
+            .as_ref()
+            .unwrap(),
+        &approved["receipt"]
+    );
+}

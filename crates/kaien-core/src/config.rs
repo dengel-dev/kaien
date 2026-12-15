@@ -154,6 +154,14 @@ admin_port = 3900
             toml::from_str(legacy).expect("a pre-admin_aliases config must still load");
 
         assert_eq!(config.domain, "admin.example.com");
+        assert!(config.docker_init_apps.is_empty());
+        assert!(!toml::to_string(&config)
+            .unwrap()
+            .contains("docker_init_apps"));
+        let opted: KaienConfig =
+            toml::from_str(&format!("{legacy}\ndocker_init_apps = ['api']")).unwrap();
+        let reloaded: KaienConfig = toml::from_str(&toml::to_string(&opted).unwrap()).unwrap();
+        assert_eq!(reloaded.docker_init_apps, ["api"]);
         assert!(
             config.admin_aliases.is_empty(),
             "an instance must not inherit any admin domain it did not configure"
@@ -205,6 +213,7 @@ mod rotation_tests {
             admin_aliases: vec!["alias.example.com".into()],
             trusted_proxies: vec!["10.0.0.1".into()],
             allowed_volume_roots: Vec::new(),
+            docker_init_apps: Vec::new(),
             project_sources: Default::default(),
             git_sources: Default::default(),
             preview_sources: Default::default(),

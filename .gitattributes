@@ -3,3 +3,5 @@
 /.github export-ignore
 
 /NOTES.md export-ignore
+# The independently deployed marketing site and raw evidence are published on kaien.dev.
+/site export-ignore

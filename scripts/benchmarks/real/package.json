@@ -1,0 +1,15 @@
+{
+  "name": "kaien-real-workload",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "next build --webpack",
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "ws": "8.23.2"
+  }
+}
