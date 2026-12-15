@@ -1,0 +1,1618 @@
+{
+  "groups": {
+    "image/caddy/png": {
+      "errors": 0,
+      "failed_windows": 0,
+      "median": {
+        "cpu_us": 186.222,
+        "p95_us": 1695,
+        "p99_us": 1777,
+        "proxy_cores": 0.279,
+        "proxy_origin_us": 233.778,
+        "pss_mib": 53.703,
+        "rps": 1499.961,
+        "rps_per_core": 5369.928,
+        "system_us": 62.222,
+        "user_us": 124.0
+      },
+      "missed": 0,
+      "origin_requests": 67500,
+      "range": {
+        "cpu_us": [
+          185.778,
+          186.222
+        ],
+        "p95_us": [
+          1691,
+          1698
+        ],
+        "p99_us": [
+          1776,
+          1778
+        ],
+        "proxy_cores": [
+          0.279,
+          0.279
+        ],
+        "proxy_origin_us": [
+          233.333,
+          234.667
+        ],
+        "pss_mib": [
+          53.422,
+          54.07
+        ],
+        "rps": [
+          1499.899,
+          1499.999
+        ],
+        "rps_per_core": [
+          5369.928,
+          5382.775
+        ],
+        "system_us": [
+          49.778,
+          63.111
+        ],
+        "user_us": [
+          123.111,
+          136.0
+        ]
+      },
+      "response_failures": 0,
+      "valid": 67500
+    },
+    "image/nginx-cache/png": {
+      "errors": 0,
+      "failed_windows": 0,
+      "median": {
+        "cpu_us": 71.111,
+        "p95_us": 1648,
+        "p99_us": 1745,
+        "proxy_cores": 0.107,
+        "proxy_origin_us": 71.111,
+        "pss_mib": 12.844,
+        "rps": 1499.9,
+        "rps_per_core": 14062.5,
+        "system_us": 26.667,
+        "user_us": 44.444
+      },
+      "missed": 0,
+      "origin_requests": 0,
+      "range": {
+        "cpu_us": [
+          69.333,
+          71.556
+        ],
+        "p95_us": [
+          1646,
+          1650
+        ],
+        "p99_us": [
+          1744,
+          1750
+        ],
+        "proxy_cores": [
+          0.104,
+          0.107
+        ],
+        "proxy_origin_us": [
+          69.333,
+          71.556
+        ],
+        "pss_mib": [
+          12.814,
+          12.896
+        ],
+        "rps": [
+          1499.898,
+          1499.911
+        ],
+        "rps_per_core": [
+          13975.155,
+          14423.077
+        ],
+        "system_us": [
+          24.444,
+          29.778
+        ],
+        "user_us": [
+          39.556,
+          47.111
+        ]
+      },
+      "response_failures": 0,
+      "valid": 67500
+    },
+    "image/nginx/png": {
+      "errors": 0,
+      "failed_windows": 0,
+      "median": {
+        "cpu_us": 92.889,
+        "p95_us": 1708,
+        "p99_us": 1802,
+        "proxy_cores": 0.139,
+        "proxy_origin_us": 144.889,
+        "pss_mib": 12.088,
+        "rps": 1499.981,
+        "rps_per_core": 10765.55,
+        "system_us": 41.333,
+        "user_us": 51.556
+      },
+      "missed": 0,
+      "origin_requests": 67500,
+      "range": {
+        "cpu_us": [
+          92.889,
+          95.111
+        ],
+        "p95_us": [
+          1690,
+          1710
+        ],
+        "p99_us": [
+          1781,
+          1803
+        ],
+        "proxy_cores": [
+          0.139,
+          0.143
+        ],
+        "proxy_origin_us": [
+          142.667,
+          145.333
+        ],
+        "pss_mib": [
+          12.08,
+          12.252
+        ],
+        "rps": [
+          1499.91,
+          1499.987
+        ],
+        "rps_per_core": [
+          10514.019,
+          10765.55
+        ],
+        "system_us": [
+          39.556,
+          43.111
+        ],
+        "user_us": [
+          49.778,
+          55.556
+        ]
+      },
+      "response_failures": 0,
+      "valid": 67500
+    },
+    "image/proxy_bench-cache/png": {
+      "errors": 0,
+      "failed_windows": 0,
+      "median": {
+        "cpu_us": 72.0,
+        "p95_us": 1524,
+        "p99_us": 1660,
+        "proxy_cores": 0.108,
+        "proxy_origin_us": 72.0,
+        "pss_mib": 13.807,
+        "rps": 1499.934,
+        "rps_per_core": 13888.889,
+        "system_us": 24.0,
+        "user_us": 46.667
+      },
+      "missed": 0,
+      "origin_requests": 0,
+      "range": {
+        "cpu_us": [
+          70.667,
+          73.333
+        ],
+        "p95_us": [
+          1518,
+          1526
+        ],
+        "p99_us": [
+          1649,
+          1668
+        ],
+        "proxy_cores": [
+          0.106,
+          0.11
+        ],
+        "proxy_origin_us": [
+          70.667,
+          73.333
+        ],
+        "pss_mib": [
+          13.779,
+          13.951
+        ],
+        "rps": [
+          1499.919,
+          1499.986
+        ],
+        "rps_per_core": [
+          13636.364,
+          14150.943
+        ],
+        "system_us": [
+          21.778,
+          27.111
+        ],
+        "user_us": [
+          46.222,
+          50.222
+        ]
+      },
+      "response_failures": 0,
+      "valid": 67500
+    },
+    "image/proxy_bench/png": {
+      "errors": 0,
+      "failed_windows": 0,
+      "median": {
+        "cpu_us": 151.111,
+        "p95_us": 1693,
+        "p99_us": 1766,
+        "proxy_cores": 0.227,
+        "proxy_origin_us": 201.333,
+        "pss_mib": 15.351,
+        "rps": 1499.954,
+        "rps_per_core": 6617.647,
+        "system_us": 64.889,
+        "user_us": 86.222
+      },
+      "missed": 0,
+      "origin_requests": 67500,
+      "range": {
+        "cpu_us": [
+          149.778,
+          151.556
+        ],
+        "p95_us": [
+          1682,
+          1698
+        ],
+        "p99_us": [
+          1762,
+          1783
+        ],
+        "proxy_cores": [
+          0.225,
+          0.227
+        ],
+        "proxy_origin_us": [
+          200.444,
+          201.778
+        ],
+        "pss_mib": [
+          14.898,
+          15.391
+        ],
+        "rps": [
+          1499.921,
+          1499.99
+        ],
+        "rps_per_core": [
+          6598.24,
+          6676.558
+        ],
+        "system_us": [
+          58.222,
+          72.889
+        ],
+        "user_us": [
+          76.889,
+          93.333
+        ]
+      },
+      "response_failures": 0,
+      "valid": 67500
+    },
+    "image/traefik/png": {
+      "errors": 0,
+      "failed_windows": 0,
+      "median": {
+        "cpu_us": 163.556,
+        "p95_us": 1679,
+        "p99_us": 1768,
+        "proxy_cores": 0.245,
+        "proxy_origin_us": 212.889,
+        "pss_mib": 121.707,
+        "rps": 1499.981,
+        "rps_per_core": 6114.13,
+        "system_us": 51.556,
+        "user_us": 112.889
+      },
+      "missed": 0,
+      "origin_requests": 67500,
+      "range": {
+        "cpu_us": [
+          163.111,
+          164.444
+        ],
+        "p95_us": [
+          1675,
+          1679
+        ],
+        "p99_us": [
+          1755,
+          1769
+        ],
+        "proxy_cores": [
+          0.245,
+          0.247
+        ],
+        "proxy_origin_us": [
+          212.889,
+          214.222
+        ],
+        "pss_mib": [
+          121.133,
+          123.375
+        ],
+        "rps": [
+          1499.907,
+          1499.986
+        ],
+        "rps_per_core": [
+          6081.081,
+          6130.79
+        ],
+        "system_us": [
+          44.889,
+          63.111
+        ],
+        "user_us": [
+          100.444,
+          118.222
+        ]
+      },
+      "response_failures": 0,
+      "valid": 67500
+    },
+    "matched/caddy/closed": {
+      "errors": 0,
+      "failed_windows": 0,
+      "median": {
+        "cpu_us": 79.913,
+        "p95_us": 3036,
+        "p99_us": 4054,
+        "proxy_cores": 3.898,
+        "proxy_origin_us": 104.798,
+        "pss_mib": 63.473,
+        "rps": 48805.902,
+        "rps_per_core": 12513.553,
+        "system_us": 13.726,
+        "user_us": 66.187
+      },
+      "missed": 0,
+      "origin_requests": 2193740,
+      "range": {
+        "cpu_us": [
+          79.286,
+          80.526
+        ],
+        "p95_us": [
+          3021,
+          3107
+        ],
+        "p99_us": [
+          4035,
+          4143
+        ],
+        "proxy_cores": [
+          3.886,
+          3.9
+        ],
+        "proxy_origin_us": [
+          104.382,
+          105.498
+        ],
+        "pss_mib": [
+          62.863,
+          64.25
+        ],
+        "rps": [
+          48263.578,
+          49169.47
+        ],
+        "rps_per_core": [
+          12418.388,
+          12612.517
+        ],
+        "system_us": [
+          13.585,
+          14.296
+        ],
+        "user_us": [
+          65.701,
+          66.23
+        ]
+      },
+      "response_failures": 0,
+      "valid": 2193740
+    },
+    "matched/caddy/scheduled": {
+      "errors": 0,
+      "failed_windows": 0,
+      "median": {
+        "cpu_us": 98.533,
+        "p95_us": 454,
+        "p99_us": 633,
+        "proxy_cores": 0.493,
+        "proxy_origin_us": 129.733,
+        "pss_mib": 57.125,
+        "rps": 4999.945,
+        "rps_per_core": 10148.85,
+        "system_us": 22.4,
+        "user_us": 76.133
+      },
+      "missed": 0,
+      "origin_requests": 225000,
+      "range": {
+        "cpu_us": [
+          97.6,
+          98.667
+        ],
+        "p95_us": [
+          452,
+          459
+        ],
+        "p99_us": [
+          596,
+          646
+        ],
+        "proxy_cores": [
+          0.488,
+          0.493
+        ],
+        "proxy_origin_us": [
+          128.8,
+          130.0
+        ],
+        "pss_mib": [
+          53.875,
+          58.262
+        ],
+        "rps": [
+          4999.935,
+          4999.968
+        ],
+        "rps_per_core": [
+          10135.135,
+          10245.902
+        ],
+        "system_us": [
+          22.0,
+          22.667
+        ],
+        "user_us": [
+          74.933,
+          76.667
+        ]
+      },
+      "response_failures": 0,
+      "valid": 225000
+    },
+    "matched/nginx/closed": {
+      "errors": 0,
+      "failed_windows": 0,
+      "median": {
+        "cpu_us": 21.664,
+        "p95_us": 740,
+        "p99_us": 1034,
+        "proxy_cores": 3.65,
+        "proxy_origin_us": 39.181,
+        "pss_mib": 14.844,
+        "rps": 168327.138,
+        "rps_per_core": 46160.073,
+        "system_us": 8.9,
+        "user_us": 12.864
+      },
+      "missed": 0,
+      "origin_requests": 7562258,
+      "range": {
+        "cpu_us": [
+          21.56,
+          22.026
+        ],
+        "p95_us": [
+          736,
+          745
+        ],
+        "p99_us": [
+          1033,
+          1053
+        ],
+        "proxy_cores": [
+          3.647,
+          3.668
+        ],
+        "proxy_origin_us": [
+          39.009,
+          39.597
+        ],
+        "pss_mib": [
+          14.712,
+          15.007
+        ],
+        "rps": [
+          166523.719,
+          169290.139
+        ],
+        "rps_per_core": [
+          45399.945,
+          46381.68
+        ],
+        "system_us": [
+          8.8,
+          8.903
+        ],
+        "user_us": [
+          12.66,
+          13.123
+        ]
+      },
+      "response_failures": 0,
+      "valid": 7562258
+    },
+    "matched/nginx/scheduled": {
+      "errors": 0,
+      "failed_windows": 0,
+      "median": {
+        "cpu_us": 35.333,
+        "p95_us": 1250,
+        "p99_us": 1420,
+        "proxy_cores": 0.177,
+        "proxy_origin_us": 67.067,
+        "pss_mib": 14.844,
+        "rps": 4999.925,
+        "rps_per_core": 28301.887,
+        "system_us": 15.2,
+        "user_us": 20.0
+      },
+      "missed": 0,
+      "origin_requests": 225000,
+      "range": {
+        "cpu_us": [
+          34.933,
+          36.667
+        ],
+        "p95_us": [
+          1229,
+          1250
+        ],
+        "p99_us": [
+          1418,
+          1427
+        ],
+        "proxy_cores": [
+          0.175,
+          0.183
+        ],
+        "proxy_origin_us": [
+          66.533,
+          68.267
+        ],
+        "pss_mib": [
+          12.76,
+          14.987
+        ],
+        "rps": [
+          4999.874,
+          4999.994
+        ],
+        "rps_per_core": [
+          27272.727,
+          28625.954
+        ],
+        "system_us": [
+          14.933,
+          15.467
+        ],
+        "user_us": [
+          19.867,
+          21.467
+        ]
+      },
+      "response_failures": 0,
+      "valid": 225000
+    },
+    "matched/proxy_bench/closed": {
+      "errors": 0,
+      "failed_windows": 0,
+      "median": {
+        "cpu_us": 51.483,
+        "p95_us": 1178,
+        "p99_us": 1370,
+        "proxy_cores": 3.939,
+        "proxy_origin_us": 73.584,
+        "pss_mib": 21.508,
+        "rps": 76643.541,
+        "rps_per_core": 19423.974,
+        "system_us": 12.299,
+        "user_us": 39.184
+      },
+      "missed": 0,
+      "origin_requests": 3432873,
+      "range": {
+        "cpu_us": [
+          51.295,
+          52.21
+        ],
+        "p95_us": [
+          1173,
+          1200
+        ],
+        "p99_us": [
+          1369,
+          1393
+        ],
+        "proxy_cores": [
+          3.937,
+          3.946
+        ],
+        "proxy_origin_us": [
+          73.086,
+          74.538
+        ],
+        "pss_mib": [
+          21.469,
+          23.795
+        ],
+        "rps": [
+          75448.535,
+          76755.924
+        ],
+        "rps_per_core": [
+          19153.461,
+          19495.259
+        ],
+        "system_us": [
+          12.229,
+          12.635
+        ],
+        "user_us": [
+          39.066,
+          39.575
+        ]
+      },
+      "response_failures": 0,
+      "valid": 3432873
+    },
+    "matched/proxy_bench/scheduled": {
+      "errors": 0,
+      "failed_windows": 0,
+      "median": {
+        "cpu_us": 64.8,
+        "p95_us": 1207,
+        "p99_us": 1424,
+        "proxy_cores": 0.324,
+        "proxy_origin_us": 94.8,
+        "pss_mib": 22.453,
+        "rps": 4999.845,
+        "rps_per_core": 15432.099,
+        "system_us": 16.8,
+        "user_us": 48.133
+      },
+      "missed": 0,
+      "origin_requests": 225000,
+      "range": {
+        "cpu_us": [
+          64.8,
+          65.733
+        ],
+        "p95_us": [
+          1202,
+          1216
+        ],
+        "p99_us": [
+          1422,
+          1424
+        ],
+        "proxy_cores": [
+          0.324,
+          0.329
+        ],
+        "proxy_origin_us": [
+          94.8,
+          95.867
+        ],
+        "pss_mib": [
+          16.146,
+          23.52
+        ],
+        "rps": [
+          4999.788,
+          4999.913
+        ],
+        "rps_per_core": [
+          15212.982,
+          15432.099
+        ],
+        "system_us": [
+          16.267,
+          17.6
+        ],
+        "user_us": [
+          48.0,
+          48.533
+        ]
+      },
+      "response_failures": 0,
+      "valid": 225000
+    },
+    "matched/traefik/closed": {
+      "errors": 0,
+      "failed_windows": 0,
+      "median": {
+        "cpu_us": 57.8,
+        "p95_us": 1928,
+        "p99_us": 3496,
+        "proxy_cores": 3.909,
+        "proxy_origin_us": 82.257,
+        "pss_mib": 148.723,
+        "rps": 67719.319,
+        "rps_per_core": 17301.058,
+        "system_us": 12.108,
+        "user_us": 45.67
+      },
+      "missed": 0,
+      "origin_requests": 3051317,
+      "range": {
+        "cpu_us": [
+          57.408,
+          58.011
+        ],
+        "p95_us": [
+          1905,
+          1932
+        ],
+        "p99_us": [
+          3490,
+          3551
+        ],
+        "proxy_cores": [
+          3.907,
+          3.928
+        ],
+        "proxy_origin_us": [
+          82.039,
+          82.582
+        ],
+        "pss_mib": [
+          146.262,
+          150.668
+        ],
+        "rps": [
+          67597.343,
+          68088.284
+        ],
+        "rps_per_core": [
+          17237.994,
+          17419.287
+        ],
+        "system_us": [
+          12.032,
+          12.13
+        ],
+        "user_us": [
+          45.376,
+          45.903
+        ]
+      },
+      "response_failures": 0,
+      "valid": 3051317
+    },
+    "matched/traefik/scheduled": {
+      "errors": 0,
+      "failed_windows": 0,
+      "median": {
+        "cpu_us": 83.867,
+        "p95_us": 1073,
+        "p99_us": 1419,
+        "proxy_cores": 0.419,
+        "proxy_origin_us": 116.8,
+        "pss_mib": 140.629,
+        "rps": 4999.909,
+        "rps_per_core": 11923.688,
+        "system_us": 24.8,
+        "user_us": 58.8
+      },
+      "missed": 0,
+      "origin_requests": 225000,
+      "range": {
+        "cpu_us": [
+          82.533,
+          84.533
+        ],
+        "p95_us": [
+          1036,
+          1116
+        ],
+        "p99_us": [
+          1418,
+          1420
+        ],
+        "proxy_cores": [
+          0.413,
+          0.423
+        ],
+        "proxy_origin_us": [
+          115.333,
+          117.333
+        ],
+        "pss_mib": [
+          124.172,
+          142.18
+        ],
+        "rps": [
+          4999.856,
+          4999.985
+        ],
+        "rps_per_core": [
+          11829.653,
+          12116.317
+        ],
+        "system_us": [
+          23.2,
+          25.067
+        ],
+        "user_us": [
+          57.733,
+          61.333
+        ]
+      },
+      "response_failures": 0,
+      "valid": 225000
+    },
+    "sweep/12-normal/closed": {
+      "errors": 0,
+      "failed_windows": 0,
+      "median": {
+        "cpu_us": 85.63,
+        "p95_us": 1132,
+        "p99_us": 1546,
+        "proxy_cores": 9.039,
+        "proxy_origin_us": 124.469,
+        "pss_mib": 31.094,
+        "rps": 105560.064,
+        "rps_per_core": 11678.192,
+        "system_us": 22.571,
+        "user_us": 63.059
+      },
+      "missed": 0,
+      "origin_requests": 4751616,
+      "range": {
+        "cpu_us": [
+          85.455,
+          85.894
+        ],
+        "p95_us": [
+          1130,
+          1132
+        ],
+        "p99_us": [
+          1538,
+          1547
+        ],
+        "proxy_cores": [
+          9.038,
+          9.057
+        ],
+        "proxy_origin_us": [
+          124.108,
+          124.611
+        ],
+        "pss_mib": [
+          30.811,
+          31.405
+        ],
+        "rps": [
+          105443.081,
+          105759.839
+        ],
+        "rps_per_core": [
+          11642.316,
+          11702.036
+        ],
+        "system_us": [
+          22.488,
+          22.875
+        ],
+        "user_us": [
+          62.58,
+          63.405
+        ]
+      },
+      "response_failures": 0,
+      "valid": 4751616
+    },
+    "sweep/12-pinned/closed": {
+      "errors": 0,
+      "failed_windows": 0,
+      "median": {
+        "cpu_us": 85.506,
+        "p95_us": 1128,
+        "p99_us": 1540,
+        "proxy_cores": 9.054,
+        "proxy_origin_us": 124.149,
+        "pss_mib": 28.324,
+        "rps": 106264.189,
+        "rps_per_core": 11695.136,
+        "system_us": 22.341,
+        "user_us": 63.108
+      },
+      "missed": 0,
+      "origin_requests": 4781131,
+      "range": {
+        "cpu_us": [
+          84.799,
+          85.586
+        ],
+        "p95_us": [
+          1125,
+          1136
+        ],
+        "p99_us": [
+          1535,
+          1549
+        ],
+        "proxy_cores": [
+          9.046,
+          9.086
+        ],
+        "proxy_origin_us": [
+          123.437,
+          124.424
+        ],
+        "pss_mib": [
+          28.248,
+          28.989
+        ],
+        "rps": [
+          105699.748,
+          106766.648
+        ],
+        "rps_per_core": [
+          11684.164,
+          11792.526
+        ],
+        "system_us": [
+          21.812,
+          22.478
+        ],
+        "user_us": [
+          62.459,
+          63.693
+        ]
+      },
+      "response_failures": 0,
+      "valid": 4781131
+    },
+    "sweep/16-normal/closed": {
+      "errors": 0,
+      "failed_windows": 0,
+      "median": {
+        "cpu_us": 86.159,
+        "p95_us": 1145,
+        "p99_us": 1545,
+        "proxy_cores": 8.978,
+        "proxy_origin_us": 123.475,
+        "pss_mib": 34.139,
+        "rps": 104114.737,
+        "rps_per_core": 11606.48,
+        "system_us": 23.038,
+        "user_us": 63.121
+      },
+      "missed": 0,
+      "origin_requests": 4691082,
+      "range": {
+        "cpu_us": [
+          85.898,
+          86.396
+        ],
+        "p95_us": [
+          1140,
+          1147
+        ],
+        "p99_us": [
+          1541,
+          1549
+        ],
+        "proxy_cores": [
+          8.97,
+          8.993
+        ],
+        "proxy_origin_us": [
+          123.413,
+          123.728
+        ],
+        "pss_mib": [
+          32.895,
+          34.828
+        ],
+        "rps": [
+          104089.645,
+          104524.362
+        ],
+        "rps_per_core": [
+          11574.544,
+          11641.729
+        ],
+        "system_us": [
+          22.742,
+          23.248
+        ],
+        "user_us": [
+          62.65,
+          63.654
+        ]
+      },
+      "response_failures": 0,
+      "valid": 4691082
+    },
+    "sweep/16-pinned/closed": {
+      "errors": 0,
+      "failed_windows": 0,
+      "median": {
+        "cpu_us": 89.823,
+        "p95_us": 1124,
+        "p99_us": 1517,
+        "proxy_cores": 9.503,
+        "proxy_origin_us": 126.263,
+        "pss_mib": 32.443,
+        "rps": 105800.546,
+        "rps_per_core": 11132.992,
+        "system_us": 24.616,
+        "user_us": 65.029
+      },
+      "missed": 0,
+      "origin_requests": 4761679,
+      "range": {
+        "cpu_us": [
+          89.645,
+          89.977
+        ],
+        "p95_us": [
+          1122,
+          1129
+        ],
+        "p99_us": [
+          1512,
+          1517
+        ],
+        "proxy_cores": [
+          9.487,
+          9.52
+        ],
+        "proxy_origin_us": [
+          126.128,
+          126.308
+        ],
+        "pss_mib": [
+          32.166,
+          32.63
+        ],
+        "rps": [
+          105797.941,
+          105834.149
+        ],
+        "rps_per_core": [
+          11113.957,
+          11155.129
+        ],
+        "system_us": [
+          24.304,
+          24.977
+        ],
+        "user_us": [
+          65.0,
+          65.52
+        ]
+      },
+      "response_failures": 0,
+      "valid": 4761679
+    },
+    "sweep/2-normal/closed": {
+      "errors": 0,
+      "failed_windows": 0,
+      "median": {
+        "cpu_us": 49.278,
+        "p95_us": 2167,
+        "p99_us": 2421,
+        "proxy_cores": 1.985,
+        "proxy_origin_us": 79.361,
+        "pss_mib": 19.83,
+        "rps": 40285.319,
+        "rps_per_core": 20293.15,
+        "system_us": 11.691,
+        "user_us": 37.595
+      },
+      "missed": 0,
+      "origin_requests": 1825347,
+      "range": {
+        "cpu_us": [
+          47.922,
+          49.669
+        ],
+        "p95_us": [
+          2101,
+          2185
+        ],
+        "p99_us": [
+          2339,
+          2443
+        ],
+        "proxy_cores": [
+          1.984,
+          1.987
+        ],
+        "proxy_origin_us": [
+          77.511,
+          80.028
+        ],
+        "pss_mib": [
+          19.819,
+          19.938
+        ],
+        "rps": [
+          39940.974,
+          41453.346
+        ],
+        "rps_per_core": [
+          20133.3,
+          20867.45
+        ],
+        "system_us": [
+          11.682,
+          12.05
+        ],
+        "user_us": [
+          36.231,
+          37.619
+        ]
+      },
+      "response_failures": 0,
+      "valid": 1825347
+    },
+    "sweep/2-pinned/closed": {
+      "errors": 0,
+      "failed_windows": 0,
+      "median": {
+        "cpu_us": 48.817,
+        "p95_us": 2135,
+        "p99_us": 2376,
+        "proxy_cores": 1.987,
+        "proxy_origin_us": 78.554,
+        "pss_mib": 19.843,
+        "rps": 40706.638,
+        "rps_per_core": 20484.602,
+        "system_us": 11.681,
+        "user_us": 37.226
+      },
+      "missed": 0,
+      "origin_requests": 1832267,
+      "range": {
+        "cpu_us": [
+          48.717,
+          48.908
+        ],
+        "p95_us": [
+          2128,
+          2135
+        ],
+        "p99_us": [
+          2370,
+          2376
+        ],
+        "proxy_cores": [
+          1.987,
+          1.988
+        ],
+        "proxy_origin_us": [
+          78.336,
+          78.835
+        ],
+        "pss_mib": [
+          19.788,
+          19.983
+        ],
+        "rps": [
+          40630.837,
+          40803.793
+        ],
+        "rps_per_core": [
+          20446.629,
+          20526.727
+        ],
+        "system_us": [
+          11.436,
+          11.856
+        ],
+        "user_us": [
+          36.961,
+          37.281
+        ]
+      },
+      "response_failures": 0,
+      "valid": 1832267
+    },
+    "sweep/4-normal/closed": {
+      "errors": 0,
+      "failed_windows": 0,
+      "median": {
+        "cpu_us": 58.477,
+        "p95_us": 1348,
+        "p99_us": 1560,
+        "proxy_cores": 3.951,
+        "proxy_origin_us": 91.902,
+        "pss_mib": 21.742,
+        "rps": 67567.063,
+        "rps_per_core": 17100.692,
+        "system_us": 14.452,
+        "user_us": 43.885
+      },
+      "missed": 0,
+      "origin_requests": 3046230,
+      "range": {
+        "cpu_us": [
+          58.11,
+          58.546
+        ],
+        "p95_us": [
+          1337,
+          1350
+        ],
+        "p99_us": [
+          1545,
+          1561
+        ],
+        "proxy_cores": [
+          3.951,
+          3.952
+        ],
+        "proxy_origin_us": [
+          91.651,
+          92.062
+        ],
+        "pss_mib": [
+          21.667,
+          21.76
+        ],
+        "rps": [
+          67511.261,
+          67993.512
+        ],
+        "rps_per_core": [
+          17080.688,
+          17208.672
+        ],
+        "system_us": [
+          14.041,
+          14.592
+        ],
+        "user_us": [
+          43.659,
+          44.504
+        ]
+      },
+      "response_failures": 0,
+      "valid": 3046230
+    },
+    "sweep/4-pinned/closed": {
+      "errors": 0,
+      "failed_windows": 0,
+      "median": {
+        "cpu_us": 56.628,
+        "p95_us": 1292,
+        "p99_us": 1488,
+        "proxy_cores": 3.958,
+        "proxy_origin_us": 90.168,
+        "pss_mib": 21.666,
+        "rps": 69902.567,
+        "rps_per_core": 17658.959,
+        "system_us": 13.354,
+        "user_us": 43.138
+      },
+      "missed": 0,
+      "origin_requests": 3146188,
+      "range": {
+        "cpu_us": [
+          56.492,
+          56.685
+        ],
+        "p95_us": [
+          1290,
+          1293
+        ],
+        "p99_us": [
+          1483,
+          1494
+        ],
+        "proxy_cores": [
+          3.954,
+          3.959
+        ],
+        "proxy_origin_us": [
+          90.064,
+          90.362
+        ],
+        "pss_mib": [
+          21.488,
+          21.71
+        ],
+        "rps": [
+          69844.139,
+          69988.964
+        ],
+        "rps_per_core": [
+          17641.236,
+          17701.669
+        ],
+        "system_us": [
+          13.294,
+          13.773
+        ],
+        "user_us": [
+          42.913,
+          43.334
+        ]
+      },
+      "response_failures": 0,
+      "valid": 3146188
+    },
+    "sweep/6-normal/closed": {
+      "errors": 0,
+      "failed_windows": 0,
+      "median": {
+        "cpu_us": 68.497,
+        "p95_us": 1090,
+        "p99_us": 1315,
+        "proxy_cores": 5.877,
+        "proxy_origin_us": 104.454,
+        "pss_mib": 23.516,
+        "rps": 85801.346,
+        "rps_per_core": 14599.263,
+        "system_us": 17.373,
+        "user_us": 51.124
+      },
+      "missed": 0,
+      "origin_requests": 3863483,
+      "range": {
+        "cpu_us": [
+          68.348,
+          68.525
+        ],
+        "p95_us": [
+          1088,
+          1092
+        ],
+        "p99_us": [
+          1310,
+          1320
+        ],
+        "proxy_cores": [
+          5.873,
+          5.881
+        ],
+        "proxy_origin_us": [
+          104.381,
+          104.654
+        ],
+        "pss_mib": [
+          23.336,
+          23.602
+        ],
+        "rps": [
+          85706.439,
+          86046.631
+        ],
+        "rps_per_core": [
+          14593.19,
+          14631.059
+        ],
+        "system_us": [
+          17.168,
+          17.454
+        ],
+        "user_us": [
+          51.071,
+          51.179
+        ]
+      },
+      "response_failures": 0,
+      "valid": 3863483
+    },
+    "sweep/6-pinned/closed": {
+      "errors": 0,
+      "failed_windows": 0,
+      "median": {
+        "cpu_us": 64.494,
+        "p95_us": 1041,
+        "p99_us": 1292,
+        "proxy_cores": 5.853,
+        "proxy_origin_us": 103.278,
+        "pss_mib": 23.297,
+        "rps": 90754.325,
+        "rps_per_core": 15505.342,
+        "system_us": 15.679,
+        "user_us": 48.827
+      },
+      "missed": 0,
+      "origin_requests": 4076373,
+      "range": {
+        "cpu_us": [
+          64.273,
+          65.131
+        ],
+        "p95_us": [
+          1040,
+          1047
+        ],
+        "p99_us": [
+          1288,
+          1292
+        ],
+        "proxy_cores": [
+          5.85,
+          5.86
+        ],
+        "proxy_origin_us": [
+          103.177,
+          103.832
+        ],
+        "pss_mib": [
+          23.245,
+          23.315
+        ],
+        "rps": [
+          89969.123,
+          91024.746
+        ],
+        "rps_per_core": [
+          15353.629,
+          15558.569
+        ],
+        "system_us": [
+          15.446,
+          15.903
+        ],
+        "user_us": [
+          48.591,
+          49.452
+        ]
+      },
+      "response_failures": 0,
+      "valid": 4076373
+    },
+    "sweep/8-normal/closed": {
+      "errors": 0,
+      "failed_windows": 0,
+      "median": {
+        "cpu_us": 77.151,
+        "p95_us": 1032,
+        "p99_us": 1322,
+        "proxy_cores": 7.57,
+        "proxy_origin_us": 115.67,
+        "pss_mib": 26.8,
+        "rps": 98079.025,
+        "rps_per_core": 12961.572,
+        "system_us": 19.799,
+        "user_us": 57.352
+      },
+      "missed": 0,
+      "origin_requests": 4414178,
+      "range": {
+        "cpu_us": [
+          77.135,
+          77.229
+        ],
+        "p95_us": [
+          1032,
+          1035
+        ],
+        "p99_us": [
+          1322,
+          1325
+        ],
+        "proxy_cores": [
+          7.567,
+          7.572
+        ],
+        "proxy_origin_us": [
+          115.587,
+          115.754
+        ],
+        "pss_mib": [
+          26.159,
+          26.93
+        ],
+        "rps": [
+          98051.331,
+          98136.262
+        ],
+        "rps_per_core": [
+          12948.49,
+          12964.254
+        ],
+        "system_us": [
+          19.268,
+          20.06
+        ],
+        "user_us": [
+          57.075,
+          57.961
+        ]
+      },
+      "response_failures": 0,
+      "valid": 4414178
+    },
+    "sweep/8-pinned/closed": {
+      "errors": 0,
+      "failed_windows": 0,
+      "median": {
+        "cpu_us": 74.149,
+        "p95_us": 1061,
+        "p99_us": 1385,
+        "proxy_cores": 7.396,
+        "proxy_origin_us": 117.377,
+        "pss_mib": 24.891,
+        "rps": 99697.585,
+        "rps_per_core": 13486.437,
+        "system_us": 18.535,
+        "user_us": 55.479
+      },
+      "missed": 0,
+      "origin_requests": 4491461,
+      "range": {
+        "cpu_us": [
+          73.914,
+          74.247
+        ],
+        "p95_us": [
+          1057,
+          1065
+        ],
+        "p99_us": [
+          1381,
+          1400
+        ],
+        "proxy_cores": [
+          7.392,
+          7.4
+        ],
+        "proxy_origin_us": [
+          117.186,
+          117.378
+        ],
+        "pss_mib": [
+          24.811,
+          24.914
+        ],
+        "rps": [
+          99663.702,
+          100059.788
+        ],
+        "rps_per_core": [
+          13468.55,
+          13529.304
+        ],
+        "system_us": [
+          18.368,
+          18.669
+        ],
+        "user_us": [
+          55.379,
+          55.879
+        ]
+      },
+      "response_failures": 0,
+      "valid": 4491461
+    }
+  },
+  "rejected": 0,
+  "windows": 78
+}

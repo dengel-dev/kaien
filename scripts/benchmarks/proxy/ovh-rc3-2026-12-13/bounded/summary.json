@@ -1,0 +1,102 @@
+{
+  "errors": 0,
+  "late_dispatches": 32,
+  "medians": {
+    "rc2-full/fixed": {
+      "backlog_mean_us": 71.278,
+      "backlog_p99_us": 96,
+      "client_cores": 1.235,
+      "cpu_us": 43.0,
+      "dispatch_p99_us": 0,
+      "p99_us": 341,
+      "pss_mib": 23.927,
+      "queue_p99_us": 96,
+      "request_mean_us": 186.781,
+      "request_p99_us": 260,
+      "rps": 4999.98,
+      "rps_core": 23255.814
+    },
+    "rc2-full/mix": {
+      "backlog_mean_us": 68.471,
+      "backlog_p99_us": 101,
+      "client_cores": 1.522,
+      "cpu_us": 108.5,
+      "dispatch_p99_us": 0,
+      "p99_us": 1410,
+      "pss_mib": 25.699,
+      "queue_p99_us": 100,
+      "request_mean_us": 349.217,
+      "request_p99_us": 1341,
+      "rps": 4998.805,
+      "rps_core": 9216.59
+    },
+    "rc2-one/fixed": {
+      "backlog_mean_us": 71.467,
+      "backlog_p99_us": 97,
+      "client_cores": 1.228,
+      "cpu_us": 39.5,
+      "dispatch_p99_us": 0,
+      "p99_us": 329,
+      "pss_mib": 23.189,
+      "queue_p99_us": 97,
+      "request_mean_us": 182.676,
+      "request_p99_us": 242,
+      "rps": 4999.991,
+      "rps_core": 25316.456
+    },
+    "rc2-one/mix": {
+      "backlog_mean_us": 68.467,
+      "backlog_p99_us": 103,
+      "client_cores": 1.523,
+      "cpu_us": 88.0,
+      "dispatch_p99_us": 0,
+      "p99_us": 1304,
+      "pss_mib": 23.528,
+      "queue_p99_us": 102,
+      "request_mean_us": 329.772,
+      "request_p99_us": 1236,
+      "rps": 4998.767,
+      "rps_core": 11363.636
+    },
+    "rc2-two/fixed": {
+      "backlog_mean_us": 71.697,
+      "backlog_p99_us": 97,
+      "client_cores": 1.231,
+      "cpu_us": 42.5,
+      "dispatch_p99_us": 0,
+      "p99_us": 341,
+      "pss_mib": 23.883,
+      "queue_p99_us": 97,
+      "request_mean_us": 186.801,
+      "request_p99_us": 256,
+      "rps": 4999.968,
+      "rps_core": 23529.412
+    },
+    "rc2-two/mix": {
+      "backlog_mean_us": 68.385,
+      "backlog_p99_us": 102,
+      "client_cores": 1.523,
+      "cpu_us": 95.0,
+      "dispatch_p99_us": 0,
+      "p99_us": 1321,
+      "pss_mib": 24.219,
+      "queue_p99_us": 101,
+      "request_mean_us": 327.047,
+      "request_p99_us": 1246,
+      "rps": 4998.67,
+      "rps_core": 10526.316
+    }
+  },
+  "missed": 0,
+  "rejected": 0,
+  "scheduled": 360000,
+  "valid": 360000,
+  "warmup": {
+    "errors": 0,
+    "late_dispatches": 7,
+    "missed": 0,
+    "scheduled": 180000,
+    "valid": 180000
+  },
+  "windows": 18
+}

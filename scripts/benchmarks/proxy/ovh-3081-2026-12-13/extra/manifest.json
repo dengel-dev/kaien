@@ -1,0 +1,188 @@
+{
+  "binaries": {
+    "nginx": "779c49140d69d6fe7a573a5ca52d8207628fc0acc29c43d0b986aab78fffee50",
+    "proxy_bench": "59cf85e6045d86a5a6e142a5125950ddf636f55b9b6147c0ce4fcd4728c15079",
+    "proxy_pgo": "0305441534e9f95951ed85155f98a5032b2789868e41a133d462d27177154fcb",
+    "proxy_pgo_fat": "dbb185952725dc15896c03514d35864086a89732b5f30513085904aec327f61a"
+  },
+  "budget": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "client": {
+    "affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "architecture": "x86_64",
+    "cpu": [
+      343624,
+      1,
+      61581,
+      5441186,
+      1817,
+      0,
+      26038,
+      0
+    ],
+    "hashes": {
+      "body": "5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+      "default.crt": "735c3e46f619f05f507d619826c90e6cad263dd339052e811a472abf36c7f331",
+      "gap-probe": "e05a107e2031e50cf41ff442728c49c6657befe6c4ebd7f56cdd041572ecec76"
+    },
+    "kernel": "6.12.100+deb13-amd64",
+    "machine": "af3882ab407036ed6127ba684703d581c32092ef986d1ec0e2af46e8d900df37",
+    "memory": "MemTotal:       65761692 kB",
+    "model": "model name\t: Intel(R) Xeon(R) E-2288G CPU @ 3.70GHz",
+    "virtualization": "none"
+  },
+  "origin_cpus": [
+    4,
+    5,
+    6,
+    7
+  ],
+  "rounds": 3,
+  "seconds": 10,
+  "server": {
+    "affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "architecture": "x86_64",
+    "cpu": [
+      781289,
+      0,
+      147580,
+      4763728,
+      2437,
+      0,
+      68626,
+      0
+    ],
+    "hashes": {
+      "body": "5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+      "default.crt": "735c3e46f619f05f507d619826c90e6cad263dd339052e811a472abf36c7f331",
+      "gap-probe": "e05a107e2031e50cf41ff442728c49c6657befe6c4ebd7f56cdd041572ecec76"
+    },
+    "kernel": "6.12.100+deb13-amd64",
+    "machine": "71ce116640cbf6ebb333c5f9189ef855c0bfd22288065c0f55151f0b4d0a43de",
+    "memory": "MemTotal:       65761688 kB",
+    "model": "model name\t: Intel(R) Xeon(R) E-2288G CPU @ 3.70GHz",
+    "virtualization": "none"
+  },
+  "suite": "extra",
+  "ticks": 100,
+  "topology": [
+    [
+      0,
+      0,
+      0
+    ],
+    [
+      1,
+      0,
+      1
+    ],
+    [
+      2,
+      0,
+      2
+    ],
+    [
+      3,
+      0,
+      3
+    ],
+    [
+      4,
+      0,
+      4
+    ],
+    [
+      5,
+      0,
+      5
+    ],
+    [
+      6,
+      0,
+      6
+    ],
+    [
+      7,
+      0,
+      7
+    ],
+    [
+      8,
+      0,
+      0
+    ],
+    [
+      9,
+      0,
+      1
+    ],
+    [
+      10,
+      0,
+      2
+    ],
+    [
+      11,
+      0,
+      3
+    ],
+    [
+      12,
+      0,
+      4
+    ],
+    [
+      13,
+      0,
+      5
+    ],
+    [
+      14,
+      0,
+      6
+    ],
+    [
+      15,
+      0,
+      7
+    ]
+  ]
+}

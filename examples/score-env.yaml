@@ -1,0 +1,17 @@
+apiVersion: score.dev/v1b1
+metadata:
+  name: orders
+containers:
+  app:
+    image: .
+    variables:
+      PORT: "3000"
+      API_TOKEN: "${resources.env.API_TOKEN}"
+      RELEASE_NAME: "${metadata.name}-${resources.env.STAGE}"
+service:
+  ports:
+    http:
+      port: 3000
+resources:
+  env:
+    type: environment

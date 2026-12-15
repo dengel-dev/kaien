@@ -1,0 +1,3 @@
+# Keep maintenance notices visible alongside security advisories.
+[advisories]
+ignore = []

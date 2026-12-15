@@ -1,0 +1,39 @@
+use bollard::Docker;
+use kaien_proxy::ProxyHandle;
+use kaien_state::{models::KaienConfig, StateStore};
+use kaien_tls::AcmeManager;
+use std::sync::Arc;
+
+/// Shared application state passed to all axum handlers.
+#[derive(Clone)]
+pub struct AppState {
+    pub(crate) preview_lock: Arc<tokio::sync::Mutex<()>>,
+    pub(crate) projects: Arc<crate::handlers::projects::queue::Registry>,
+    pub connection: Arc<crate::handlers::projects::connection::Link>,
+    pub db: StateStore,
+    pub docker: Docker,
+    pub proxy: ProxyHandle,
+    pub acme: Arc<AcmeManager>,
+    pub config: Arc<KaienConfig>,
+}
+
+impl AppState {
+    pub fn new(
+        db: StateStore,
+        docker: Docker,
+        proxy: ProxyHandle,
+        acme: AcmeManager,
+        config: KaienConfig,
+    ) -> Self {
+        Self {
+            connection: Default::default(),
+            projects: Default::default(),
+            preview_lock: Default::default(),
+            db,
+            docker,
+            proxy,
+            acme: Arc::new(acme),
+            config: Arc::new(config),
+        }
+    }
+}

@@ -1,0 +1,203 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { publicationStatus, updatePolicy, sameAutomaticSource, deploymentTrigger, directProject, priorSource, projectAddress, rollbackPair, approvedUrl, canApply, repositoryUrl, validRevision, planRequest, type Plan } from '../src/routes/(app)/apps/new/project.ts';
+
+const source = { name: 'store', has_inputs: false, has_score: true };
+const draft = { builder: 'auto' as const, domain: '', name: '', health: '', inputs: [], services: [] };
+
+test('plan only includes selected source, builder and explicit overrides', async () => {
+	for (const builder of ['auto', 'dockerfile', 'railpack'] as const) {
+		assert.deepEqual(await planRequest({ ...draft, source, builder }), { source: 'store', builder });
+	}
+	const yaml = 'apiVersion: score.dev/v1b1';
+	const file = new File([yaml], 'score.yaml');
+	assert.deepEqual(await planRequest({ ...draft, file }), { score_yaml: yaml });
+	assert.deepEqual(await planRequest({ ...draft, file, source, domain: ' example.test ', port: 8080, health: '/ready' }), {
+		source: 'store', builder: 'auto', score_yaml: yaml, domain: 'example.test', port: 8080, health_path: '/ready'
+	});
+});
+
+test('reject invalid files, duplicate keys and overrides on controller-managed inputs', async () => {
+	const protectedSource = { ...source, has_inputs: true };
+	const inputs = [{ key: 'API_TOKEN', value: 'sample', required: true }];
+	await assert.rejects(planRequest(draft));
+	await assert.rejects(planRequest({ ...draft, source: protectedSource, file: new File(['abc'], 'file.yaml') }));
+	await assert.rejects(planRequest({ ...draft, source: protectedSource, inputs }));
+	await assert.rejects(planRequest({ ...draft, source, inputs: [...inputs, ...inputs] }));
+	for (const content of ['  ', 'a'.repeat(65537), new Uint8Array([0xff])]) {
+		await assert.rejects(planRequest({ ...draft, source, file: new File([content], 'score.yaml') }));
+	}
+});
+
+test('explicit service approvals and inputs use the controller contract', async () => {
+	const result = await planRequest({
+		...draft,
+		source,
+		inputs: [{ key: 'API_TOKEN', value: 'test', required: true }],
+		services: [
+			{ name: 'db', kind: 'postgres', action: 'bind', variable: 'DATABASE_URL', version: '' },
+			{ name: 'cache', kind: 'valkey', action: 'provision', variable: 'REDIS_URL', version: '8.0.2' }
+		]
+	});
+	assert.deepEqual(result, { source: 'store', builder: 'auto', inputs: { API_TOKEN: 'test' }, bind: ['db'], provision: ['cache=8.0.2'] });
+});
+
+test('only a complete, unexpired plan can be confirmed', () => {
+	const complete = { plan_id: 'p', missing_env: [], missing_services: [] } as unknown as Plan;
+	const expiry = Date.now() + 60000;
+	assert.equal(canApply(complete, expiry), true);
+	assert.equal(canApply(complete, Date.now()), false);
+	assert.equal(canApply({ ...complete, plan_id: null }, expiry), false);
+	assert.equal(canApply({ ...complete, missing_env: ['STAGE'] }, expiry), false);
+	assert.equal(canApply({ ...complete, missing_services: ['db'] }, expiry), false);
+});
+
+test('only offer app links with HTTP(S) and no credentials', () => {
+	assert.equal(approvedUrl('https://store.test'), 'https://store.test/');
+	for (const url of ['//store.test', 'javascript:alert(0)', 'https://user:pass@store.test', 'file:///tmp']) {
+		assert.equal(approvedUrl(url), null);
+	}
+});
+
+test('new shorthand requires a deliberate provider and pasted URLs disambiguate both hosts', async () => {
+	await assert.rejects(planRequest({ ...draft, repository: 'org/repo' }), /Choose Dengel Git or GitHub/);
+	for (const provider of ['dengel', 'github'] as const) {
+		const host = provider === 'dengel' ? 'dengel.dev' : 'github.com';
+		const page = 'https://' + host + '/org/repo';
+		const clone = 'https://' + (provider === 'dengel' ? 'git.' : '') + host + '/org/repo.git';
+		for (const address of [page, page + '/', clone]) {
+			assert.deepEqual(projectAddress(address), { provider, slug: 'org/repo', page, clone });
+			assert.deepEqual(await planRequest({ ...draft, repository: address }), { provider, repository: 'org/repo', builder: 'auto' });
+			assert.throws(() => directProject(address, provider === 'dengel' ? 'github' : 'dengel'));
+		}
+		const options = { repository: 'org/repo', provider, branch: provider === 'dengel' ? 'main' : 'feature/demo', subdirectory: 'apps/api' };
+		assert.deepEqual(await planRequest({ ...draft, ...options }), { ...options, builder: 'auto' });
+	}
+	await assert.rejects(planRequest({ ...draft, repository: 'org/repo', provider: 'dengel', branch: 'pending' }));
+});
+
+test('reject credentials, provider lookalikes, URL parameters, paths and source conflicts', async () => {
+	for (const repository of ['https://secret@github.com/org/repo', 'org/repo?secret', 'git@github.com:org/repo',
+		'https://example.test/org/repo', 'https://dengel.dev.evil.invalid/org/repo', 'https://dengel.dev/foo/../org/repo',
+		'https://dengel.dev/org/repo#token', 'http://github.com/org/repo', 'foo/%2F', 'foo/..']) {
+		assert.equal(projectAddress(repository), undefined);
+		await assert.rejects(planRequest({ ...draft, provider: 'github', repository }));
+	}
+	await assert.rejects(planRequest({ ...draft, source, repository: 'org/repo', provider: 'github' }));
+	await assert.rejects(planRequest({ ...draft, source, branch: 'dev' }));
+});
+
+test('rollback uses the prior successful image and refuses a running deployment', () => {
+	const row = (id: string, status = 'Success') => ({ id, status, image: id, started_at: '2026-01-01' });
+	const [active, prior] = [row('v2'), row('v1')];
+	assert.deepEqual(rollbackPair([row('v3','Failed'), active, prior]), { current: active, target: prior });
+	assert.equal(rollbackPair([active]), undefined);
+	assert.equal(rollbackPair([row('v3','Running'), active, prior]), undefined);
+	assert.equal(rollbackPair([active, row('compose')]), undefined);
+});
+
+test('only valid recorded Git references can restore the previous source', () => {
+	const git = { repository: 'https://git.dengel.dev/org/site.git', commit: 'a'.repeat(40), tree: 'b'.repeat(40), branch: 'main', subdirectory: '.', auto_deploy: false };
+	assert.deepEqual(priorSource({ source: 'project:git:' + JSON.stringify({source:'site',git}) }), { alias: 'site', git });
+	assert.equal(priorSource({ source: 'project:git:bad' }), undefined);
+	assert.equal(priorSource({ source: 'project:git:' + JSON.stringify({git:{...git, repository:'https://credentials@git.dengel.dev/a/b'}}) }), undefined);
+});
+
+test('Git sources pin operator inputs and auto-deploy policy', async () => {
+	const git = { repository: 'https://github.com/org/repo', branch: 'production', subdirectory: 'apps/api', auto_deploy: false };
+	const configured = { ...source, git };
+	assert.deepEqual(await planRequest({ ...draft, source: configured }), { source: 'store', builder: 'auto' });
+	assert.deepEqual(await planRequest({ ...draft, source: configured, branch: 'test', subdirectory: '.' }),
+		{ source: 'store', builder: 'auto', branch: 'test', subdirectory: '.' });
+	const pinned = { ...source, git: { ...git, pinned: true } };
+	await assert.rejects(planRequest({ ...draft, source: pinned, branch: 'test' }));
+	await assert.rejects(planRequest({ ...draft, source: pinned, file: new File(['abc'], 's.yaml') }));
+	const manual = await planRequest({ ...draft, source: pinned, inputs: [{ key: 'STAGE', value: 'sample', required: true }] });
+	assert.deepEqual(manual.inputs, { STAGE: 'sample' });
+	const automatic = { ...source, git: { ...git, auto_deploy: true } };
+	for (const source of [automatic, { ...configured, has_inputs: true }]) {
+		await assert.rejects(planRequest({ ...draft, source, branch: 'test' }));
+		await assert.rejects(planRequest({ ...draft, source, subdirectory: '.' }));
+		await assert.rejects(planRequest({ ...draft, source, file: new File(['abc'], 's.yaml') }));
+		await assert.rejects(planRequest({ ...draft, source, inputs: [{ key: 'TOKEN', value: 'sample', required: true }] }));
+	}
+	await assert.rejects(planRequest({ ...draft, source: automatic, name: 'other' }));
+});
+
+test('review requires immutable Git commits and trees without repository credentials', () => {
+	const revision = { repository: 'https://git.example.test/org/repo', branch: 'main', subdirectory: '.', auto_deploy: false,
+		commit: 'a'.repeat(40), tree: 'b'.repeat(40) };
+	assert.ok(validRevision(revision));
+	assert.ok(validRevision({ ...revision, repository: 'local' }));
+	assert.ok(!validRevision({ ...revision, tree: 'main' }));
+	assert.ok(!validRevision({ ...revision, commit: 'a'.repeat(7) }));
+	assert.ok(!validRevision({ ...revision, repository: 'https://secret@github.com/org/repo' }));
+	assert.equal(repositoryUrl('https://github.com/org/repo?token=secret'), null);
+});
+
+test('Dengel handles and hidden developer settings match controller bounds', async () => {
+	for (const repo of ['team/name.git', 'team-2/product', 'team/' + 'a'.repeat(63)]) {
+		assert.ok(directProject(repo, 'dengel'));
+	}
+	for (const repo of ['teAm/name', 'team-/project', 'team/project_', 'team/' + 'a'.repeat(64)]) {
+		assert.throws(() => directProject(repo, 'dengel'));
+	}
+	for (const port of [0, -1, 65536, 1.5]) await assert.rejects(planRequest({ ...draft, source, port }));
+});
+
+test('Dengel publications and GitHub pushes require their exact configured source', async () => {
+	const dengel = { repository: 'https://git.dengel.dev/org/product.git', branch: 'main', subdirectory: '.', auto_deploy: true };
+	const github = { ...dengel, repository: 'https://github.com/org/product.git' };
+	assert.equal(updatePolicy(dengel), 'publication');
+	assert.equal(updatePolicy(github), 'push');
+	for (const git of [dengel, github]) {
+		assert.equal(updatePolicy({ ...git, auto_deploy: false }), 'manual');
+		assert.ok(sameAutomaticSource(git, { ...git }));
+		for (const changed of [{ branch: 'pending' }, { subdirectory: 'other' }, { auto_deploy: false }]) {
+			assert.ok(!sameAutomaticSource(git, { ...git, ...changed }));
+		}
+		const alias = { ...source, git, publication: { state: 'watching' as const } };
+		const body = await planRequest({ ...draft, source: alias });
+		assert.deepEqual(body, { source: alias.name, builder: 'auto' });
+		await assert.rejects(planRequest({ ...draft, source: alias, name: 'other' }));
+		await assert.rejects(planRequest({ ...draft, source: alias, branch: 'pending' }));
+		await assert.rejects(planRequest({ ...draft, source: alias, file: new File(['abc'], 's.yaml') }));
+		await assert.rejects(planRequest({ ...draft, source: alias, inputs: [{ key: 'TOKEN', value: 'sample', required: true }] }));
+	}
+	assert.ok(!sameAutomaticSource(dengel, github));
+	assert.ok(!sameAutomaticSource(dengel));
+});
+
+test('publication status is read-only and unrecognized states do not imply activation', () => {
+	for (const state of ['awaiting_approval','watching','deploying','review_required','unavailable'] as const) {
+		const reported = publicationStatus({ state, job_id: 'job-1', commit: 'a'.repeat(40) });
+		assert.equal(reported.state, state);
+		assert.equal(reported.job, 'job-1');
+		assert.equal(reported.commit, 'a'.repeat(40));
+	}
+	assert.equal(publicationStatus().state, 'unavailable');
+	assert.equal(publicationStatus({ state: '__proto__' as never }).state, 'unavailable');
+	assert.equal(publicationStatus({ state: 'deploying', job_id: '../login?next=1' }).job, undefined);
+	assert.equal(publicationStatus({ state: 'deploying', commit: 'credentials' }).commit, undefined);
+});
+
+test('history distinguishes publications, node deployments, webhooks and rollback', () => {
+	const commit = 'a'.repeat(40);
+	assert.equal(deploymentTrigger({ type: 'DengelPublication', commit }), 'Dengel Git publication · aaaaaaaaaaaa');
+	assert.equal(deploymentTrigger({ type: 'Dengel', commit }), 'Dengel node · aaaaaaaaaaaa');
+	assert.equal(deploymentTrigger({ type: 'Webhook', provider: 'GitHub', commit }), 'GitHub webhook · aaaaaaaaaaaa');
+	assert.equal(deploymentTrigger({ type: 'Rollback', from_deploy_id: 'abcdefgh-0123' }), 'Rollback (from abcdefgh)');
+});
+
+test('a publication candidate never becomes the reported serving commit without separate evidence', () => {
+	const candidate = 'a'.repeat(40);
+	const baseline = 'b'.repeat(40);
+	for (const state of ['deploying', 'review_required'] as const) {
+		const status = publicationStatus({ state, commit: candidate, serving_commit: baseline, receipt_id: 'signed-1' });
+		assert.equal(status.commit, candidate);
+		assert.equal(status.serving, baseline);
+		assert.equal(status.receipt, 'signed-1');
+		assert.equal(publicationStatus({ state, commit: candidate }).serving, undefined);
+		assert.equal(publicationStatus({ state, commit: candidate, serving_commit: 'bad' }).serving, undefined);
+	}
+});

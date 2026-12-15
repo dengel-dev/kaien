@@ -1,0 +1,20 @@
+# A static site built in Docker and served by nginx.
+#
+#   kaien apps deploy marketing
+name: marketing
+domain: example.com,www.example.com   # both names; matching is exact
+port: 80
+
+source:
+  type: git
+  url: https://github.com/you/marketing-site
+  branch: main
+
+# nginx serves the root as soon as it starts, so a trivial check is honest here.
+health_check:
+  path: /
+  interval_secs: 2
+  timeout_secs: 2
+  retries: 15
+
+auto_deploy: true

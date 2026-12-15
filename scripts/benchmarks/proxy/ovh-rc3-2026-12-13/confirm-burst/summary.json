@@ -1,0 +1,32 @@
+{
+  "errors": 0,
+  "late_dispatches": 11,
+  "medians": {
+    "fast-mi-default/mix": {
+      "backlog_mean_us": 68.02,
+      "backlog_p99_us": 103,
+      "client_cores": 1.538,
+      "cpu_us": 87.667,
+      "dispatch_p99_us": 1,
+      "p99_us": 1355,
+      "pss_mib": 62.293,
+      "queue_p99_us": 102,
+      "request_mean_us": 336.394,
+      "request_p99_us": 1284,
+      "rps": 4999.101,
+      "rps_core": 11406.844
+    }
+  },
+  "missed": 0,
+  "rejected": 1,
+  "scheduled": 180000,
+  "valid": 180000,
+  "warmup": {
+    "errors": 98,
+    "late_dispatches": 6,
+    "missed": 98,
+    "scheduled": 60000,
+    "valid": 59902
+  },
+  "windows": 6
+}

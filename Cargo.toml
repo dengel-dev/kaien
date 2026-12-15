@@ -1,0 +1,98 @@
+[workspace]
+members = [
+    "crates/kaien-core",
+    "crates/kaien-proxy",
+    "crates/kaien-orchestrator",
+    "crates/kaien-tls",
+    "crates/kaien-state",
+    "crates/kaien-api",
+    "crates/kaien-build",
+    "crates/kaien-ui",
+    "crates/kaien-config",
+    "crates/kaien-agent",
+    "crates/kaien-agent-client",
+    "crates/kaien-mcp", "crates/kaien-dokploy-migrator",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.8.0"
+edition = "2021"
+authors = ["Nico Lumma <nico@nma.vc>", "Christoph Hüning <christoph@nma.vc>"]
+license = "AGPL-3.0"
+repository = "https://git.dengel.dev/dengel/kaien.git"
+homepage = "https://dengel.dev/dengel/kaien"
+
+[workspace.dependencies]
+arc-swap = "1.9"
+httpdate = "1"
+rustix = { version = "1", features = ["fs"] }
+crossterm = "0.29"
+ratatui = { version = "0.30.2", default-features = false, features = ["crossterm_0_29"] }
+# Async runtime
+tokio = { version = "1", features = ["full"] }
+
+# HTTP API
+axum = { version = "0.7", features = ["ws"] }
+tower = "0.4"
+tower-http = { version = "0.5", features = ["cors", "fs", "trace", "set-header"] }
+
+# Docker engine API
+bollard = { version = "0.20" }
+
+# TLS / ACME
+instant-acme = "0.8"
+axum-server = { version = "0.8", features = ["tls-rustls"] }
+rustls = "0.23"
+rcgen = "0.14"
+ed25519-dalek = "3"
+rpassword = "7"
+
+# State
+rusqlite = { version = "0.43", features = ["bundled"] }
+
+# Crypto
+aes-gcm = "0.10"
+argon2 = "0.5"
+rand = "0.8"
+
+# Git
+git2 = { version = "0.21", features = ["https", "ssh"] }
+
+# Serialization
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+
+# Embedded UI
+include_dir = "0.7"
+
+# CLI
+clap = { version = "4", features = ["derive"] }
+
+# Logging / tracing
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+
+# HTTP client (macOS proxy stub + internal requests)
+hyper = { version = "1", features = ["full"] }
+hyper-util = { version = "0.1", features = ["full"] }
+http-body-util = "0.1"
+once_cell = "1"
+tar = "0.4.46"
+hmac = "0.12"
+sha2 = "0.10"
+hex = "0.4"
+reqwest = { version = "0.12", features = ["json", "stream"] }
+
+# Misc
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+anyhow = "1"
+thiserror = "1"
+base64 = "0.22"
+dashmap = "6"
+mime_guess = "2"
+async-trait = "0.1"
+tokio-stream = { version = "0.1", features = ["sync"] }
+futures-util = "0.3"

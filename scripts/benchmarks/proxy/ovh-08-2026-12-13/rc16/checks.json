@@ -1,0 +1,15 @@
+{
+  "binary": "proxy_bench",
+  "load": {
+    "client_cores": 4.55214882655753,
+    "errors": 0,
+    "p50_us": 556,
+    "p95_us": 1156,
+    "p99_us": 1568,
+    "rps": 103034.95173766583,
+    "seconds": 15.000899927,
+    "slots": 64,
+    "valid": 1545617
+  },
+  "workers": 16
+}

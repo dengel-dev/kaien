@@ -1,0 +1,31 @@
+[package]
+name = "kaien-mcp"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+base64.workspace = true
+rmcp = { version = "3.13", features = ["server", "macros"] }
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+axum.workspace = true
+uuid.workspace = true
+tokio-util = "0.7"
+tokio-stream = "0.1"
+futures = "0.3"
+
+kaien-config = { path = "../kaien-config" }
+kaien-state = { path = "../kaien-state" }
+kaien-orchestrator = { path = "../kaien-orchestrator" }
+kaien-api = { path = "../kaien-api" }
+bollard = { workspace = true }
+reqwest = { workspace = true, features = ["json"] }
+chrono = { workspace = true }
+
+[dev-dependencies]
+kaien-api = { path = "../kaien-api", features = ["test-support"] }

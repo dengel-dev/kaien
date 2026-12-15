@@ -1,0 +1,185 @@
+{
+  "binaries": {
+    "proxy_train": "33e49dd5a8c7bf79d6a6efa64c30fa92c1324beb68cde34699c27e8b1c4f23ea"
+  },
+  "budget": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "client": {
+    "affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "architecture": "x86_64",
+    "cpu": [
+      299,
+      0,
+      1263,
+      546913,
+      1723,
+      0,
+      13,
+      0
+    ],
+    "hashes": {
+      "body": "5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+      "default.crt": "735c3e46f619f05f507d619826c90e6cad263dd339052e811a472abf36c7f331",
+      "gap-probe": "e05a107e2031e50cf41ff442728c49c6657befe6c4ebd7f56cdd041572ecec76"
+    },
+    "kernel": "6.12.100+deb13-amd64",
+    "machine": "af3882ab407036ed6127ba684703d581c32092ef986d1ec0e2af46e8d900df37",
+    "memory": "MemTotal:       65761692 kB",
+    "model": "model name\t: Intel(R) Xeon(R) E-2288G CPU @ 3.70GHz",
+    "virtualization": "none"
+  },
+  "origin_cpus": [
+    4,
+    5,
+    6,
+    7
+  ],
+  "rounds": 1,
+  "seconds": 10,
+  "server": {
+    "affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "architecture": "x86_64",
+    "cpu": [
+      113099,
+      0,
+      8618,
+      323951,
+      2034,
+      0,
+      32,
+      0
+    ],
+    "hashes": {
+      "body": "5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+      "default.crt": "735c3e46f619f05f507d619826c90e6cad263dd339052e811a472abf36c7f331",
+      "gap-probe": "e05a107e2031e50cf41ff442728c49c6657befe6c4ebd7f56cdd041572ecec76"
+    },
+    "kernel": "6.12.100+deb13-amd64",
+    "machine": "71ce116640cbf6ebb333c5f9189ef855c0bfd22288065c0f55151f0b4d0a43de",
+    "memory": "MemTotal:       65761688 kB",
+    "model": "model name\t: Intel(R) Xeon(R) E-2288G CPU @ 3.70GHz",
+    "virtualization": "none"
+  },
+  "suite": "training",
+  "ticks": 100,
+  "topology": [
+    [
+      0,
+      0,
+      0
+    ],
+    [
+      1,
+      0,
+      1
+    ],
+    [
+      2,
+      0,
+      2
+    ],
+    [
+      3,
+      0,
+      3
+    ],
+    [
+      4,
+      0,
+      4
+    ],
+    [
+      5,
+      0,
+      5
+    ],
+    [
+      6,
+      0,
+      6
+    ],
+    [
+      7,
+      0,
+      7
+    ],
+    [
+      8,
+      0,
+      0
+    ],
+    [
+      9,
+      0,
+      1
+    ],
+    [
+      10,
+      0,
+      2
+    ],
+    [
+      11,
+      0,
+      3
+    ],
+    [
+      12,
+      0,
+      4
+    ],
+    [
+      13,
+      0,
+      5
+    ],
+    [
+      14,
+      0,
+      6
+    ],
+    [
+      15,
+      0,
+      7
+    ]
+  ]
+}

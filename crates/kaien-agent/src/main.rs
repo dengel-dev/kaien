@@ -1,0 +1,524 @@
+mod config;
+mod guard;
+
+use anyhow::{Context, Result};
+use axum::{
+    body::Body,
+    extract::{Path, State},
+    http::{header::AUTHORIZATION, Request, StatusCode},
+    middleware::{self, Next},
+    response::{Response, Sse},
+    routing::{delete, get, post},
+    Json, Router,
+};
+use bollard::{
+    container::LogOutput,
+    models::{ContainerCreateBody, HostConfig, PortBinding},
+    query_parameters::{
+        CreateContainerOptionsBuilder, CreateImageOptionsBuilder, LogsOptionsBuilder,
+        RemoveContainerOptionsBuilder, StopContainerOptionsBuilder,
+    },
+    Docker,
+};
+use config::{AgentConfig, TlsConfig};
+use futures_util::StreamExt;
+use guard::{check_container_access, ContainerAccess};
+use kaien_config::types::{DeployResponse, HealthResponse, ServerMetrics};
+use kaien_state::{
+    fleet::{is_digest, AgentJob, AgentResult},
+    receipts::ReceiptSigner,
+};
+use serde::Deserialize;
+use std::{convert::Infallible, sync::Arc};
+use tokio::net::TcpListener;
+use tracing::{error, info};
+
+struct AppState {
+    docker: Docker,
+    config: AgentConfig,
+    signer: ReceiptSigner,
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
+        .init();
+
+    let key = std::env::var_os("AGENT_RECEIPT_KEY")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| "/var/lib/kaien-agent/receipt.key".into());
+    let signer = ReceiptSigner::load_or_create(&key)?;
+    if std::env::args().nth(1).as_deref() == Some("--public-key") {
+        println!("{}", signer.key_id());
+        return Ok(());
+    }
+
+    let config = AgentConfig::from_env()?;
+    info!("Agent configuration: {}", config.describe());
+
+    let docker = Docker::connect_with_socket_defaults()?
+        .negotiate_version()
+        .await?;
+
+    let state = Arc::new(AppState {
+        docker,
+        config,
+        signer,
+    });
+
+    let app = Router::new()
+        .route("/deploy", post(handle_deploy))
+        .route("/stop", post(handle_stop))
+        .route("/container/:id", delete(handle_remove))
+        .route("/logs/:id", get(handle_logs))
+        .route("/metrics", get(handle_metrics))
+        .route("/health", get(handle_health))
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            auth_middleware,
+        ))
+        .with_state(state.clone());
+
+    let addr: std::net::SocketAddr = format!("{}:{}", state.config.bind_addr, state.config.port)
+        .parse()
+        .context("invalid bind address")?;
+
+    match &state.config.tls {
+        TlsConfig::Enabled {
+            cert_path,
+            key_path,
+            client_ca_path,
+        } => {
+            let tls = tls::server_config(cert_path, key_path, client_ca_path.as_deref())
+                .await
+                .context("loading agent TLS material")?;
+            info!("Agent listening on https://{}", addr);
+            axum_server::bind_rustls(addr, tls)
+                .serve(app.into_make_service())
+                .await?;
+        }
+        TlsConfig::Disabled => {
+            // Only reachable on loopback; AgentConfig::validate refuses
+            // plaintext on any other interface.
+            info!("Agent listening on http://{} (loopback, plaintext)", addr);
+            let listener = TcpListener::bind(addr).await?;
+            axum::serve(listener, app).await?;
+        }
+    }
+
+    Ok(())
+}
+
+async fn auth_middleware(
+    State(state): State<Arc<AppState>>,
+    req: Request<Body>,
+    next: Next,
+) -> Result<Response, StatusCode> {
+    let auth_header = req
+        .headers()
+        .get(AUTHORIZATION)
+        .and_then(|h| h.to_str().ok());
+
+    if guard::is_authenticated(auth_header, &state.config.agent_token) {
+        Ok(next.run(req).await)
+    } else {
+        // No detail in the response: which of missing, malformed or wrong is
+        // information an attacker does not need.
+        error!("Rejected an agent request with an invalid or missing token");
+        Err(StatusCode::UNAUTHORIZED)
+    }
+}
+
+/// Refuse operations on containers kaien did not create.
+async fn authorize_container(state: &AppState, id: &str) -> Result<(), (StatusCode, String)> {
+    match check_container_access(&state.docker, id, state.config.restrict_to_managed).await {
+        ContainerAccess::Allowed => Ok(()),
+        ContainerAccess::NotManaged => {
+            error!("Refused operation on unmanaged container {}", id);
+            Err((
+                StatusCode::FORBIDDEN,
+                format!(
+                    "container {id} is not kaien-managed; the agent only operates on containers \
+                     labelled {}=true",
+                    guard::MANAGED_LABEL
+                ),
+            ))
+        }
+        ContainerAccess::Unknown => {
+            Err((StatusCode::NOT_FOUND, format!("container {id} not found")))
+        }
+    }
+}
+
+async fn handle_deploy(
+    State(state): State<Arc<AppState>>,
+    Json(request): Json<AgentJob>,
+) -> Result<Json<AgentResult>, (StatusCode, String)> {
+    let job = &request.job;
+    if job.network != "bridge" {
+        return Err((
+            StatusCode::BAD_REQUEST,
+            "Only bridge networking is allowed for managed deployments".into(),
+        ));
+    }
+    if job.port == 0
+        || job.app_name.is_empty()
+        || !job
+            .app_name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        || job
+            .env
+            .keys()
+            .any(|key| key.is_empty() || key.contains(['=', '\0']))
+    {
+        return Err((StatusCode::BAD_REQUEST, "Invalid deployment job".into()));
+    }
+
+    let container_name = format!("{}-{}", job.app_name, job.job_id);
+
+    // Prepare env
+    let env: Vec<String> = job
+        .env
+        .iter()
+        .map(|(k, v)| format!("{}={}", k, v))
+        .collect();
+
+    let options = CreateContainerOptionsBuilder::default()
+        .name(container_name.as_str())
+        .build();
+
+    // A newly registered agent must be able to deploy an image it has never
+    // seen. Creating a container does not implicitly pull in the Docker API.
+    // A rollback uses a retained Docker image ID, never a mutable registry tag.
+    if !is_digest(&job.image) {
+        let pull_options = CreateImageOptionsBuilder::default()
+            .from_image(job.image.as_str())
+            .build();
+        let mut pull = state.docker.create_image(Some(pull_options), None, None);
+        while let Some(result) = pull.next().await {
+            if let Err(error) = result {
+                // A failed refresh of a tag cannot silently run stale bytes.
+                if !job
+                    .image
+                    .split_once('@')
+                    .is_some_and(|(_, digest)| is_digest(digest))
+                {
+                    return Err((
+                        StatusCode::BAD_GATEWAY,
+                        format!("Image pull failed: {error}"),
+                    ));
+                }
+                break;
+            }
+        }
+    }
+    let resolved = state
+        .docker
+        .inspect_image(&job.image)
+        .await
+        .ok()
+        .and_then(|image| image.id)
+        .filter(|id| is_digest(id))
+        .ok_or((
+            StatusCode::BAD_GATEWAY,
+            "Cannot resolve deployment image".into(),
+        ))?;
+    if is_digest(&job.image) && job.image != resolved {
+        return Err((StatusCode::CONFLICT, "Retained image ID changed".into()));
+    }
+
+    // Published to a Docker-assigned ephemeral port ("0"), never a fixed one.
+    // A fixed port would collide with whatever this app's previous container
+    // is still bound to, forcing the old one to be stopped before the new one
+    // can even start — a guaranteed downtime window, and on host networking
+    // (the old default) an outright failure to start at all. An ephemeral
+    // port lets the new container start, and be health-checked, while the old
+    // one keeps serving right up until traffic actually swaps.
+    let container_port = format!("{}/tcp", job.port);
+    let mut port_bindings = std::collections::HashMap::new();
+    port_bindings.insert(
+        container_port.clone(),
+        Some(vec![PortBinding {
+            host_ip: Some(state.config.publish_addr.clone()),
+            host_port: Some("0".to_string()),
+        }]),
+    );
+
+    let config = ContainerCreateBody {
+        image: Some(resolved.clone()),
+        env: Some(env),
+        exposed_ports: Some(vec![container_port.clone()]),
+        host_config: Some(HostConfig {
+            network_mode: Some(job.network.clone()),
+            port_bindings: Some(port_bindings),
+            ..Default::default()
+        }),
+        labels: Some(std::collections::HashMap::from([
+            (guard::MANAGED_LABEL.to_string(), "true".to_string()),
+            ("kaien.app_id".to_string(), job.app_id.to_string()),
+            ("kaien.app".to_string(), job.app_name.clone()),
+            ("kaien.domain".to_string(), job.domain.clone()),
+            ("kaien.port".to_string(), job.port.to_string()),
+        ])),
+        ..Default::default()
+    };
+
+    match state.docker.create_container(Some(options), config).await {
+        Ok(response) => {
+            if let Err(e) = state
+                .docker
+                .start_container(
+                    &response.id,
+                    None::<bollard::query_parameters::StartContainerOptions>,
+                )
+                .await
+            {
+                error!("Failed to start container: {}", e);
+                let cleanup = RemoveContainerOptionsBuilder::default().force(true).build();
+                if let Err(cleanup_error) = state
+                    .docker
+                    .remove_container(&response.id, Some(cleanup))
+                    .await
+                {
+                    error!(
+                        "Failed to remove container {} after start failure: {}",
+                        response.id, cleanup_error
+                    );
+                }
+                return Err((
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    format!("Failed to start container: {}", e),
+                ));
+            }
+
+            // HostConfig.PortBindings above named "0" — the port Docker
+            // actually chose is only known by inspecting the running
+            // container. Without this, the orchestrator has no address to
+            // health-check or route traffic to.
+            let observed = state
+                .docker
+                .inspect_container(
+                    &response.id,
+                    None::<bollard::query_parameters::InspectContainerOptions>,
+                )
+                .await
+                .ok()
+                .filter(|info| {
+                    info.image.as_ref() == Some(&resolved)
+                        && info.state.as_ref().and_then(|s| s.running) == Some(true)
+                });
+            let host_port = observed
+                .and_then(|info| info.network_settings)
+                .and_then(|ns| ns.ports)
+                .and_then(|ports| ports.get(&container_port).cloned().flatten())
+                .and_then(|bindings| bindings.into_iter().next())
+                .and_then(|b| b.host_port)
+                .and_then(|p| p.parse::<u16>().ok())
+                .filter(|port| *port != 0);
+            let Some(port) = host_port else {
+                let cleanup = RemoveContainerOptionsBuilder::default().force(true).build();
+                if let Err(err) = state
+                    .docker
+                    .remove_container(&response.id, Some(cleanup))
+                    .await
+                {
+                    error!(
+                        "Could not remove unverified container {}: {err}",
+                        response.id
+                    );
+                }
+                return Err((
+                    StatusCode::BAD_GATEWAY,
+                    "Unable to verify running image ID and published port".into(),
+                ));
+            };
+            let receipt = request
+                .sign_start(&state.signer, response.id.clone(), port, resolved)
+                .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+            Ok(Json(AgentResult {
+                response: DeployResponse {
+                    success: true,
+                    message: format!("Started container {}", response.id),
+                    container_id: Some(response.id),
+                    host_port,
+                },
+                receipt: Some(receipt),
+            }))
+        }
+        Err(e) => {
+            error!("Failed to create container: {}", e);
+            Err((
+                StatusCode::INTERNAL_SERVER_ERROR,
+                format!("Failed to create container: {}", e),
+            ))
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct StopPayload {
+    container_id: String,
+}
+
+async fn handle_stop(
+    State(state): State<Arc<AppState>>,
+    Json(payload): Json<StopPayload>,
+) -> Result<StatusCode, (StatusCode, String)> {
+    authorize_container(&state, &payload.container_id).await?;
+
+    let options = StopContainerOptionsBuilder::default().t(10).build();
+
+    match state
+        .docker
+        .stop_container(&payload.container_id, Some(options))
+        .await
+    {
+        Ok(_) => Ok(StatusCode::OK),
+        Err(bollard::errors::Error::DockerResponseServerError {
+            status_code: 304, ..
+        }) => {
+            // Already stopped
+            Ok(StatusCode::OK)
+        }
+        Err(e) => Err((StatusCode::INTERNAL_SERVER_ERROR, e.to_string())),
+    }
+}
+
+async fn handle_remove(
+    State(state): State<Arc<AppState>>,
+    Path(container_id): Path<String>,
+) -> Result<StatusCode, (StatusCode, String)> {
+    authorize_container(&state, &container_id).await?;
+
+    let options = RemoveContainerOptionsBuilder::default().force(true).build();
+
+    match state
+        .docker
+        .remove_container(&container_id, Some(options))
+        .await
+    {
+        Ok(_) => Ok(StatusCode::OK),
+        Err(e) => Err((StatusCode::INTERNAL_SERVER_ERROR, e.to_string())),
+    }
+}
+
+async fn handle_logs(
+    State(state): State<Arc<AppState>>,
+    Path(container_id): Path<String>,
+) -> Result<
+    Sse<impl futures_util::Stream<Item = Result<axum::response::sse::Event, Infallible>>>,
+    (StatusCode, String),
+> {
+    // Logs are as sensitive as the operations that mutate containers —
+    // applications routinely print connection strings and tokens — so this is
+    // scoped the same way rather than left open to any container id.
+    authorize_container(&state, &container_id).await?;
+
+    let options = LogsOptionsBuilder::default()
+        .stdout(true)
+        .stderr(true)
+        .tail("50")
+        .follow(true)
+        .build();
+
+    let stream = state.docker.logs(&container_id, Some(options));
+
+    let sse_stream = stream.map(|log_result| {
+        let msg = match log_result {
+            Ok(LogOutput::StdOut { message }) => String::from_utf8_lossy(&message).to_string(),
+            Ok(LogOutput::StdErr { message }) => String::from_utf8_lossy(&message).to_string(),
+            Ok(LogOutput::Console { message }) => String::from_utf8_lossy(&message).to_string(),
+            Ok(LogOutput::StdIn { .. }) => String::new(),
+            Err(e) => format!("Error reading log: {}", e),
+        };
+        Ok(axum::response::sse::Event::default().data(msg))
+    });
+
+    Ok(Sse::new(sse_stream).keep_alive(axum::response::sse::KeepAlive::default()))
+}
+
+async fn handle_metrics() -> Json<ServerMetrics> {
+    // Stub implementation for metrics. In a real environment, you would use sysinfo to fetch actual data.
+    Json(ServerMetrics {
+        cpu_percent: 0.0,
+        memory_used_mb: 0,
+        memory_total_mb: 0,
+        disk_used_gb: 0.0,
+        disk_total_gb: 0.0,
+        container_count: 0,
+    })
+}
+
+async fn handle_health() -> Json<HealthResponse> {
+    Json(HealthResponse {
+        ok: true,
+        version: env!("CARGO_PKG_VERSION").to_string(),
+    })
+}
+
+/// TLS setup for the agent listener.
+mod tls {
+    use anyhow::{bail, Context, Result};
+    use axum_server::tls_rustls::RustlsConfig;
+    use rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer};
+    use std::path::Path;
+    use std::sync::Arc;
+
+    /// Build a rustls config, optionally requiring client certificates.
+    ///
+    /// With `client_ca` set the agent will only complete a handshake with a
+    /// peer presenting a certificate signed by that CA — so a stolen bearer
+    /// token alone is not enough to reach the Docker socket.
+    pub async fn server_config(
+        cert_path: &Path,
+        key_path: &Path,
+        client_ca: Option<&Path>,
+    ) -> Result<RustlsConfig> {
+        let Some(ca_path) = client_ca else {
+            return RustlsConfig::from_pem_file(cert_path, key_path)
+                .await
+                .context("loading agent certificate and key");
+        };
+
+        let certs = load_certs(cert_path)?;
+        let key = load_key(key_path)?;
+        let mut roots = rustls::RootCertStore::empty();
+        for ca in load_certs(ca_path)? {
+            roots
+                .add(ca)
+                .context("adding client CA certificate to the trust store")?;
+        }
+
+        let verifier = rustls::server::WebPkiClientVerifier::builder(Arc::new(roots))
+            .build()
+            .context("building the client certificate verifier")?;
+
+        let config = rustls::ServerConfig::builder()
+            .with_client_cert_verifier(verifier)
+            .with_single_cert(certs, key)
+            .context("building the agent TLS configuration")?;
+
+        Ok(RustlsConfig::from_config(Arc::new(config)))
+    }
+
+    fn load_certs(path: &Path) -> Result<Vec<CertificateDer<'static>>> {
+        let data = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+        let certs: Result<Vec<_>, _> = CertificateDer::pem_slice_iter(&data).collect();
+        let certs = certs.with_context(|| format!("parsing certificates in {}", path.display()))?;
+        if certs.is_empty() {
+            bail!("no certificates found in {}", path.display());
+        }
+        Ok(certs)
+    }
+
+    fn load_key(path: &Path) -> Result<PrivateKeyDer<'static>> {
+        let data = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+        PrivateKeyDer::pem_slice_iter(&data)
+            .next()
+            .transpose()
+            .with_context(|| format!("parsing private key in {}", path.display()))?
+            .with_context(|| format!("no private key found in {}", path.display()))
+    }
+}

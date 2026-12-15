@@ -1,0 +1,24 @@
+# An API with a real readiness check and secrets kept out of the repository.
+name: api
+domain: api.example.com
+port: 3000
+
+source:
+  type: git
+  url: https://github.com/you/api
+  branch: main
+
+build:
+  dockerfile: Dockerfile
+  build_target: production      # stop at this stage of a multi-stage build
+
+# Point this at readiness, not liveness. If /healthz returns 200 before the
+# database pool is up, kaien will move traffic there too early — the check is
+# the only thing standing between a deploy and a broken release.
+health_check:
+  path: /healthz
+  interval_secs: 5
+  timeout_secs: 3
+  retries: 20                   # 20 x 5s = 100s to become ready
+
+auto_deploy: true

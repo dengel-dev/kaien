@@ -1,0 +1,14 @@
+{
+  "candidate": "fast-page-pin-mi-default",
+  "every_round_pass": true,
+  "fixed_cpu_us": 34.0,
+  "fixed_p99_us": 347,
+  "fixed_pss_mib": 19.177734375,
+  "highest_cpu_us": 34.13333333333333,
+  "highest_fixed_pss_mib": 19.2197265625,
+  "median_pass": true,
+  "peak_load_pss_mib": 25.125,
+  "peak_rps": 135853.64843333015,
+  "rounds": 3,
+  "slowest_rps": 134926.9716885522
+}

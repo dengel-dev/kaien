@@ -1,0 +1,17 @@
+# Deployed to a remote host through an agent rather than locally.
+name: eu-api
+domain: eu.example.com
+port: 3000
+server: frankfurt-1             # must match `kaien server add`
+
+source:
+  type: image                   # remote deploys take a prebuilt image
+  registry: ghcr.io
+  image: you/api
+  tag: v1.4.2
+
+health_check:
+  path: /healthz
+  interval_secs: 5
+  timeout_secs: 3
+  retries: 20

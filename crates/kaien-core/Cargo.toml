@@ -1,0 +1,50 @@
+[package]
+name = "kaien-core"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+homepage.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "kaien"
+path = "src/main.rs"
+
+[dependencies]
+sha2 = { workspace = true }
+kaien-build = { path = "../kaien-build" }
+rcgen = { workspace = true }
+crossterm = { workspace = true }
+ratatui = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+anyhow = { workspace = true }
+clap = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
+uuid = { workspace = true }
+rpassword = { workspace = true }
+chrono = { workspace = true }
+bollard = { workspace = true }
+axum = { workspace = true }
+reqwest = { workspace = true }
+kaien-state = { path = "../kaien-state" }
+kaien-proxy = { path = "../kaien-proxy" }
+kaien-orchestrator = { path = "../kaien-orchestrator" }
+kaien-tls = { path = "../kaien-tls" }
+kaien-api = { path = "../kaien-api" }
+kaien-ui = { path = "../kaien-ui" }
+kaien-mcp = { version = "0.8.0", path = "../kaien-mcp" }
+kaien-agent-client = { path = "../kaien-agent-client" }
+axum-server = { version = "0.8.0", features = ["tls-rustls"] }
+rustls = { workspace = true }
+kaien-config = { version = "0.8.0", path = "../kaien-config" }
+
+[dev-dependencies]
+tempfile = "3"
+ed25519-dalek = { workspace = true }
+hex = { workspace = true }
+kaien-api = { path = "../kaien-api", features = ["test-support"] }

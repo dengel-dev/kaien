@@ -1,0 +1,107 @@
+{
+  "binaries": {
+    "caddy": "762d7763ed8e303d50bf11fb0274627266907ea8c170720d7d9a6fd0b9bf5c65",
+    "nginx": "5f5d56e6e5e649505f6a371e4abaa4bd3a819e02c01d0b7c57fcc11a73cb3601",
+    "origin": "6efef189922d014e726d731fe381369b441b6a2ba57e1f0fdbbb8173b98defb2",
+    "proxy_bench": "71cc3ed71425086c5ec730c05be26ebfff7bfe8795ae2480938d99911f574172",
+    "traefik": "60d5656067406c8eae58b8802c4b35f3be0755e86fc49338c2bb79175736a29f"
+  },
+  "build": {
+    "profile": "rehearsal"
+  },
+  "client": {
+    "affinity": [
+      0,
+      1
+    ],
+    "architecture": "aarch64",
+    "cpu": [
+      34140,
+      0,
+      8112,
+      70972,
+      4679,
+      0,
+      401,
+      0
+    ],
+    "hashes": {
+      "body": "5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+      "default.crt": "de42a37b86cec8bd24ab3cff21c987223aed2cf70dda77d6008f236c6c60aa65",
+      "rate": "ab22ac043d05da2dd8ff22f18b30d98cbde36a622992efd9b083cbf241fdfe2b"
+    },
+    "kernel": "6.12.111+deb13-cloud-arm64",
+    "machine": "same-disposable-vm",
+    "memory": "MemTotal:        2986124 kB",
+    "model": "CPU part\t: 0x000",
+    "virtualization": "apple"
+  },
+  "clock_ticks": 100,
+  "commands": {
+    "caddy": [
+      "./caddy",
+      "run",
+      "--config",
+      "/var/tmp/run1/Caddyfile"
+    ],
+    "nginx": [
+      "./nginx",
+      "-e",
+      "stderr",
+      "-p",
+      "/var/tmp/run1/",
+      "-c",
+      "/var/tmp/run1/nginx.conf"
+    ],
+    "pingora": [
+      "./proxy_bench",
+      "127.0.0.1"
+    ],
+    "traefik": [
+      "./traefik",
+      "--global.checknewversion=false",
+      "--global.sendanonymoususage=false",
+      "--providers.file.filename=/var/tmp/run1/dynamic.yml",
+      "--entrypoints.websecure.address=127.0.0.1:18443"
+    ]
+  },
+  "rates": [
+    100,
+    500
+  ],
+  "rehearsal": true,
+  "rounds": 1,
+  "seconds": 2,
+  "server": {
+    "affinity": [
+      0,
+      1
+    ],
+    "architecture": "aarch64",
+    "cpu": [
+      34132,
+      0,
+      8110,
+      70962,
+      4679,
+      0,
+      401,
+      0
+    ],
+    "hashes": {
+      "body": "5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+      "default.crt": "de42a37b86cec8bd24ab3cff21c987223aed2cf70dda77d6008f236c6c60aa65",
+      "rate": "ab22ac043d05da2dd8ff22f18b30d98cbde36a622992efd9b083cbf241fdfe2b"
+    },
+    "kernel": "6.12.111+deb13-cloud-arm64",
+    "machine": "same-disposable-vm",
+    "memory": "MemTotal:        2986124 kB",
+    "model": "CPU part\t: 0x000",
+    "virtualization": "apple"
+  },
+  "versions": {
+    "caddy": "v2.11.9 h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE=\n",
+    "nginx": "nginx version: nginx/1.26.3\nbuilt with OpenSSL 3.5.10 1 Dec 2026\nTLS SNI support enabled\nconfigure arguments: --with-cc-opt='-g -O2 -Werror=implicit-function-declaration -ffile-prefix-map=/build/reproducible-path/nginx-1.26.3=. -fstack-protector-strong -fstack-clash-protection -Wformat -Werror=format-security -mbranch-protection=standard -fPIC -Wdate-time -D_FORTIFY_SOURCE=2' --with-ld-opt='-Wl,-z,relro -Wl,-z,now -fPIC' --prefix=/usr/share/nginx --conf-path=/etc/nginx/nginx.conf --http-log-path=/var/log/nginx/access.log --error-log-path=stderr --lock-path=/var/lock/nginx.lock --pid-path=/run/nginx.pid --modules-path=/usr/lib/nginx/modules --http-client-body-temp-path=/var/lib/nginx/body --http-fastcgi-temp-path=/var/lib/nginx/fastcgi --http-proxy-temp-path=/var/lib/nginx/proxy --http-scgi-temp-path=/var/lib/nginx/scgi --http-uwsgi-temp-path=/var/lib/nginx/uwsgi --with-compat --with-debug --with-pcre-jit --with-http_ssl_module --with-http_stub_status_module --with-http_realip_module --with-http_auth_request_module --with-http_v2_module --with-http_v3_module --with-http_dav_module --with-http_slice_module --with-threads --with-http_addition_module --with-http_flv_module --with-http_gunzip_module --with-http_gzip_static_module --with-http_mp4_module --with-http_random_index_module --with-http_secure_link_module --with-http_sub_module --with-mail_ssl_module --with-stream_ssl_module --with-stream_ssl_preread_module --with-stream_realip_module --with-http_geoip_module=dynamic --with-http_image_filter_module=dynamic --with-http_perl_module=dynamic --with-http_xslt_module=dynamic --with-mail=dynamic --with-stream=dynamic --with-stream_geoip_module=dynamic\n",
+    "traefik": "Version:      3.8.0\nCodename:     salers\nGo version:   go1.27.4\nBuilt:        2026-11-23T14:32:42Z\nOS/Arch:      linux/arm64\n"
+  }
+}

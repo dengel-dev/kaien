@@ -1,0 +1,53 @@
+[package]
+name = "kaien-api"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+kaien-build = { path = "../kaien-build" }
+tokio = { workspace = true }
+axum = { workspace = true }
+tower = { workspace = true }
+tower-http = { workspace = true }
+tracing = { workspace = true }
+anyhow = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+futures-util = { workspace = true }
+tokio-stream = { workspace = true }
+bollard = { workspace = true }
+async-trait = { workspace = true }
+base64 = { workspace = true }
+rand = { workspace = true }
+reqwest = { workspace = true }
+hmac = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+dashmap = { workspace = true }
+once_cell = { workspace = true }
+kaien-state = { path = "../kaien-state" }
+kaien-proxy = { path = "../kaien-proxy" }
+kaien-tls = { path = "../kaien-tls" }
+kaien-orchestrator = { path = "../kaien-orchestrator" }
+kaien-ui = { path = "../kaien-ui" }
+kaien-config = { path = "../kaien-config" }
+kaien-agent-client = { path = "../kaien-agent-client" }
+async-stream = "0.3.6"
+
+[features]
+# Exposes the in-process router harness to integration tests.
+test-support = ["dep:tempfile", "tower/util"]
+
+[dependencies.tempfile]
+version = "3"
+optional = true
+
+[dev-dependencies]
+tempfile = "3"
+# `util` provides ServiceExt::oneshot, which drives the router without a listener.
+tower = { version = "0.4", features = ["util"] }
+kaien-api = { path = ".", features = ["test-support"] }

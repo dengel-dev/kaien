@@ -1,0 +1,16 @@
+[package]
+name = "kaien-ui"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+axum = { workspace = true }
+tower = { workspace = true }
+tracing = { workspace = true }
+mime_guess = { workspace = true }
+include_dir = { workspace = true }
+
+[build-dependencies]
+# No build deps needed — include_dir! macro handles the embedding

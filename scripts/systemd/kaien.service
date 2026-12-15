@@ -1,0 +1,19 @@
+[Unit]
+Description=Kaien Orchestrator
+After=network.target docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+User=root
+ExecStart=/usr/local/bin/kaien start
+Restart=always
+RestartSec=10
+LimitNOFILE=65535
+# A crash previously left a multi-GB core dump on disk (handled by apport at
+# the kernel level, kernel.core_pattern). Scoped here rather than disabling
+# core_pattern host-wide, since that's a host policy this unit shouldn't own.
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,54 @@
+{
+  "baseline": "4e66e89",
+  "candidate": "b2e74e7",
+  "cleanup": {
+    "absence_verified_utc": "2026-12-13T19:18:37Z",
+    "baseline_instances": 6,
+    "baseline_networks": 2,
+    "instance_ids_restored": true,
+    "network_deleted_utc": "2026-12-13T19:17:49Z",
+    "network_ids_restored": true,
+    "one_delete_http_status": 500,
+    "remaining_de1": {
+      "cores": 0,
+      "instances": 0,
+      "private_networks": 0,
+      "subnets": 0
+    },
+    "subnet_deleted_utc": "2026-12-13T19:17:32Z"
+  },
+  "date": "2026-12-13",
+  "docker": "26.1.5",
+  "flavor": "BM-M1",
+  "go": "1.27.0",
+  "governor": "performance",
+  "initial": "8c375f3",
+  "initial_sha256": {
+    "/lib/x86_64-linux-gnu/libmimalloc.so.3": "abd5c496e7c699ae3baa53f99497d56b28ffadf255269524d17d898cb18befce",
+    "full.profdata": "3fccb428faad2a813947e2ecbb98f459ea821ef14c75a89237f0b21f47e72dd4",
+    "gap-probe": "12642c3460bbce15474968f399b0f2970c6eb4167c604c09db3ce0a383eaf811",
+    "kaien-rc2": "0e417f42ffd41fd3fc353752819e6a7d9079d8019017cb5516b9a953ac462a03",
+    "kaien-train": "fd66cc92dc211192ac909280413ba8cfff77669c901f156f0436b5fefcea70cb",
+    "kaien-trained": "fa23eff6a58d3d9f00d30a912b365a39c5a06bafe17865dc51ff867274b688c9",
+    "nginx": "779c49140d69d6fe7a573a5ca52d8207628fc0acc29c43d0b986aab78fffee50"
+  },
+  "jemalloc": "5.3.0",
+  "mimalloc": "3.0.1",
+  "nginx": "1.26.3",
+  "openssl": "3.5.10",
+  "os": "Debian 13",
+  "private_link_mbps": 10000,
+  "provider": "OVHcloud DE1",
+  "rust": "1.100.0",
+  "sha256": {
+    "/lib/x86_64-linux-gnu/libjemalloc.so.2": "51952ffe97354b56197c9b765582023d435cfbe1930b0c03b778bdb5faa1fff5",
+    "/lib/x86_64-linux-gnu/libmimalloc.so.3": "abd5c496e7c699ae3baa53f99497d56b28ffadf255269524d17d898cb18befce",
+    "full.profdata": "d7e85f4765af9dfc5a26b69ec7acd68ca2157e6c8f8aad70bf590d1a597c5163",
+    "gap-old": "d45f1be03f38a234fc7d53b74b5afe919aabda99b82eebe0daa9911425527e2d",
+    "gap-probe": "12642c3460bbce15474968f399b0f2970c6eb4167c604c09db3ce0a383eaf811",
+    "kaien-rc2": "0e417f42ffd41fd3fc353752819e6a7d9079d8019017cb5516b9a953ac462a03",
+    "kaien-train": "73397f1da8e10c0ddc02ef041bea016f141e88be53fa266f2c580297c2860c58",
+    "kaien-trained": "7c936c68db41daf946915fa9082861bf7015396457e51f5871838dcf0b37b613",
+    "nginx": "779c49140d69d6fe7a573a5ca52d8207628fc0acc29c43d0b986aab78fffee50"
+  }
+}

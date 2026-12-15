@@ -1,0 +1,39 @@
+{
+  "tls": {
+    "certificates": [
+      {
+        "certFile": "/home/debian/fixture/default.crt",
+        "keyFile": "/home/debian/fixture/default.key"
+      }
+    ]
+  },
+  "http": {
+    "routers": {
+      "app": {
+        "rule": "Host(`app.test`)",
+        "service": "app",
+        "tls": {}
+      }
+    },
+    "services": {
+      "app": {
+        "loadBalancer": {
+          "servers": [
+            {
+              "url": "http://127.0.0.1:19000"
+            }
+          ],
+          "serversTransport": "origin"
+        }
+      }
+    },
+    "serversTransports": {
+      "origin": {
+        "maxIdleConnsPerHost": 128,
+        "forwardingTimeouts": {
+          "idleConnTimeout": "30s"
+        }
+      }
+    }
+  }
+}

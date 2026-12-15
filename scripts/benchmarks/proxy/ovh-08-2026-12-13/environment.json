@@ -1,0 +1,52 @@
+{
+  "governor": "performance",
+  "libs": {
+    "jemalloc": {
+      "file": "libjemalloc.so.2",
+      "sha256": "51952ffe97354b56197c9b765582023d435cfbe1930b0c03b778bdb5faa1fff5"
+    },
+    "mimalloc": {
+      "file": "libmimalloc.so.3",
+      "sha256": "abd5c496e7c699ae3baa53f99497d56b28ffadf255269524d17d898cb18befce"
+    }
+  },
+  "sha256": {
+    "body": "5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+    "caddy": "a563843e11cbce39c557bd429ebb787d56f49d51d9bbb3292cd9b36b37a60cdf",
+    "install.sh": "c4dd34b4810c514557801cb89a35e577f2793b049161cb55470a95d0f4d54e2c",
+    "kaien": "c3a998200704a260a458239c2b04369206321fb014a410b4e1a0d9d5d73de2e9",
+    "kaien-agent": "1ec8610991ce9759c9dafb04fb147f33d5c4ec338251c29caa6c6cd0fd0bced1",
+    "load": "64a1151091e68aafdbfb4decc9ee74e149e4097ddd0538cd8e738cb493a9e794",
+    "logo.png": "227b4eb5490e8119afb93884ff39e4374daffd2204f7298cde73f9974f14ece3",
+    "nginx": "779c49140d69d6fe7a573a5ca52d8207628fc0acc29c43d0b986aab78fffee50",
+    "origin": "adc200c9d577b9a41c0c8bec8d44ce169eaba51aaa4532f10af14559b3a3963f",
+    "proxy_base": "3ef6a998efdfeafa66143d83e3cd7dd5af01324f2f75038806f740e80de77422",
+    "proxy_bench": "ccfafe781eaa13a061441d68a159b2e1f15d62eceeaa08b74ed2124be30b4bd0",
+    "proxy_cgu16": "b46effcc56a65e5356893aa9dda6e7c8d0d127cde226ef1f8c9aee9820733220",
+    "proxy_fat": "dee95c47a448026adfadaa51a88e85a79d661f23524ca28bc34e82a3fd252dc0",
+    "proxy_jemalloc": "fbcee768c5f3cd25a12ca330cf7500bef33a5bfee1cf16266bd1dfbb6312cb38",
+    "proxy_mimalloc": "e2a01e51d82866bb025ef86416733300a680bcc7b73285923daf731082508368",
+    "proxy_native": "64a00ff2c2cb7d3ff751ef18f30226dddcf39cbc42b40f8ef89d878d8b3d5db0",
+    "proxy_pgo": "99dbcb6188d1ada5c0b47c5ef1080ef7c5f4d537a80b184e006a1da7b01a3202",
+    "proxy_pgo_mimalloc": "f0305dc9c0f0d16dd6ce2ce6430f2b54f3df0fbd500dd54360ff1d183e1f58a8",
+    "proxy_train": "6b2a4a17fb97a0b2e67eee2ff24f927d12c6342923837ec660786f1267609355",
+    "rate": "76d3cacfc80477ea333ee877b2cbd8005e26444a846b7130860a844f6ed2a116",
+    "traefik": "b5d73027657c7bee8ed00ec5459312a76892fd0005d86d7bd1708a4a387ab089",
+    "train.profdata": "942f041076208273415ec6615f2b3d0d926e7d68b5f5fd816da6b916ff86033a"
+  },
+  "tools": {
+    "caddy": "v2.11.9 h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE=",
+    "nginx": "nginx version: nginx/1.26.3",
+    "perf": "perf version 6.12.121",
+    "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+    "traefik": "Version:      3.8.0"
+  },
+  "training": [
+    "Instrumentation level: IR  entry_first = 0  instrument_loop_entries = 0",
+    "Total functions: 17914",
+    "Maximum function count: 222236416",
+    "Maximum internal block count: 222143744",
+    "Total number of blocks: 210392",
+    "Total count: 5769135750"
+  ]
+}

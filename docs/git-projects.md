@@ -1,0 +1,163 @@
+# Deploy from Git
+
+Choose a repository you trust to run code on your builder. Start with a
+review. Replace the example owner, repository and directory with your own.
+
+```sh
+kaien deploy --repository
+kaien deploy --provider dengel --repository owner/repo --plan
+kaien deploy --repository https://dengel.dev/owner/repo --subdirectory apps/site
+kaien deploy --provider github --repository owner/repo --branch main --plan
+```
+
+With no repository value the CLI asks for the provider. A full HTTPS URL
+selects its host. The old `--repository OWNER/REPO` syntax still means
+GitHub. An explicit provider must agree with the URL. Each deploy creates
+a fresh plan. Check its commit before confirming. The plan holds the exact
+files reviewed even if the branch moves.
+
+- Web users open New App, then Deploy project. Choose Dengel Git or GitHub,
+  or paste a URL. Check the source when updating an existing application.
+- In the TUI press **D**, then **j** for Dengel Git, **g** for GitHub or
+  **s** for a configured source.
+- MCP clients call `kaien_project_sources`, then `kaien_project_plan`
+  with `{"provider":"dengel","repository":"owner/repo","subdirectory":"apps/site"}`
+  or the corresponding `github` provider. Ask before resolving ambiguous
+  input. Follow the [confirmation and job steps](mcp.md). In addition to
+  `deploy_project` and `deploy`, agents need `deploy_dengel_repository` for
+  direct Dengel Git or `deploy_repository` for direct GitHub.
+- On every interface review the repository, branch, commit, selected
+  directory, builder, port, health check, service changes and required
+  inputs. Verify the signed receipt and compare the served commit.
+
+## From an agent proposal to a release
+
+1. An agent proposes a change in Dengel. A human reviews and lands it.
+2. An authorized publisher publishes the reviewed revision. A pending
+   proposal or unpublished branch cannot be selected by a public reader.
+   If a newer change is pending, the previous published commit may still be
+   visible. Compare the commit in the plan with the intended release.
+3. Select `https://dengel.dev/owner/repo` or its clone address
+   `https://git.dengel.dev/owner/repo.git`. Both read published `main`
+   from `git.dengel.dev` using Git protocol v2. Use lowercase project
+   handles. No import, creation, migration or mirroring takes place.
+4. For a one-time deployment, review the URL each time. For automatic
+   updates, [configure an alias](#configure-a-source-once) and approve
+   its first deployment. Check the signed receipt for the deployed commit.
+
+Public GitHub URLs use `https://github.com/owner/repo`. The default branch
+is `main` and directory is `.`. Configure `dengel_enabled` and
+`github_enabled` separately in the controller. If omitted, `dengel_enabled`
+inherits `github_enabled` so a controller with direct access disabled stays
+closed. Set both false to require aliases. Checkouts remain available.
+
+The controller reads the committed tree. It ignores dirty working files and
+does not run checkout hooks, filters or Git LFS downloads. Symlinks and
+submodules in the selected tree are rejected. Select a smaller directory if
+the export exceeds 20,000 entries, 64 MiB per file or 256 MiB in total.
+HTTPS fetches use a shallow branch fetch without redirects. Use the final
+clone URL. Builders run on the controller and still need their
+[prerequisites](railpack.md). A repository can supply a [Score file](score.md).
+
+## Configure a source once
+
+Give each trusted source a unique alias in the controller config. Automatic
+updates are opt-in. The example enables them for site. Omit `auto_deploy`
+for manual review each time. Both providers require a configured alias
+for automation, even if a direct URL was deployed earlier.
+
+```toml
+[git_sources.site]
+repository = "https://git.dengel.dev/owner/repo.git"
+branch = "main"
+auto_deploy = true
+
+[git_sources.demo]
+repository = "https://github.com/OWNER/REPO.git"
+branch = "main"
+subdirectory = "apps/site"
+# token_file = "/etc/kaien/demo.git-token"
+# env_file = "/etc/kaien/demo.env"
+# auto_deploy = true
+# webhook_secret_file = "/etc/kaien/demo.push-secret"
+```
+
+Restart the controller, run `kaien deploy --list-sources`, then
+`kaien deploy --source site` or `kaien deploy --source demo`. The same alias is selectable in Web, TUI and
+MCP. An operator can also set `repository` to an absolute Git repository
+path on the controller. Only the operator config accepts filesystem paths.
+Keep credentials outside the checkout. Use a read-only token scoped to
+one repository with an HTTPS server that accepts the username
+`x-access-token`. Do not embed credentials in URLs. Use separate private
+files readable by the controller (mode 0600). A token, environment file or
+automatic deployment pins the configured branch and directory. Grant
+access to these aliases only to agents trusted with their workloads.
+
+## Follow published Dengel Git revisions
+
+1. Use the public clone URL, branch `main` and `auto_deploy = true` as
+   shown for site. Leave the token and webhook secret unset. Kaien needs
+   outbound HTTPS only. GitHub push events cannot trigger this source.
+2. Select the configured alias in Web or TUI, run `kaien deploy --source site`
+   or call `kaien_project_plan` with `{"source":"site"}` in MCP. Keep the
+   app name equal to the alias. Use a source build, the repository workload
+   and configured inputs. Review the commit, future updates and any required
+   service bindings, then confirm. A preview alone cannot enable updates.
+3. After the first successful signed deployment, publish a new revision in
+   Dengel. The controller checks published main at startup and every minute.
+   It follows the latest visible revision, so intermediate publications can
+   be skipped. It checks the fetched commit against the published tip before
+   repeating the approved plan. A busy controller may defer a check.
+4. Check the source in Web or TUI, run `kaien deploy --list-sources --view developer`
+   or call `kaien_project_sources`. Check the serving commit against the
+   intended release and [verify its receipt](mcp.md#project-deployments).
+
+| Publication state | What to do |
+|---|---|
+| `awaiting_approval` | Review the alias and deploy it to establish a signed baseline. |
+| `watching` | Kaien is following published main. Compare the serving commit with your release. |
+| `deploying` | Wait for the candidate to pass the normal deployment checks. |
+| `review_required` | Inspect the attempt and review manually or publish a corrected revision. |
+| `unavailable` | Check controller logs, repository access and local state. Kaien checks again automatically. |
+
+A changed source configuration, workload, service approval or launch
+setting requires review. Kaien records the last attempted revision for each
+alias under `data_dir/publication-attempts`. A failed or interrupted attempt
+will not keep rebuilding the same revision against the same baseline, even
+after a restart. A new published tip can be checked against the approved
+baseline. Fetch errors before the attempt are retried. To stop following
+publications, set `auto_deploy = false` and restart the controller.
+
+## Repeat an approved GitHub deployment on push
+
+1. Set both automatic deployment options above. Use a different secret of
+   at least 32 random bytes for each source. Configure the Git provider to
+   POST JSON push events to
+   `https://ADMIN_DOMAIN/webhooks/projects/demo` with that secret.
+2. Manually deploy the alias once with automatic deployment enabled.
+   The app name must match the alias. Use a source build, the repository's
+   own workload and configured inputs. Approve the required service bindings.
+3. Push to the configured branch. The controller checks `X-GitHub-Event: push`
+   and `X-Hub-Signature-256: sha256=<hex HMAC-SHA256 of the raw body>`.
+   It resolves the configured source itself and requires the branch tip
+   at fetch time to match the event's full `after` commit.
+4. A 202 response gives a job ID. Check `GET /api/projects/jobs/{id}`
+   as a local operator or signed-in admin and inspect the resulting receipt.
+   A queued job may still fail. The same in-flight push reuses its job.
+   A push for the current release returns 204. Retry a conflicting delivery
+   (409) after the running job finishes or approve a new baseline manually.
+
+Automatic updates require the current signed Git receipt. Changes to the
+source policy, Score definition, service approvals or reviewed launch settings
+require a new manual review. A failed fetch, moved branch or stale plan
+cannot silently substitute a different commit. Jobs are held in memory.
+After a restart inspect the current deployment before redelivery. To stop
+automatic updates, disable the webhook and turn off `auto_deploy`.
+
+## After a rollback
+
+On a local project rollback, Kaien checks the previous release signature
+and compares its image ID with the running containers. If they match,
+the new receipt includes the restored Git origin and commit. Rollback
+does not renew automatic updates or service approvals. Review a new baseline before
+restarting automatic updates. Older receipts may lack a Git identity.

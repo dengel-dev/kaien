@@ -1,0 +1,74 @@
+# kaien configuration file
+# Place this at /etc/kaien/kaien.toml or in your current directory
+
+# Guided is the initial interactive view. A saved local choice takes precedence.
+guided_by_default = true
+
+# Disable both direct providers to require configured Git sources.
+# If omitted, dengel_enabled inherits github_enabled.
+# dengel_enabled = false
+# github_enabled = false
+
+# The admin email used for ACME TLS registration
+acme_email = "admin@example.com"
+
+# Set to true to use Let's Encrypt staging servers (avoids rate limits while testing)
+acme_staging = false
+
+# The primary domain where the kaien admin UI is exposed
+domain = "kaien.example.com"
+
+# Additional hostnames that should also serve the admin UI, beyond `domain`.
+# Empty by default, so an instance never inherits another operator's domain.
+# admin_aliases = ["kaien.example.net"]
+
+# The directory where SQLite state, repos, and TLS certs are stored
+data_dir = "/etc/kaien/data"
+docker_socket = "/var/run/docker.sock"
+
+# Port bindings
+http_port = 80
+https_port = 443
+admin_port = 3900
+
+# Security
+# Random 32-byte hex string used for encrypting app environment variables
+encryption_key = "a_very_long_random_hex_string_generate_me"
+
+# Admin UI password hash (bcrypt) — generated via `kaien init`
+# You should not set this manually, let `kaien init` handle it.
+admin_password_hash = "$2y$12$..."
+
+# Webhook to POST a JSON alert to on deploy failure, cert renewal failure, or
+# a remote server going offline/recovering. Unset by default. See docs/alerts.md.
+# alert_webhook_url = "https://hooks.example.com/kaien"
+
+# Private staging on a dedicated synthetic test controller only.
+# See docs/previews.md for the two-process image and checks.
+# [preview_sources.garden]
+# repository = "/srv/reviewed/garden"
+# branch = "main"
+# migration = "none"
+# ttl_seconds = 1800
+# preview_first = false
+
+# Optional published Dengel Git source (review once, then follow published main).
+# [git_sources.site]
+# repository = "https://git.dengel.dev/owner/repo.git"
+# branch = "main"
+# auto_deploy = true
+
+# Optional GitHub source. See docs/git-projects.md before enabling push events.
+# [git_sources.demo]
+# repository = "https://github.com/OWNER/REPO.git"
+# branch = "main"
+# subdirectory = "."
+# token_file = "/etc/kaien/demo.git-token"
+# env_file = "/etc/kaien/demo.env"
+# auto_deploy = true
+# webhook_secret_file = "/etc/kaien/demo.push-secret"
+
+# Optional pull credentials scoped to an exact connected image repository.
+# [registry_auth."registry.example.com/team/demo"]
+# username = "reader"
+# password_file = "/etc/kaien/demo.registry-token"

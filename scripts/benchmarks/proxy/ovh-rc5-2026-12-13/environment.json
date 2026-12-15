@@ -1,0 +1,79 @@
+{
+  "baseline": "46dc644",
+  "candidate": "602b041",
+  "cleanup": {
+    "absence_verified_utc": "2026-12-13T22:59:59Z",
+    "baseline_instances": 6,
+    "baseline_networks": 2,
+    "instance_ids_restored": true,
+    "network_deleted_utc": "2026-12-13T22:59:11Z",
+    "network_ids_restored": true,
+    "remaining_de1": {
+      "cores": 0,
+      "instances": 0,
+      "private_networks": 0,
+      "subnets": 0
+    },
+    "subnet_deleted_utc": "2026-12-13T22:58:54Z"
+  },
+  "date": "2026-12-13",
+  "direct": "ee418f2",
+  "docker": "26.1.5",
+  "final_link_symbols": 3956,
+  "final_parameters": {
+    "KAIEN_BENCH_COMPACT": "1",
+    "KAIEN_BENCH_LAYOUT": "1",
+    "KAIEN_BENCH_RELR": "1",
+    "KAIEN_BENCH_V3": "1",
+    "KAIEN_PROXY_COALESCE": "1",
+    "KAIEN_PROXY_FAST_HTTP1": "1",
+    "per_worker_pinning": true,
+    "transparent_huge_pages": false
+  },
+  "flavor": "BM-M1",
+  "go": "1.27.0",
+  "governor": "performance",
+  "initial": "4a804c8",
+  "jemalloc": "5.3.0",
+  "mimalloc": "3.0.1",
+  "nginx": "1.26.3",
+  "os": "Debian 13",
+  "private_link_mbps": 10000,
+  "provider": "OVHcloud DE1",
+  "reference_profile": "38cbefe",
+  "rust": "1.100.0",
+  "sha256": {
+    "direct": {
+      "/lib/x86_64-linux-gnu/libmimalloc.so.3": "abd5c496e7c699ae3baa53f99497d56b28ffadf255269524d17d898cb18befce",
+      "full.profdata": "a6eb5dfd121847cdd18d9a94cb3303cf7a8cb0520b9eaa868b9fa865d43d3a60",
+      "gap-probe": "12642c3460bbce15474968f399b0f2970c6eb4167c604c09db3ce0a383eaf811",
+      "kaien-rc4": "0c62088215d2f839bf41a2c56b1178afffb8f70d5ccc9f44a0d3317c4aa91f07",
+      "kaien-train": "290e12f2d2bd85797a981c85a43cc2556217466bc9ef797607a266bd2253335b",
+      "kaien-trained": "5e864588bddf02d4632d26879e12c6d4d7cd1605a3214895d8e8308fca74218f",
+      "nginx": "779c49140d69d6fe7a573a5ca52d8207628fc0acc29c43d0b986aab78fffee50",
+      "order.txt": "9ade022135b8a866150e2ddfbed04fcd1177d11bfc044c359d4cb8a0ff2c8dbe"
+    },
+    "final": {
+      "/lib/x86_64-linux-gnu/libmimalloc.so.3": "abd5c496e7c699ae3baa53f99497d56b28ffadf255269524d17d898cb18befce",
+      "full.profdata": "8154d032e30003824c3cf9d6f95997f3914aa610bbfa81daece0caa84fcfc444",
+      "gap-probe": "12642c3460bbce15474968f399b0f2970c6eb4167c604c09db3ce0a383eaf811",
+      "kaien-rc4": "0c62088215d2f839bf41a2c56b1178afffb8f70d5ccc9f44a0d3317c4aa91f07",
+      "kaien-train": "7b24ad475cfd0c36d5e141712b1d8db7f419f3f66345546d61053d0fc01b9abb",
+      "kaien-trained": "8b6270081053c84566fdd8a0a616f6ed2c9bcde536984a583a36995d5d654423",
+      "nginx": "779c49140d69d6fe7a573a5ca52d8207628fc0acc29c43d0b986aab78fffee50",
+      "order.txt": "e4a43cb8bef67bfb7362c9b252021320c71603a2b0e8192175f0df3fd4e27884"
+    },
+    "initial": {
+      "/lib/x86_64-linux-gnu/libmimalloc.so.3": "abd5c496e7c699ae3baa53f99497d56b28ffadf255269524d17d898cb18befce",
+      "full.profdata": "5d34b434dba2f0b3e439b0471e82bec70f3ea34d339d6b4137446dd7b02a92b9",
+      "gap-probe": "12642c3460bbce15474968f399b0f2970c6eb4167c604c09db3ce0a383eaf811",
+      "kaien-rc4": "0c62088215d2f839bf41a2c56b1178afffb8f70d5ccc9f44a0d3317c4aa91f07",
+      "kaien-train": "6294ac05fb6666f0e9c9075dfe7a755215de4e7ac225e4a18bf73c49b581cd56",
+      "kaien-trained": "b9160515df935d9c785de676564f531fee000d0debb4d6a9f5198da8633f228d",
+      "nginx": "779c49140d69d6fe7a573a5ca52d8207628fc0acc29c43d0b986aab78fffee50",
+      "order.txt": "a34b492f5170351351d9409fdc168ef78ee5d64369a31b32efd156b8a6e98bbd"
+    }
+  },
+  "system_openssl": "3.5.10",
+  "vendored_openssl": "3.6.3"
+}

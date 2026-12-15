@@ -1,0 +1,102 @@
+{
+  "errors": 0,
+  "late_dispatches": 9,
+  "medians": {
+    "fast-rc4-page-pin-mi-default/fixed": {
+      "backlog_mean_us": 71.039,
+      "backlog_p99_us": 96,
+      "client_cores": 1.236,
+      "cpu_us": 34.333,
+      "dispatch_p99_us": 0,
+      "p99_us": 363,
+      "pss_mib": 19.958,
+      "queue_p99_us": 96,
+      "request_mean_us": 212.658,
+      "request_p99_us": 278,
+      "rps": 4999.976,
+      "rps_core": 29126.214
+    },
+    "fast-rc4-page-pin-mi-default/mix": {
+      "backlog_mean_us": 66.822,
+      "backlog_p99_us": 100,
+      "client_cores": 1.53,
+      "cpu_us": 85.0,
+      "dispatch_p99_us": 0,
+      "p99_us": 1424,
+      "pss_mib": 22.049,
+      "queue_p99_us": 100,
+      "request_mean_us": 364.588,
+      "request_p99_us": 1360,
+      "rps": 4998.98,
+      "rps_core": 11764.706
+    },
+    "fast-v5-join-page-pin-mi-default/fixed": {
+      "backlog_mean_us": 70.727,
+      "backlog_p99_us": 96,
+      "client_cores": 1.23,
+      "cpu_us": 33.667,
+      "dispatch_p99_us": 0,
+      "p99_us": 360,
+      "pss_mib": 19.441,
+      "queue_p99_us": 95,
+      "request_mean_us": 207.518,
+      "request_p99_us": 273,
+      "rps": 4999.963,
+      "rps_core": 29702.97
+    },
+    "fast-v5-join-page-pin-mi-default/mix": {
+      "backlog_mean_us": 67.332,
+      "backlog_p99_us": 104,
+      "client_cores": 1.528,
+      "cpu_us": 82.667,
+      "dispatch_p99_us": 0,
+      "p99_us": 1402,
+      "pss_mib": 20.949,
+      "queue_p99_us": 102,
+      "request_mean_us": 356.113,
+      "request_p99_us": 1336,
+      "rps": 4999.172,
+      "rps_core": 12096.774
+    },
+    "nginx/fixed": {
+      "backlog_mean_us": 72.782,
+      "backlog_p99_us": 96,
+      "client_cores": 1.25,
+      "cpu_us": 35.667,
+      "dispatch_p99_us": 0,
+      "p99_us": 383,
+      "pss_mib": 12.26,
+      "queue_p99_us": 96,
+      "request_mean_us": 223.045,
+      "request_p99_us": 307,
+      "rps": 4999.973,
+      "rps_core": 28037.383
+    },
+    "nginx/mix": {
+      "backlog_mean_us": 67.175,
+      "backlog_p99_us": 99,
+      "client_cores": 1.515,
+      "cpu_us": 84.667,
+      "dispatch_p99_us": 0,
+      "p99_us": 1487,
+      "pss_mib": 12.463,
+      "queue_p99_us": 98,
+      "request_mean_us": 337.49,
+      "request_p99_us": 1412,
+      "rps": 4998.898,
+      "rps_core": 11811.024
+    }
+  },
+  "missed": 0,
+  "rejected": 0,
+  "scheduled": 540000,
+  "valid": 540000,
+  "warmup": {
+    "errors": 0,
+    "late_dispatches": 14,
+    "missed": 0,
+    "scheduled": 180000,
+    "valid": 180000
+  },
+  "windows": 18
+}

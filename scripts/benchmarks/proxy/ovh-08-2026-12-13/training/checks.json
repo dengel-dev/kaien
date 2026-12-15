@@ -1,0 +1,15 @@
+{
+  "binary": "proxy_train",
+  "load": {
+    "client_cores": 2.212827095258914,
+    "errors": 0,
+    "p50_us": 1309,
+    "p95_us": 1872,
+    "p99_us": 2133,
+    "rps": 48396.93032961808,
+    "seconds": 15.000930742,
+    "slots": 64,
+    "valid": 725999
+  },
+  "workers": 4
+}

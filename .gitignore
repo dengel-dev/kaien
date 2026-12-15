@@ -1,4 +1,39 @@
-/target/
-/node_modules/
-/.env
-/.env.*
+# Build artifacts
+/target
+/ui/node_modules
+/ui/build
+/ui/.svelte-kit
+dist/
+
+# Configuration and secrets
+.env
+
+# The live config holds the encryption key, the admin password hash, the CLI
+# token and both MCP keys. Ignore it by name rather than ignoring every .toml:
+# a blanket `*.toml` also hid .cargo/audit.toml from CI — so the audit ran with
+# no ignore list at all — and would silently swallow a new crate's Cargo.toml.
+kaien.toml
+
+# Local state
+/data
+*.db
+*.db-shm
+*.db-wal
+
+# System and temporary files
+.DS_Store
+*.swp
+*.swo
+# Core dumps. `*.core` alone misses the shapes Linux and valgrind actually
+# produce — a bare `core`, `core.<pid>`, `vgcore.<pid>`.
+*.core
+core
+core.[0-9]*
+vgcore.*
+kaien_src.tar.gz
+scratch/
+
+# IDE
+.idea/
+.vscode/
+.direnv/

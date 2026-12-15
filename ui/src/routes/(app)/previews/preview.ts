@@ -1,0 +1,138 @@
+export const stages = {
+	building: 'Building image',
+	staged: 'Awaiting checks',
+	ready: 'Checks passed',
+	blocked: 'Blocked',
+	requested: 'Awaiting approval',
+	approved: 'Approved',
+	live: 'In staging',
+	superseded: 'Superseded',
+	rolled_back: 'Rolled back',
+	expired: 'Expired',
+	destroyed: 'Discarded'
+};
+
+export const checks = { route: 'Serving route', worker: 'Worker round-trip', runtime: 'Runtime identity' };
+export type Check = keyof typeof checks;
+export type Status = keyof typeof stages;
+export type Source = { name: string; repository: string; branch: string; preview_first: boolean };
+type Event = { action: string; actor: string; at: string };
+type Receipt = { payload: Event & { id: string; source: string; commit: string; image_digest: string; config_hash: string; previous_live_id: string | null; approval_id: string | null; environment: string; migration: string }; signing_key_id: string; signature: string };
+export type Preview = {
+	id: string;
+	source: string;
+	environment: string;
+	repository: string;
+	commit: string;
+	image_digest: string;
+	config_hash: string;
+	migration: string;
+	expires_at: string;
+	status: Status;
+	checks: Partial<Record<Check, 'passed' | 'failed' | 'inconclusive'>>;
+	approval_id: string | null;
+	live_id: string | null;
+	live_commit: string | null;
+	url: string;
+	live_url: string;
+	rollback_id: string | null;
+	rollback_reason: string | null;
+	log_ref: string;
+	receipt: Receipt | null;
+	events: Event[];
+	response?: { revision?: string };
+	recovery?: Pick<Preview, 'id' | 'commit' | 'image_digest' | 'checks' | 'receipt'>;
+};
+export type Inventory = { sources: Source[]; previews: Preview[] };
+export type Operation = 'inspect' | 'open' | 'verify' | 'request' | 'approve' | 'promote' | 'rollback' | 'destroy';
+
+const digest = /^sha256:[a-f0-9]{64}$/;
+export const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+
+export function short(value?: string | null) {
+	return value ? value.replace(/^sha256:/, '').slice(0, 12) : 'None';
+}
+
+export function formatted(time: string) {
+	return Number.isFinite(Date.parse(time)) ? new Date(time).toLocaleString() : 'Unavailable';
+}
+
+export function isPreview(value: Preview) {
+	return !!value && uuid.test(value.id) && value.environment === 'staging' &&
+		Object.hasOwn(stages, value.status) && !!value.source && typeof value.repository === 'string' &&
+		/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value.commit) &&
+		(digest.test(value.image_digest) || (value.status === 'building' && value.image_digest === ''));
+}
+
+export function approvedRoute(item: Preview, live = false) {
+	if (!uuid.test(item.id)) return;
+	if (!live) {
+		const path = '/api/previews/' + item.id + '/open';
+		return item.url === path ? path : undefined;
+	}
+	if (!item.live_id || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(item.source)) return;
+	const path = '/api/previews/live/' + item.source;
+	return item.live_url === path ? path : undefined;
+}
+
+export function outcomes(item: Pick<Preview, 'checks'>) {
+	return (Object.keys(checks) as Check[]).map(key => {
+		const verdict = item.checks?.[key];
+		return { key, label: checks[key], verdict: verdict === 'passed' || verdict === 'failed' || verdict === 'inconclusive' ? verdict : 'Not run' };
+	});
+}
+
+export function availability(item: Preview, now: number) {
+	const live = item.id === item.live_id;
+	const retained = live || item.id === item.rollback_id;
+	const candidate = ['staged', 'blocked', 'ready', 'requested', 'approved'].includes(item.status);
+	const expired = !retained && (item.status === 'expired' || !(Date.parse(item.expires_at) > now));
+	const active = candidate && !retained && !expired;
+	const passed = outcomes(item).every(c => c.verdict === 'passed');
+	const safe = item.migration === 'none' || item.migration === 'compatible';
+	const reviewed = active && passed && safe && digest.test(item.config_hash);
+	const proof = item.receipt?.payload;
+	// Avoid offering a stale action. The controller checks the signed payload
+	// and authenticated actor atomically when it receives the command.
+	const bound = reviewed && !!item.approval_id && digest.test(item.approval_id) && !!proof &&
+		proof.action === (item.status === 'requested' ? 'request' : 'approve') &&
+		proof.id === item.id && proof.source === item.source && proof.commit === item.commit &&
+		proof.config_hash === item.config_hash && proof.image_digest === item.image_digest &&
+		proof.approval_id === item.approval_id && proof.previous_live_id === item.live_id &&
+		proof.environment === item.environment && proof.migration === item.migration &&
+		!!item.receipt?.signature && !!item.receipt?.signing_key_id;
+	return {
+		expired, retained, live, passed, safe,
+		inspect: true,
+		open: !expired && !['destroyed', 'building', 'expired'].includes(item.status),
+		verify: active,
+		request: reviewed && item.status === 'ready',
+		approve: bound && item.status === 'requested',
+		promote: bound && item.status === 'approved',
+		rollback: live && safe && item.status === 'live' && item.id !== item.rollback_id && !!item.rollback_id && uuid.test(item.rollback_id) && !item.rollback_reason,
+		destroy: !expired && !retained && !['destroyed', 'building', 'live'].includes(item.status)
+	};
+}
+
+export function command(item: Preview, action: Operation, confirmed = false, now = Date.now()) {
+	if (!isPreview(item) || !availability(item, now)[action]) throw new Error('Refresh the preview and review its current status.');
+	const gated = ['approve', 'promote', 'rollback', 'destroy'].includes(action);
+	if (gated && !confirmed) throw new Error('Review and confirm this action first.');
+	return {
+		action,
+		id: item.id,
+		...(gated && { confirm: true }),
+		...((action === 'approve' || action === 'promote') && { approval_id: item.approval_id }),
+		...(action === 'rollback' && { expected_live: item.live_id })
+	};
+}
+
+export function failure(cause: unknown) {
+	if (cause instanceof Error) {
+		try {
+			const message = JSON.parse(cause.message)?.error;
+			if (typeof message === 'string' && message.length <= 400) return message;
+		} catch { /* Use generic copy for network and proxy failures. */ }
+	}
+	return 'The controller could not confirm this action. Refresh before trying again.';
+}

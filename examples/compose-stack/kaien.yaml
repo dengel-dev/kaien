@@ -1,0 +1,17 @@
+# A multi-container app. kaien routes to one service; compose runs the rest.
+name: analytics
+domain: analytics.example.com
+port: 8080
+
+source:
+  type: compose
+  git_url: https://github.com/you/analytics
+  branch: main
+  compose_file: docker-compose.yml
+  service_name: web             # the service kaien routes traffic to
+
+health_check:
+  path: /api/health
+  interval_secs: 5
+  timeout_secs: 3
+  retries: 20

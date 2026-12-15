@@ -1,0 +1,65 @@
+{
+  "baseline": "7c75a40",
+  "candidate": "4e66e89",
+  "cleanup": {
+    "absence_verified_utc": "2026-12-13T17:53:18Z",
+    "baseline_instances": 6,
+    "baseline_networks": 2,
+    "instance_ids_restored": true,
+    "network_deleted_utc": "2026-12-13T17:52:30Z",
+    "network_ids_restored": true,
+    "remaining_de1": {
+      "cores": 0,
+      "instances": 0,
+      "private_networks": 0,
+      "subnets": 0
+    },
+    "request_accepted_utc": "2026-12-13T17:51:39Z",
+    "subnet_deleted_utc": "2026-12-13T17:52:13Z"
+  },
+  "date": "2026-12-13",
+  "docker": "26.1.5",
+  "flavor": "BM-M1",
+  "go": "1.27.0",
+  "governor": "performance",
+  "icmp_ms": {
+    "after": {
+      "max": 0.873,
+      "mdev": 0.077,
+      "mean": 0.798,
+      "min": 0.424
+    },
+    "before": {
+      "max": 0.876,
+      "mdev": 0.056,
+      "mean": 0.807,
+      "min": 0.614
+    }
+  },
+  "mimalloc": "3.0.1",
+  "nginx": "1.26.3",
+  "openssl": "3.5.10",
+  "os": "Debian 13",
+  "private_link_mbps": 10000,
+  "provider": "OVHcloud DE1",
+  "rust": "1.100.0",
+  "sha256": {
+    "full.profdata": "9f4beedfe24d705411549ba690c75616b1b72f8971aba80e24b8bb736da40dcc",
+    "gap-probe": "e05a107e2031e50cf41ff442728c49c6657befe6c4ebd7f56cdd041572ecec76",
+    "kaien": "8b6ad59970adf7b455a950ee5c3fa2641dfaa6945216bc2ad815f17feb223986",
+    "kaien-pgo": "3f64ea9e2ef0f813d6c5a9372cb1bca14f35077cac1f9b63b16c1737c058c925",
+    "kaien-train": "4a801177a27b8b93835e19aeb4b794eb5bac8c4f5f7b56b0ce7ce6fe27772a8c",
+    "kaien-trained": "0e417f42ffd41fd3fc353752819e6a7d9079d8019017cb5516b9a953ac462a03",
+    "libmimalloc.so.3": "abd5c496e7c699ae3baa53f99497d56b28ffadf255269524d17d898cb18befce",
+    "mimalloc.sha256": "e4daffa01ba947d283336b6847c12ae83f49eec803b25867a8fbbc0533f78f27",
+    "nginx": "779c49140d69d6fe7a573a5ca52d8207628fc0acc29c43d0b986aab78fffee50",
+    "proxy_base": "4d970e0183c0d79345e777d32cab1ae7a1cb0e84adc9b93fdad6cc4cf51825ae",
+    "proxy_bench": "59cf85e6045d86a5a6e142a5125950ddf636f55b9b6147c0ce4fcd4728c15079",
+    "proxy_mimalloc": "e2a01e51d82866bb025ef86416733300a680bcc7b73285923daf731082508368",
+    "proxy_pgo": "0305441534e9f95951ed85155f98a5032b2789868e41a133d462d27177154fcb",
+    "proxy_pgo_fat": "dbb185952725dc15896c03514d35864086a89732b5f30513085904aec327f61a",
+    "proxy_pgo_mimalloc": "f0305dc9c0f0d16dd6ce2ce6430f2b54f3df0fbd500dd54360ff1d183e1f58a8",
+    "proxy_train": "33e49dd5a8c7bf79d6a6efa64c30fa92c1324beb68cde34699c27e8b1c4f23ea",
+    "train.profdata": "519ffd9133fc1662421f7c9ac0c7e5f878a41930a3624d73140fcd93478c0c28"
+  }
+}

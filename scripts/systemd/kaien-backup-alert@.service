@@ -1,0 +1,6 @@
+[Unit]
+Description=Alert on kaien backup failure (%i)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/kaien-backup-alert.sh %i

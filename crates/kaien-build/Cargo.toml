@@ -1,0 +1,25 @@
+[package]
+name = "kaien-build"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+reqwest = { workspace = true, features = ["blocking"] }
+tokio = { workspace = true }
+tracing = { workspace = true }
+anyhow = { workspace = true }
+bollard = { workspace = true }
+git2 = { workspace = true }
+uuid = { workspace = true }
+futures-util = { workspace = true }
+tokio-util = { version = "0.7", features = ["io"] }
+tar = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+ignore = "0.4"
+kaien-state = { path = "../kaien-state" }
+tempfile = "3"
+serde_json = { workspace = true }
+rustix = { workspace = true }

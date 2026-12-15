@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>Dengel favicon</title>
+  <rect width="32" height="32" rx="5" fill="#c9f227"/>
+  <g stroke="#151711" stroke-width="20" stroke-linejoin="miter" fill="#151711" transform="translate(2 8.53) scale(.02426) translate(-141 -38)">
+    <path d="M537 38 686 187 646 228 537 120 400 256 718 574 826 462 867 501 718 653 360 296 222 434 359 571 469 462 510 503 359 653 141 434Z"/>
+    <path d="M896 38 1295 434 1074 653 743 325 786 282 1074 571 1213 434 1074 297 966 405 925 365 1034 256 896 120 607 406 565 366Z"/>
+  </g>
+</svg>

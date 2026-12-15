@@ -1,0 +1,199 @@
+{
+  "binaries": {
+    "caddy": "a563843e11cbce39c557bd429ebb787d56f49d51d9bbb3292cd9b36b37a60cdf",
+    "nginx": "779c49140d69d6fe7a573a5ca52d8207628fc0acc29c43d0b986aab78fffee50",
+    "origin": "adc200c9d577b9a41c0c8bec8d44ce169eaba51aaa4532f10af14559b3a3963f",
+    "proxy_bench": "ccfafe781eaa13a061441d68a159b2e1f15d62eceeaa08b74ed2124be30b4bd0",
+    "traefik": "b5d73027657c7bee8ed00ec5459312a76892fd0005d86d7bd1708a4a387ab089"
+  },
+  "build": {
+    "profile": "release",
+    "sha256": "ccfafe781eaa13a061441d68a159b2e1f15d62eceeaa08b74ed2124be30b4bd0",
+    "source": "efecf20ccddafb103d9d6955cab7f36a8b4273a1b3862e04fafd55e4ad00c165"
+  },
+  "client": {
+    "affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "architecture": "x86_64",
+    "cpu": [
+      53037,
+      4,
+      15674,
+      1788632,
+      1880,
+      0,
+      6375,
+      0
+    ],
+    "hashes": {
+      "body": "5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+      "default.crt": "c8f5309e5e8ea7909719e423300e4a9012be529a75a466b30ed2bae36541512d",
+      "load": "64a1151091e68aafdbfb4decc9ee74e149e4097ddd0538cd8e738cb493a9e794",
+      "logo.png": "227b4eb5490e8119afb93884ff39e4374daffd2204f7298cde73f9974f14ece3",
+      "rate": "76d3cacfc80477ea333ee877b2cbd8005e26444a846b7130860a844f6ed2a116"
+    },
+    "kernel": "6.12.100+deb13-amd64",
+    "machine": "d6e44e0025bcf1a4d4c28c06db5e6db5ce2b091c9bb5968318911793d07daa5d",
+    "memory": "MemTotal:       65576168 kB",
+    "model": "model name\t: Intel(R) Xeon(R) E-2288G CPU @ 3.70GHz",
+    "virtualization": "none"
+  },
+  "clock_ticks": 100,
+  "closed_slots": 64,
+  "rates": {
+    "closed": null,
+    "png": 1500,
+    "scheduled": 5000
+  },
+  "rounds": 3,
+  "scheduled_slots": 32,
+  "seconds": 15,
+  "server": {
+    "affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "architecture": "x86_64",
+    "cpu": [
+      594765,
+      0,
+      60726,
+      1426319,
+      2229,
+      0,
+      14438,
+      0
+    ],
+    "hashes": {
+      "body": "5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+      "default.crt": "c8f5309e5e8ea7909719e423300e4a9012be529a75a466b30ed2bae36541512d",
+      "load": "64a1151091e68aafdbfb4decc9ee74e149e4097ddd0538cd8e738cb493a9e794",
+      "logo.png": "227b4eb5490e8119afb93884ff39e4374daffd2204f7298cde73f9974f14ece3",
+      "rate": "76d3cacfc80477ea333ee877b2cbd8005e26444a846b7130860a844f6ed2a116"
+    },
+    "kernel": "6.12.100+deb13-amd64",
+    "machine": "91f2110cc52250befb2aef1594999dbbc3dc13ec63e1a31d4ae801ec98186f12",
+    "memory": "MemTotal:       65576156 kB",
+    "model": "model name\t: Intel(R) Xeon(R) E-2288G CPU @ 3.70GHz",
+    "virtualization": "none"
+  },
+  "suites": [
+    "matched",
+    "image",
+    "sweep"
+  ],
+  "topology": [
+    [
+      0,
+      0,
+      0
+    ],
+    [
+      1,
+      0,
+      1
+    ],
+    [
+      2,
+      0,
+      2
+    ],
+    [
+      3,
+      0,
+      3
+    ],
+    [
+      4,
+      0,
+      4
+    ],
+    [
+      5,
+      0,
+      5
+    ],
+    [
+      6,
+      0,
+      6
+    ],
+    [
+      7,
+      0,
+      7
+    ],
+    [
+      8,
+      0,
+      0
+    ],
+    [
+      9,
+      0,
+      1
+    ],
+    [
+      10,
+      0,
+      2
+    ],
+    [
+      11,
+      0,
+      3
+    ],
+    [
+      12,
+      0,
+      4
+    ],
+    [
+      13,
+      0,
+      5
+    ],
+    [
+      14,
+      0,
+      6
+    ],
+    [
+      15,
+      0,
+      7
+    ]
+  ],
+  "variants": [],
+  "warmup": 3
+}

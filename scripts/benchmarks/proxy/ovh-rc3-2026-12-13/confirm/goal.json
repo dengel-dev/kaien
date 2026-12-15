@@ -1,0 +1,10 @@
+{
+  "candidate": "fast-mi-default",
+  "every_round_pass": false,
+  "fixed_cpu_us": 32.333333333333336,
+  "highest_cpu_us": 32.5,
+  "median_pass": false,
+  "peak_rps": 119414.61935557984,
+  "rounds": 3,
+  "slowest_rps": 118035.99481246035
+}

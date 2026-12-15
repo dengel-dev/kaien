@@ -1,0 +1,30 @@
+[package]
+name = "kaien-state"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { workspace = true }
+ed25519-dalek = { workspace = true }
+sha2 = "0.10"
+chrono = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+aes-gcm = { workspace = true }
+argon2 = { workspace = true, features = ["std", "password-hash"] }
+rand = { workspace = true }
+base64 = { workspace = true }
+tracing = { workspace = true }
+kaien-config = { path = "../kaien-config" }
+tokio.workspace = true
+reqwest = { workspace = true }
+r2d2_sqlite = "0.38"
+r2d2 = "0.8"
+
+[dev-dependencies]
+tempfile = "3"

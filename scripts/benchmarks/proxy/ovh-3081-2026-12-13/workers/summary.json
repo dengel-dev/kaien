@@ -1,0 +1,32 @@
+{
+  "errors": 0,
+  "late_dispatches": 4,
+  "medians": {
+    "pgo/fixed": {
+      "backlog_mean_us": 70.78,
+      "backlog_p99_us": 96,
+      "client_cores": 1.246,
+      "cpu_us": 43.6,
+      "dispatch_p99_us": 0,
+      "p99_us": 371,
+      "pss_mib": 15.256,
+      "queue_p99_us": 95,
+      "request_mean_us": 220.079,
+      "request_p99_us": 289,
+      "rps": 4999.98,
+      "rps_core": 22935.78
+    }
+  },
+  "missed": 0,
+  "rejected": 6,
+  "scheduled": 450000,
+  "valid": 450000,
+  "warmup": {
+    "errors": 941,
+    "late_dispatches": 4,
+    "missed": 941,
+    "scheduled": 90000,
+    "valid": 89059
+  },
+  "windows": 9
+}

@@ -1,0 +1,19 @@
+{
+    admin off
+    auto_https off
+    persist_config off
+    servers {
+        protocols h1
+    }
+}
+https://app.test:18443 {
+    bind 10.213.88.31
+    tls /home/debian/extra/default.crt /home/debian/extra/default.key
+    reverse_proxy 127.0.0.1:19000 {
+        transport http {
+            versions 1.1
+            keepalive 30s
+            keepalive_idle_conns_per_host 128
+        }
+    }
+}

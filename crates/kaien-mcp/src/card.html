@@ -1,0 +1,404 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Kaien by Dengel</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.5 system-ui,sans-serif;color:#151711}
+article{overflow:hidden;border:1px solid #d6dacd;border-radius:16px;background:#fcfdf8}
+header,footer,.intro{display:flex;align-items:center;gap:10px}
+header{background:#151711;color:#fcfdf8;padding:14px 20px}
+svg{display:block;width:36px;height:36px}
+strong{font-size:18px;letter-spacing:-.6px}
+small{font-size:12px;color:#c5cabb}
+header span{margin-left:auto;color:#c9f227;font-size:12px}
+main{padding:18px 20px}
+.intro{justify-content:space-between;flex-wrap:wrap}
+h1{font-size:21px;letter-spacing:-.65px;line-height:1.2;margin:0;overflow-wrap:anywhere}
+mark{font-size:12px;font-weight:650;background:#c9f227;color:#151711;border-radius:20px;padding:4px 11px}
+mark.bad{background:#fee4df;color:#992b16}
+dl{margin:14px 0 0;max-height:620px;overflow:auto}
+dl:empty{display:none}
+dl div{display:grid;grid-template-columns:minmax(90px,31%) 1fr;gap:12px;padding:9px 0;border-top:1px solid #e0e4d8}
+dt,dd{margin:0;overflow-wrap:anywhere}
+dt,footer{color:#5c6453}
+dd{font:13px/1.6 ui-monospace,monospace}
+footer{padding:11px 20px;border-top:1px solid #e0e4d8;font-size:12px}
+footer:empty{display:none}
+.views{display:flex;padding:14px 20px 0;gap:4px}
+button{color:inherit;background:transparent;font:600 14px system-ui;min-height:44px;border-radius:10px;border:1px solid #878e7c;padding:8px 16px;cursor:pointer}
+button[aria-pressed=true]{color:#151711;border-color:#c9f227;background:#c9f227}
+button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.guided dl .technical, body:not(.guided) dl .simple{display:none}
+.guided dd{font:500 14px/1.5 system-ui,sans-serif}
+.guided footer{font-size:14px}
+
+@media(max-width:390px){header,main,footer{padding:12px}dl div{grid-template-columns:1fr;gap:3px}}
+@media(prefers-color-scheme:dark){body{color:#f4f6ed}article{background:#20231b;border-color:#404638}dt,footer{color:#bfc7b1}dl div,footer{border-color:#404638}}
+</style>
+</head>
+<body>
+<article>
+<header><!--DENGEL--><strong>Kaien</strong><small>by Dengel</small><span>v{{VERSION}}</span></header>
+<div class="views" role="group" aria-label="View">
+<button aria-pressed="true" data-view="guided">Guided</button>
+<button aria-pressed="false" data-view="developer">Developer</button>
+</div>
+<main aria-live="polite">
+<div class="intro"><h1>Waiting for result</h1><mark hidden></mark></div>
+<dl></dl>
+</main>
+<footer></footer>
+</article>
+<script>
+'use strict'
+const title = document.querySelector('h1')
+const badge = document.querySelector('mark')
+const fields = document.querySelector('dl')
+const footer = document.querySelector('footer')
+const send = message => window.parent.postMessage({jsonrpc:'2.0', ...message}, '*')
+const notify = (method, params = {}) => send({method, params})
+let initialized = false
+let hostTool = ''
+const preferences = document.querySelectorAll('[data-view]')
+const storageKey = 'kaien.mcp.view'
+let preference
+try { preference = localStorage.getItem(storageKey) } catch {}
+function setView(view) {
+  document.body.classList.toggle('guided', view === 'guided')
+  for (const button of preferences) button.setAttribute('aria-pressed',String(button.dataset.view === view))
+}
+for (const button of preferences) button.onclick = () => {
+  preference = button.dataset.view
+  setView(preference)
+  try { localStorage.setItem(storageKey, preference) } catch {}
+}
+function row(label, value, technical = false) {
+  if (!['string','number','boolean'].includes(typeof value) || value === '') return
+  const group = document.createElement('div')
+  if (technical) group.className = technical === 'simple' ? 'simple' : 'technical'
+  const key = document.createElement('dt')
+  const detail = document.createElement('dd')
+  key.textContent = String(label).slice(0,100)
+  detail.textContent = String(value).slice(0,512)
+  group.append(key, detail)
+  fields.append(group)
+}
+function state(value) {
+  if (typeof value === 'string') return value
+  if (value && typeof value === 'object') return value.type || Object.keys(value)[0]
+}
+function show(text, bad = false) {
+  badge.hidden = false
+  badge.textContent = text
+  badge.classList.toggle('bad', bad)
+}
+function gitRows(git, publication) {
+  if (!git) return
+  let provider = ''
+  if (git.repository === 'local') row('Repository','Local Git repository')
+  try {
+    const url = new URL(git.repository)
+    if (url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash) {
+      provider = url.host === 'git.dengel.dev' ? 'Dengel Git' : url.host === 'github.com' ? 'GitHub' : ''
+      if (provider) row(provider,url.pathname.slice(1).replace(/\.git$/,'')+' / '+git.branch,'simple')
+      row('Repository',url.href,!!provider)
+      row('Branch',git.branch,!!provider)
+    }
+  } catch {}
+  if (git.repository === 'local') row('Branch',git.branch)
+  row('Subdirectory',git.subdirectory)
+  if (typeof git.commit === 'string') row('Revision',git.commit.slice(0,12),'simple')
+  row('Commit',git.commit,true)
+  row('Tree',git.tree,true)
+  if (git.selected_tree !== git.tree) row('Subdirectory tree',git.selected_tree,true)
+  if (git.pinned) row('Pinned','Branch, directory and Score file')
+  if (!git.auto_deploy) {
+    row('Deployment policy','Manual')
+    return
+  }
+  if (provider === 'Dengel Git') {
+    row('Deployment policy','After an approved release succeeds, Kaien checks published main about every 60 seconds. New publications can deploy automatically. Pending proposals never trigger a deployment.')
+    row('Trigger','Poll published main without a webhook',true)
+    if (publication) {
+      const states = {
+        awaiting_approval:'Waiting for approval',
+        watching:'Watching published main',
+        deploying:'Deploying a published change',
+        review_required:'Review required for this publication',
+        unavailable:'Status unavailable'
+      }
+      row('Publication status',Object.hasOwn(states,publication.state) ? states[publication.state] : states.unavailable)
+      const revision = (label,value) => {
+        if (typeof value !== 'string' || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value)) return
+        row(label,value.slice(0,12),'simple')
+        row(label,value,true)
+      }
+      revision('Serving commit',publication.serving_commit)
+      if (publication.commit !== publication.serving_commit) {
+        revision('Candidate commit',publication.commit)
+      }
+      if (publication.receipt_id) {
+        row('Serving receipt',publication.receipt_id,true)
+        row('Verify','Compare the intended publication to the serving commit and verify its receipt with kaien_verify_receipt.')
+      }
+    }
+  } else {
+    row('Deployment policy','After an approved release succeeds, authenticated pushes to this branch can deploy automatically.')
+  }
+  row('Pinned settings','App name, branch, folder, Score file and runtime inputs')
+  row('Rollback','Stops automatic updates until this source is approved and deployed again.')
+}
+function previewRows(data) {
+  title.textContent = 'Private preview'
+  const labels = {
+    building:'Building image', staged:'Awaiting checks', ready:'Checks passed', blocked:'Blocked',
+    requested:'Approval requested', approved:'Approved for staging', live:'In staging',
+    superseded:'Superseded', rolled_back:'Rolled back', expired:'Expired', destroyed:'Discarded'
+  }
+  const short = hash => typeof hash === 'string' && /^[a-f0-9]{40}([a-f0-9]{24})?$/.test(hash) ? hash.slice(0,12) : undefined
+  const label = status => Object.hasOwn(labels,status) ? labels[status] : 'Inspect status'
+  if (Array.isArray(data.previews)) {
+    title.textContent = 'Private previews'
+    show(String(data.previews.length))
+    for (const source of (data.sources || []).slice(0,24)) {
+      row(source.name, [source.branch,source.preview_first ? 'Preview first' : 'Configured'].filter(Boolean).join(' / '))
+    }
+    for (const item of data.previews.slice(0,24)) {
+      row(item.source,[label(item.status), short(item.commit)].filter(Boolean).join(' / '))
+      row('Preview ID',item.id,true)
+    }
+    footer.textContent = 'Use a configured alias to create a private preview. See the tool result for all IDs.'
+    return
+  }
+  show(label(data.status),['blocked','expired'].includes(data.status))
+  row('Project',data.source)
+  row('Target',data.environment)
+  row('Candidate',short(data.commit),'simple')
+  row('Serving in staging',short(data.live_commit) || 'No current revision reported','simple')
+  if (data.id && (data.id === data.live_id || data.id === data.rollback_id)) {
+    row('Retention',data.id === data.live_id ? 'Serving staging' : 'Retained for recovery')
+  } else row('Expires',data.expires_at)
+  for (const [key,caption] of [['route','Route'],['worker','Worker round-trip'],['runtime','Runtime identity']]) {
+    const verdict = data.checks?.[key]
+    row(caption, ['passed','failed','inconclusive'].includes(verdict) ? verdict : 'Not checked')
+  }
+  if (data.recovery && data.status === 'rolled_back') {
+    const restored = data.recovery
+    row('Restored commit',short(restored.commit),'simple')
+    row('Restored commit',restored.commit,true)
+    row('Restored ID',restored.id,true)
+    row('Restored image',restored.image_digest,true)
+    for (const key of ['route','worker','runtime']) {
+      const verdict = restored.checks?.[key]
+      row('Restored '+key,['passed','failed','inconclusive'].includes(verdict) ? verdict : 'Not checked')
+    }
+    row('Recovery action',restored.receipt?.payload?.action)
+    row('Recovery signing key',restored.receipt?.signing_key_id,true)
+    row('Recovery signature',restored.receipt?.signature,true)
+  }
+  row('Response revision',short(data.response?.revision))
+  row('Migration',data.migration)
+  row('Recovery limit',data.rollback_reason)
+  row('Preview ID',data.id,true)
+  row('Commit',data.commit,true)
+  row('Image digest',data.image_digest,true)
+  row('Configuration',data.config_hash,true)
+  row('Approval ID',data.approval_id,true)
+  row('Live ID',data.live_id,true)
+  row('Serving commit',data.live_commit,true)
+  row('Recovery target',data.rollback_id,true)
+  row('Log reference',data.log_ref,true)
+  row('Receipt action',data.receipt?.payload?.action)
+  row('Signing key',data.receipt?.signing_key_id,true)
+  row('Signature',data.receipt?.signature,true)
+  if (Array.isArray(data.events)) {
+    for (const event of data.events.slice(-10)) row(event.action,[event.actor,event.at].filter(Boolean).join(' / '),true)
+  }
+  const guidance = {
+    building:'Inspect again after the build completes.',
+    staged:'Run kaien_preview_verify before requesting promotion.',
+    ready:'Review the immutable image and migration impact before requesting staging promotion.',
+    blocked:'Inspect failed or inconclusive checks before retrying. Staging promotion is blocked.',
+    requested:'A separate reviewer must approve this exact request. Rechecking invalidates it.',
+    approved:'Promote only the approved image to staging. Rechecking invalidates approval.',
+    live:'Check the serving revision and evidence before claiming success. Recovery cannot reverse data or queue changes.',
+    superseded:'Inspect the live release before considering recovery.',
+    rolled_back:'Review the restored revision and its checks. Use kaien_preview_inspect with live_id for the current staging record.',
+    expired:'Create a new private preview to continue.',
+    destroyed:'This preview has been discarded.'
+  }
+  footer.textContent = Object.hasOwn(guidance,data.status) ? guidance[data.status] : 'Inspect the current release before continuing.'
+}
+function render(result) {
+  if (preference !== 'developer' && preference !== 'guided') {
+    setView(result._meta?.['dengel.dev/guidedByDefault'] === false ? 'developer' : 'guided')
+  } else setView(preference)
+  fields.replaceChildren()
+  fields.scrollTop = 0
+  footer.textContent = ''
+  const name = result._meta?.['dengel.dev/tool'] || hostTool
+  const operation = typeof name === 'string' && /^kaien_[a-z_]{1,60}$/.test(name)
+    ? name.slice(6).replaceAll('_',' ') : 'tool result'
+  title.textContent = operation[0].toUpperCase()+operation.slice(1)
+  if (result.isError) {
+    show('Failed',true)
+    footer.textContent = operation.startsWith('preview ') ? 'Check your preview grant, ownership and current approval. Inspect the release before retrying.' : 'Check the tool response for details.'
+    return
+  }
+  show('Result')
+  let data
+  try {
+    data = result.structuredContent ?? JSON.parse(result.content?.[0]?.text)
+  } catch {
+    footer.textContent = 'See the text result for details.'
+    return
+  }
+  if (Array.isArray(data)) {
+    show(String(data.length) + (data.length === 1 ? ' record' : ' records'))
+    if (!data.length) footer.textContent = 'No records to display.'
+    data.slice(0,20).forEach((item,i) => {
+      if (!item || typeof item !== 'object') return
+      const summary = [state(item.status), item.domain, item.template?.type, item.image_digest, item.id]
+        .filter(v => typeof v === 'string').join(' / ')
+      row(item.name || item.app_name || item.started_at || ('#'+(i+1)), summary)
+    })
+    if (data.length>20) footer.textContent = 'Showing the first 20 records.'
+    return
+  }
+  if (name === 'kaien_app_status') {
+    row('Status',state(data))
+    return
+  }
+  if (!data || typeof data !== 'object') return
+  if (operation.startsWith('preview ')) {
+    previewRows(data)
+    return
+  }
+  if (name === 'kaien_connection_status') {
+    title.textContent = 'Dengel connection'
+    show(data.state,['denied','unreachable'].includes(data.state))
+    row('Node',data.node_id,true)
+    row('Last seen',data.last_seen)
+    row('Application',data.app_id)
+    row('Operation',data.operation_id,true)
+    row('Commit',data.commit)
+    row('Image digest',data.image_digest,true)
+    row('Artifact digest',data.artifact_digest,true)
+    if (typeof data.verified === 'boolean') row('Verification', data.verified ? 'Verified' : 'Unverified')
+    if (data.app_id) row('Deployment history','/apps/'+data.app_id+'/deployments')
+    return
+  }
+  if (name === 'kaien_project_sources') {
+    row('Direct Dengel Git', data.dengel_enabled ? 'Enabled · published main only' : 'Disabled')
+    row('Direct GitHub', data.github_enabled ? 'Enabled · use owner/repo' : 'Disabled')
+    for (const src of data.sources) {
+      row(src.name,[src.git ? 'Git' : 'Checkout', src.has_score ? 'Score' : '', src.has_inputs ? 'Operator inputs' : ''].filter(Boolean).join(' / '))
+      gitRows(src.git,src.publication)
+    }
+    footer.textContent = data.sources.length ? 'Direct URLs deploy once. Choose a configured automatic source to opt in. Refresh status with kaien_project_sources.' : 'Direct URLs deploy once. Ask an operator to configure a source for automatic updates. You can also plan a Score image.'
+    return
+  }
+  if (name === 'kaien_project_plan') {
+    show(data.plan_id ? 'Review' : 'Needs input')
+    row('Application',data.name)
+    row('Route',data.domain+' / port '+data.port)
+    row('Impact',data.previous ? 'Replace the current release' : 'Deploy a new application')
+    row('Price','Unknown. Check hosting and service costs before approving.')
+    row('Readiness',data.health_path)
+    row('Source',data.source)
+    gitRows(data.git)
+    row('Builder',data.builder)
+    row('Image',data.image)
+    row('Source hash',data.source_hash,true)
+    row('Plan hash',data.plan_hash,true)
+    row('Variables',data.variable_keys?.join(', '))
+    row('Missing inputs',data.missing_env?.join(', '))
+    for (const s of data.services || []) {
+      const version = data.approvals[s.name]
+      row(s.name+' / '+s.kind,version === undefined ? 'Approval required' : version === null ? 'Bind existing' : 'Provision '+version)
+    }
+    row('Previous',data.previous,true)
+    if (data.git && !data.source && !data.git.auto_deploy) row('Automatic updates','Use a configured automatic source instead of a direct URL to opt in.')
+    row('Plan ID',data.plan_id,true)
+    footer.textContent = data.plan_id ? 'Confirm this plan with your agent within '+data.expires_in+' seconds to deploy.' : 'Complete inputs and service approvals, then plan again.'
+    return
+  }
+  if (name === 'kaien_project_apply' || name === 'kaien_project_status') {
+    show(data.status,data.status === 'failed')
+    row('Job ID',data.job_id)
+    if (!data.result) {
+      if (data.status === 'failed') {
+        row('Problem',data.error)
+        if (data.app_id) row('Deployment history','/apps/'+data.app_id+'/deployments')
+        footer.textContent = data.deployment_id ? 'Check the failed release in deployment history. Confirm the serving version before considering rollback.' : 'Check the plan and build inputs before retrying.'
+      } else footer.textContent = 'Check progress with kaien_project_status.'
+      return
+    }
+    data = data.result
+    row('URL',data.url)
+    row('Readiness',data.health_path)
+    row('Plan hash',data.plan_hash,true)
+    row('Source hash',data.source_hash,true)
+    gitRows(data.git)
+    if (data.app_id) row('Deployment history','/apps/'+data.app_id+'/deployments')
+    row('Builder',data.builder)
+  }
+  if (name === 'kaien_rollback' && data.status === 'Success') {
+    footer.textContent = 'Rollback stops automatic Git updates. To resume, review and deploy the configured source again.'
+  }
+  if (name === 'kaien_score_preview') {
+    title.textContent = 'Score preview'
+    show('Preview')
+    row('Application',data.name)
+    row('Image',data.image === '.' ? 'Build from checkout' : data.image)
+    row('Port',data.port)
+    row('Readiness',data.health_path)
+    row('Variables',data.variable_keys?.join(', '))
+    row('Required inputs',data.required_env?.join(', ') || 'None')
+    for (const service of data.services || []) row(service.name, service.kind+' → '+service.variable)
+    footer.textContent = 'No changes made. Use kaien_project_plan to review deployment.'
+    return
+  }
+  if (typeof data.verified === 'boolean') show(data.verified ? 'Verified' : 'Unverified',!data.verified)
+  const app = typeof data.app === 'object' && data.app ? data.app : data
+  row('Application',typeof data.app === 'string' ? data.app : app.name)
+  row('Domain',app.domain)
+  row('Status',state(data.status || app.status))
+  row('Deployment',data.deployment_id)
+  row('Receipt',data.receipt_id || data.receipt?.id)
+  row('Image ID',data.receipt?.image_digest || data.image_digest,true)
+  row('Commit',data.receipt?.commit || data.commit)
+  row('Service',data.service_id)
+  row('Managed',data.managed)
+  if (Array.isArray(data.keys)) row('Variable names',data.keys.join(', ') || 'None')
+  for (const key of ['routes','nodes','edges','containers','servers','backups']) {
+    const group = data[key]
+    if (group && typeof group === 'object') row(key[0].toUpperCase()+key.slice(1),Object.keys(group).length)
+  }
+  if (!fields.childElementCount) footer.textContent = 'See the text result for details.'
+}
+window.addEventListener('message', event => {
+  if (event.source !== window.parent || event.data?.jsonrpc !== '2.0') return
+  const msg = event.data
+  if (!initialized && msg.id === 1 && msg.result?.protocolVersion === '2026-01-26') {
+    initialized = true
+    hostTool = msg.result.hostContext?.toolInfo?.tool?.name || ''
+    notify('ui/notifications/initialized')
+    new ResizeObserver(() => notify('ui/notifications/size-changed',
+      {height:Math.ceil(document.body.getBoundingClientRect().height)})).observe(document.body)
+  } else if (initialized && msg.method === 'ui/notifications/tool-result') {
+    try { render(msg.params) } catch { render({isError:true}) }
+  } else if (initialized && msg.method === 'ui/resource-teardown' && msg.id != null) {
+    send({id:msg.id,result:{}})
+  }
+})
+send({id:1,method:'ui/initialize',params:{
+  protocolVersion:'2026-01-26',appInfo:{name:'Kaien by Dengel',version:'{{VERSION}}'},appCapabilities:{}
+}})
+</script>
+</body>
+</html>

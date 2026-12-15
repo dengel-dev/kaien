@@ -1,0 +1,11 @@
+[Unit]
+Description=Back up kaien config and application state, encrypted
+OnFailure=kaien-backup-alert@%n.service
+After=network.target
+
+[Service]
+Type=oneshot
+# Prove every backup as it's made, not just on a separate schedule — both run
+# in seconds, and a backup nobody has restored is a hypothesis, not a backup.
+ExecStart=/usr/local/bin/kaien-backup.sh
+ExecStartPost=/usr/local/bin/kaien-restore-drill.sh

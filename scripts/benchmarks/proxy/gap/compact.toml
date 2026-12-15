@@ -1,0 +1,20 @@
+# Only for the opt-in lab build. Keep the TLS, HTTP and runtime
+# dependencies and kaien-proxy at the normal release speed settings.
+[profile.release.package]
+kaien-core = { opt-level = "z" }
+kaien-config = { opt-level = "z" }
+kaien-api = { opt-level = "z" }
+kaien-mcp = { opt-level = "z" }
+kaien-orchestrator = { opt-level = "z" }
+kaien-agent-client = { opt-level = "z" }
+kaien-state = { opt-level = "z" }
+kaien-build = { opt-level = "z" }
+kaien-ui = { opt-level = "z" }
+axum = { opt-level = "z" }
+clap_builder = { opt-level = "z" }
+ratatui-core = { opt-level = "z" }
+ratatui-widgets = { opt-level = "z" }
+rusqlite = { opt-level = "z" }
+libsqlite3-sys = { opt-level = "s" }
+tracing-subscriber = { opt-level = "z" }
+regex-automata = { opt-level = "z" }

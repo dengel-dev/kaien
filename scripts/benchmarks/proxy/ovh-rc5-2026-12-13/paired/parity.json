@@ -1,0 +1,78 @@
+{
+  "candidate": "fast-v5-join-page-pin-mi-default",
+  "checks": {
+    "nginx_peak_parity": false,
+    "prior_targets_every_round": true,
+    "rc4_fixed_cpu_retained": true,
+    "rc4_peak_retained": true
+  },
+  "every_round_nginx_pass": false,
+  "medians": {
+    "candidate_fixed_cpu_us": 33.733333333333334,
+    "candidate_fixed_p99_us": 359,
+    "candidate_fixed_pss_mib": 18.7734375,
+    "candidate_peak_rps": 144301.83594252545,
+    "nginx_peak_rps": 145193.40156713178,
+    "rc4_fixed_cpu_us": 34.8,
+    "rc4_peak_rps": 134346.28363774405
+  },
+  "pass": false,
+  "ratios": {
+    "fixed_cpu_vs_rc4": 0.9693486590038315,
+    "peak_vs_nginx": 0.9938594618282698,
+    "peak_vs_rc4": 1.0741036672932902
+  },
+  "rounds": [
+    {
+      "metrics": {
+        "candidate_fixed_cpu_us": 33.733333333333334,
+        "candidate_fixed_p99_us": 365,
+        "candidate_fixed_pss_mib": 19.140625,
+        "candidate_peak_rps": 142455.91311637996,
+        "nginx_peak_rps": 145193.40156713178,
+        "rc4_fixed_cpu_us": 34.8,
+        "rc4_peak_rps": 134346.28363774405
+      },
+      "ratios": {
+        "fixed_cpu_vs_rc4": 0.9693486590038315,
+        "peak_vs_nginx": 0.9811459169548686,
+        "peak_vs_rc4": 1.060363630902534
+      },
+      "trial": 0
+    },
+    {
+      "metrics": {
+        "candidate_fixed_cpu_us": 33.733333333333334,
+        "candidate_fixed_p99_us": 359,
+        "candidate_fixed_pss_mib": 18.7734375,
+        "candidate_peak_rps": 144301.83594252545,
+        "nginx_peak_rps": 143806.57933867397,
+        "rc4_fixed_cpu_us": 34.53333333333333,
+        "rc4_peak_rps": 136000.30542116732
+      },
+      "ratios": {
+        "fixed_cpu_vs_rc4": 0.9768339768339769,
+        "peak_vs_nginx": 1.0034439078248647,
+        "peak_vs_rc4": 1.0610405285168283
+      },
+      "trial": 1
+    },
+    {
+      "metrics": {
+        "candidate_fixed_cpu_us": 33.2,
+        "candidate_fixed_p99_us": 359,
+        "candidate_fixed_pss_mib": 18.7353515625,
+        "candidate_peak_rps": 146360.74899446432,
+        "nginx_peak_rps": 145826.9821470686,
+        "rc4_fixed_cpu_us": 35.06666666666667,
+        "rc4_peak_rps": 133269.4438899697
+      },
+      "ratios": {
+        "fixed_cpu_vs_rc4": 0.9467680608365019,
+        "peak_vs_nginx": 1.0036602749336019,
+        "peak_vs_rc4": 1.0982318581242307
+      },
+      "trial": 2
+    }
+  ]
+}

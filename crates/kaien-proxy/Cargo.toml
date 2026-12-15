@@ -1,0 +1,36 @@
+[package]
+name = "kaien-proxy"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+arc-swap = { workspace = true }
+tokio = { workspace = true }
+axum = { workspace = true }
+hyper = { workspace = true }
+hyper-util = { workspace = true }
+http-body-util = { workspace = true }
+tower = { workspace = true }
+tracing = { workspace = true }
+anyhow = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+async-trait = { workspace = true }
+dashmap = { workspace = true }
+ipnet = "2"
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+httpdate = { workspace = true }
+pingora = { version = "0.9", features = ["proxy", "openssl"] }
+pingora-proxy = { version = "0.9" }
+pingora-http = { version = "0.9" }
+pingora-core = { version = "0.9" }
+
+[dev-dependencies]
+base64 = { workspace = true }
+
+[target.'cfg(not(target_os = "macos"))'.dev-dependencies]
+rcgen = { workspace = true }
+tempfile = "3"

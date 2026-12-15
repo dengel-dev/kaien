@@ -1,0 +1,32 @@
+{
+  "errors": 67,
+  "late_dispatches": 0,
+  "medians": {
+    "fast-v5-join-page-pin-mi-default/fixed": {
+      "backlog_mean_us": 71.935,
+      "backlog_p99_us": 96,
+      "client_cores": 1.245,
+      "cpu_us": 33.667,
+      "dispatch_p99_us": 0,
+      "p99_us": 369,
+      "pss_mib": 19.657,
+      "queue_p99_us": 96,
+      "request_mean_us": 216.799,
+      "request_p99_us": 286,
+      "rps": 4999.955,
+      "rps_core": 29702.97
+    }
+  },
+  "missed": 67,
+  "rejected": 1,
+  "scheduled": 180000,
+  "valid": 179933,
+  "warmup": {
+    "errors": 0,
+    "late_dispatches": 3,
+    "missed": 0,
+    "scheduled": 60000,
+    "valid": 60000
+  },
+  "windows": 6
+}

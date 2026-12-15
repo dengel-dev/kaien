@@ -1,0 +1,5 @@
+# Public source archives must not inherit operator history or private CI runners.
+/docs/PRE-PUBLICATION.md export-ignore
+/.github export-ignore
+
+/NOTES.md export-ignore

@@ -1,0 +1,27 @@
+apiVersion: score.dev/v1b1
+metadata:
+  name: storefront
+containers:
+  app:
+    image: .
+    variables:
+      APP_NAME: "${metadata.name}"
+      PORT: "8080"
+      DATABASE_URL: "${resources.db.url}"
+      REDIS_URL: "${resources.cache.url}"
+    readinessProbe:
+      httpGet:
+        path: /ready
+        port: 8080
+        scheme: HTTP
+service:
+  ports:
+    http:
+      port: 80
+      targetPort: 8080
+      protocol: TCP
+resources:
+  db:
+    type: postgres
+  cache:
+    type: valkey

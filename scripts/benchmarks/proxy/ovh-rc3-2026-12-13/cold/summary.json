@@ -1,0 +1,17 @@
+{
+  "errors": 0,
+  "late_dispatches": 0,
+  "medians": {},
+  "missed": 0,
+  "rejected": 8,
+  "scheduled": 120000,
+  "valid": 120000,
+  "warmup": {
+    "errors": 1283,
+    "late_dispatches": 2,
+    "missed": 1283,
+    "scheduled": 80000,
+    "valid": 78717
+  },
+  "windows": 8
+}

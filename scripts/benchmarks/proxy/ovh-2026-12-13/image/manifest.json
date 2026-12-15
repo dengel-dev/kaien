@@ -1,0 +1,147 @@
+{
+  "binaries": {
+    "caddy": "a563843e11cbce39c557bd429ebb787d56f49d51d9bbb3292cd9b36b37a60cdf",
+    "nginx": "779c49140d69d6fe7a573a5ca52d8207628fc0acc29c43d0b986aab78fffee50",
+    "origin": "adc200c9d577b9a41c0c8bec8d44ce169eaba51aaa4532f10af14559b3a3963f",
+    "proxy_bench": "e1c1d7bace442cf45b4c44b12155083c7d1fe49bde890c9463ef3e9a833fc9e4",
+    "traefik": "b5d73027657c7bee8ed00ec5459312a76892fd0005d86d7bd1708a4a387ab089"
+  },
+  "build": {
+    "commit": "ecad2a82716601b8aae618956fb1814c03b0a563",
+    "profile": "release",
+    "sha256": "e1c1d7bace442cf45b4c44b12155083c7d1fe49bde890c9463ef3e9a833fc9e4"
+  },
+  "client": {
+    "affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "architecture": "x86_64",
+    "cpu": [
+      49221,
+      22,
+      23978,
+      10159925,
+      1912,
+      0,
+      3406,
+      0
+    ],
+    "hashes": {
+      "body": "5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+      "default.crt": "c90eb6585e53eb572357732ad35259964c06e22ec9de2d4d89866ba437419bda",
+      "logo.png": "227b4eb5490e8119afb93884ff39e4374daffd2204f7298cde73f9974f14ece3",
+      "rate": "76d3cacfc80477ea333ee877b2cbd8005e26444a846b7130860a844f6ed2a116"
+    },
+    "kernel": "6.12.100+deb13-amd64",
+    "machine": "b5a495899fc00281e1c7ce329e3c42e62098391854cfca384482ebde9d8f94b3",
+    "memory": "MemTotal:       65761692 kB",
+    "model": "model name\t: Intel(R) Xeon(R) E-2288G CPU @ 3.70GHz",
+    "virtualization": "none"
+  },
+  "clock_ticks": 100,
+  "commands": {
+    "caddy": [
+      "./caddy",
+      "run",
+      "--config",
+      "/home/debian/extra/image/Caddyfile"
+    ],
+    "nginx": [
+      "./nginx",
+      "-e",
+      "stderr",
+      "-p",
+      "/home/debian/extra/image/",
+      "-c",
+      "/home/debian/extra/image/nginx.conf"
+    ],
+    "pingora": [
+      "./proxy_bench",
+      "10.213.88.31"
+    ],
+    "traefik": [
+      "./traefik",
+      "--global.checknewversion=false",
+      "--global.sendanonymoususage=false",
+      "--providers.file.filename=/home/debian/extra/image/dynamic.yml",
+      "--entrypoints.websecure.address=10.213.88.31:18443"
+    ]
+  },
+  "profile": "image",
+  "rates": [
+    500,
+    1500
+  ],
+  "rehearsal": false,
+  "rounds": 5,
+  "seconds": 10,
+  "server": {
+    "affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "architecture": "x86_64",
+    "cpu": [
+      266932,
+      611,
+      63873,
+      9867496,
+      2857,
+      0,
+      16787,
+      0
+    ],
+    "hashes": {
+      "body": "5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+      "default.crt": "c90eb6585e53eb572357732ad35259964c06e22ec9de2d4d89866ba437419bda",
+      "logo.png": "227b4eb5490e8119afb93884ff39e4374daffd2204f7298cde73f9974f14ece3",
+      "rate": "76d3cacfc80477ea333ee877b2cbd8005e26444a846b7130860a844f6ed2a116"
+    },
+    "kernel": "6.12.100+deb13-amd64",
+    "machine": "1bec05c380645a59d76d28a2c16ec0f83e8fb9990549d20cd1f2c1f46dfe54b6",
+    "memory": "MemTotal:       65761688 kB",
+    "model": "model name\t: Intel(R) Xeon(R) E-2288G CPU @ 3.70GHz",
+    "virtualization": "none"
+  },
+  "variants": [
+    "pingora",
+    "caddy",
+    "traefik",
+    "nginx",
+    "pingora-cache"
+  ],
+  "versions": {
+    "caddy": "v2.11.9 h1:bhZtcRKQOq0fuLvEgCdPYvUxXyGn9kzjG4lh2332DTE=\n",
+    "nginx": "nginx version: nginx/1.26.3\nbuilt with OpenSSL 3.5.10 1 Dec 2026\nTLS SNI support enabled\nconfigure arguments: --with-cc-opt='-g -O2 -Werror=implicit-function-declaration -ffile-prefix-map=/build/reproducible-path/nginx-1.26.3=. -fstack-protector-strong -fstack-clash-protection -Wformat -Werror=format-security -fcf-protection -fPIC -Wdate-time -D_FORTIFY_SOURCE=2' --with-ld-opt='-Wl,-z,relro -Wl,-z,now -fPIC' --prefix=/usr/share/nginx --conf-path=/etc/nginx/nginx.conf --http-log-path=/var/log/nginx/access.log --error-log-path=stderr --lock-path=/var/lock/nginx.lock --pid-path=/run/nginx.pid --modules-path=/usr/lib/nginx/modules --http-client-body-temp-path=/var/lib/nginx/body --http-fastcgi-temp-path=/var/lib/nginx/fastcgi --http-proxy-temp-path=/var/lib/nginx/proxy --http-scgi-temp-path=/var/lib/nginx/scgi --http-uwsgi-temp-path=/var/lib/nginx/uwsgi --with-compat --with-debug --with-pcre-jit --with-http_ssl_module --with-http_stub_status_module --with-http_realip_module --with-http_auth_request_module --with-http_v2_module --with-http_v3_module --with-http_dav_module --with-http_slice_module --with-threads --with-http_addition_module --with-http_flv_module --with-http_gunzip_module --with-http_gzip_static_module --with-http_mp4_module --with-http_random_index_module --with-http_secure_link_module --with-http_sub_module --with-mail_ssl_module --with-stream_ssl_module --with-stream_ssl_preread_module --with-stream_realip_module --with-http_geoip_module=dynamic --with-http_image_filter_module=dynamic --with-http_perl_module=dynamic --with-http_xslt_module=dynamic --with-mail=dynamic --with-stream=dynamic --with-stream_geoip_module=dynamic\n",
+    "traefik": "Version:      3.8.0\nCodename:     salers\nGo version:   go1.27.4\nBuilt:        2026-11-23T14:33:45Z\nOS/Arch:      linux/amd64\n"
+  }
+}

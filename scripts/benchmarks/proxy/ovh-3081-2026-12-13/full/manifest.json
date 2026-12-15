@@ -1,0 +1,187 @@
+{
+  "binaries": {
+    "kaien-pgo": "3f64ea9e2ef0f813d6c5a9372cb1bca14f35077cac1f9b63b16c1737c058c925",
+    "kaien-trained": "0e417f42ffd41fd3fc353752819e6a7d9079d8019017cb5516b9a953ac462a03",
+    "nginx": "779c49140d69d6fe7a573a5ca52d8207628fc0acc29c43d0b986aab78fffee50"
+  },
+  "budget": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "client": {
+    "affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "architecture": "x86_64",
+    "cpu": [
+      420804,
+      1,
+      79146,
+      6677214,
+      1838,
+      0,
+      33938,
+      0
+    ],
+    "hashes": {
+      "body": "5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+      "default.crt": "735c3e46f619f05f507d619826c90e6cad263dd339052e811a472abf36c7f331",
+      "gap-probe": "e05a107e2031e50cf41ff442728c49c6657befe6c4ebd7f56cdd041572ecec76"
+    },
+    "kernel": "6.12.100+deb13-amd64",
+    "machine": "af3882ab407036ed6127ba684703d581c32092ef986d1ec0e2af46e8d900df37",
+    "memory": "MemTotal:       65761692 kB",
+    "model": "model name\t: Intel(R) Xeon(R) E-2288G CPU @ 3.70GHz",
+    "virtualization": "none"
+  },
+  "origin_cpus": [
+    4,
+    5,
+    6,
+    7
+  ],
+  "rounds": 3,
+  "seconds": 10,
+  "server": {
+    "affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "architecture": "x86_64",
+    "cpu": [
+      1054544,
+      0,
+      189485,
+      5764020,
+      2557,
+      0,
+      89615,
+      0
+    ],
+    "hashes": {
+      "body": "5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+      "default.crt": "735c3e46f619f05f507d619826c90e6cad263dd339052e811a472abf36c7f331",
+      "gap-probe": "e05a107e2031e50cf41ff442728c49c6657befe6c4ebd7f56cdd041572ecec76"
+    },
+    "kernel": "6.12.100+deb13-amd64",
+    "machine": "71ce116640cbf6ebb333c5f9189ef855c0bfd22288065c0f55151f0b4d0a43de",
+    "memory": "MemTotal:       65761688 kB",
+    "model": "model name\t: Intel(R) Xeon(R) E-2288G CPU @ 3.70GHz",
+    "virtualization": "none"
+  },
+  "suite": "full",
+  "ticks": 100,
+  "topology": [
+    [
+      0,
+      0,
+      0
+    ],
+    [
+      1,
+      0,
+      1
+    ],
+    [
+      2,
+      0,
+      2
+    ],
+    [
+      3,
+      0,
+      3
+    ],
+    [
+      4,
+      0,
+      4
+    ],
+    [
+      5,
+      0,
+      5
+    ],
+    [
+      6,
+      0,
+      6
+    ],
+    [
+      7,
+      0,
+      7
+    ],
+    [
+      8,
+      0,
+      0
+    ],
+    [
+      9,
+      0,
+      1
+    ],
+    [
+      10,
+      0,
+      2
+    ],
+    [
+      11,
+      0,
+      3
+    ],
+    [
+      12,
+      0,
+      4
+    ],
+    [
+      13,
+      0,
+      5
+    ],
+    [
+      14,
+      0,
+      6
+    ],
+    [
+      15,
+      0,
+      7
+    ]
+  ]
+}

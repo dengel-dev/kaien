@@ -1,0 +1,30 @@
+[package]
+name = "kaien-orchestrator"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+aes-gcm = { workspace = true }
+tokio = { workspace = true }
+dashmap = { workspace = true }
+once_cell = { workspace = true }
+tracing = { workspace = true }
+anyhow = { workspace = true }
+bollard = { workspace = true }
+uuid = { workspace = true }
+chrono = { workspace = true }
+futures-util = { workspace = true }
+serde_json = { workspace = true }
+reqwest = { workspace = true }
+kaien-state = { path = "../kaien-state" }
+kaien-proxy = { path = "../kaien-proxy" }
+kaien-build = { path = "../kaien-build" }
+kaien-config = { path = "../kaien-config" }
+kaien-agent-client = { path = "../kaien-agent-client" }
+toml = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"

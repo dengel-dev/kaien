@@ -1,0 +1,46 @@
+{
+  "errors": 0,
+  "late_dispatches": 21,
+  "medians": {
+    "fast-page-pin-mi-lean-default/fixed": {
+      "backlog_mean_us": 71.09,
+      "backlog_p99_us": 100,
+      "client_cores": 1.237,
+      "cpu_us": 36.333,
+      "dispatch_p99_us": 0,
+      "p99_us": 349,
+      "pss_mib": 19.932,
+      "queue_p99_us": 99,
+      "request_mean_us": 189.146,
+      "request_p99_us": 263,
+      "rps": 4999.979,
+      "rps_core": 27522.936
+    },
+    "fast-page-pin-mi-lean-default/mix": {
+      "backlog_mean_us": 67.678,
+      "backlog_p99_us": 107,
+      "client_cores": 1.525,
+      "cpu_us": 91.333,
+      "dispatch_p99_us": 1,
+      "p99_us": 1367,
+      "pss_mib": 21.807,
+      "queue_p99_us": 105,
+      "request_mean_us": 345.1,
+      "request_p99_us": 1293,
+      "rps": 4999.14,
+      "rps_core": 10948.905
+    }
+  },
+  "missed": 0,
+  "rejected": 0,
+  "scheduled": 180000,
+  "valid": 180000,
+  "warmup": {
+    "errors": 0,
+    "late_dispatches": 4,
+    "missed": 0,
+    "scheduled": 60000,
+    "valid": 60000
+  },
+  "windows": 6
+}

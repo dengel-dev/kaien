@@ -1,0 +1,14 @@
+# kaien writes decrypted environment variables to .env in the repository root
+# before running compose, so ${VAR} interpolation works.
+services:
+  web:
+    build: .
+    ports: ["8080:8080"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: redis://cache:6379
+    depends_on: [cache]
+
+  cache:
+    image: redis:7-alpine
+    # No published ports: reachable inside the stack, not from the host.

@@ -1,0 +1,74 @@
+{
+  "errors": 0,
+  "late_dispatches": 3,
+  "medians": {
+    "fast-rc4-page-pin-mi-default/fixed": {
+      "backlog_mean_us": 70.716,
+      "backlog_p99_us": 96,
+      "client_cores": 1.238,
+      "cpu_us": 35.333,
+      "dispatch_p99_us": 0,
+      "p99_us": 368,
+      "pss_mib": 19.412,
+      "queue_p99_us": 96,
+      "request_mean_us": 214.698,
+      "request_p99_us": 286,
+      "rps": 4999.983,
+      "rps_core": 28301.887
+    },
+    "fast-rc4-page-pin-mi-default/peak": {
+      "backlog_mean_us": 0,
+      "backlog_p99_us": 0,
+      "client_cores": 5.355,
+      "cpu_us": 29.1,
+      "dispatch_p99_us": 0,
+      "p99_us": 961,
+      "pss_mib": 25.264,
+      "queue_p99_us": 0,
+      "request_mean_us": 473.632,
+      "request_p99_us": 961,
+      "rps": 135044.197,
+      "rps_core": 34364.504
+    },
+    "nginx/fixed": {
+      "backlog_mean_us": 73.302,
+      "backlog_p99_us": 97,
+      "client_cores": 1.244,
+      "cpu_us": 35.333,
+      "dispatch_p99_us": 0,
+      "p99_us": 382,
+      "pss_mib": 12.035,
+      "queue_p99_us": 96,
+      "request_mean_us": 221.942,
+      "request_p99_us": 305,
+      "rps": 4999.971,
+      "rps_core": 28301.887
+    },
+    "nginx/peak": {
+      "backlog_mean_us": 0,
+      "backlog_p99_us": 0,
+      "client_cores": 5.914,
+      "cpu_us": 27.25,
+      "dispatch_p99_us": 0,
+      "p99_us": 905,
+      "pss_mib": 15.157,
+      "queue_p99_us": 0,
+      "request_mean_us": 442.022,
+      "request_p99_us": 905,
+      "rps": 144700.325,
+      "rps_core": 36696.788
+    }
+  },
+  "missed": 0,
+  "rejected": 0,
+  "scheduled": 1738561,
+  "valid": 1738561,
+  "warmup": {
+    "errors": 0,
+    "late_dispatches": 1,
+    "missed": 0,
+    "scheduled": 559878,
+    "valid": 559878
+  },
+  "windows": 4
+}

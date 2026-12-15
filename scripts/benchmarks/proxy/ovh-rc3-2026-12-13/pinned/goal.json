@@ -1,0 +1,10 @@
+{
+  "candidate": "fast-pin-mi-default",
+  "every_round_pass": true,
+  "fixed_cpu_us": 32.266666666666666,
+  "highest_cpu_us": 33.333333333333336,
+  "median_pass": true,
+  "peak_rps": 120087.80369305787,
+  "rounds": 3,
+  "slowest_rps": 120067.68099310783
+}
