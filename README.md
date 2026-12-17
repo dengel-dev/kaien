@@ -2,7 +2,7 @@
 
 Kaien is a single Linux binary that deploys Docker apps from Git, routes HTTPS traffic and serves a dashboard without requiring a Dengel account.
 
-![Fresh Ubuntu VPS to a verified HTTPS response in 83 seconds, with idle time shortened to 25 seconds](https://kaien.dev/quickstart.gif)
+![Fresh Debian 12 arm64 VPS to verified public HTTPS in 58.83 seconds, at real speed](https://kaien.dev/quickstart-debian-12-arm64.gif)
 
 ## Quick start
 

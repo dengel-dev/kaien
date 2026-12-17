@@ -38,5 +38,5 @@ scratch/
 .vscode/
 .direnv/
 
-# Rendered from docs/media/quickstart.cast, distributed on kaien.dev
+# Rendered from docs/media/arm64-vps/debian-12/direct.cast, distributed on kaien.dev
 /docs/media/quickstart.gif
