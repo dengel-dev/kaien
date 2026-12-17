@@ -10,21 +10,15 @@ Use SSH on **Ubuntu 24.04 or Debian 12** (x86_64 or arm64) with curl and sudo. P
 
 **1. Install.** [Inspect the root script](scripts/get-kaien.sh) or use the [manual verified install](docs/installation.md#manual-verified-install). Enter the dashboard hostname, ACME email and a new password. Choose **N** for staging and save the token privately.
 
-```sh
-curl -fsSL https://kaien.dev/install.sh | sudo bash
-```
+`curl -fsSL https://kaien.dev/install.sh | sudo bash`
 
 **2. Deploy the [sample](https://github.com/dengel-dev/kaien-hello).** Enter the other hostname, review the plan and confirm with `y`.
 
-```sh
-sudo kaien deploy --repository dengel-dev/kaien-hello
-```
+`sudo kaien deploy --repository dengel-dev/kaien-hello`
 
 **3. Check HTTPS.** Replace the example URL with the printed `Live:` URL. Expect `Welcome to nginx!`.
 
-```sh
-curl -fsS https://hello.example.org/ | grep '<title>'
-```
+`curl -fsS https://hello.example.org/ | grep '<title>'`
 
 [Watch at full size (58.83 s)](https://kaien.dev/quickstart-debian-12-arm64.gif) | [Regenerate the recording](docs/recording.md)
 

@@ -43,7 +43,9 @@ class Bootstrap(unittest.TestCase):
     def test_transcripts(self):
         root = HERE.parent
         readme = (root / "README.md").read_text()
-        commands = re.findall(r"```sh\n([^\n]+)\n```", readme.split("## Why I built this", 1)[0])
+        # Standalone code spans wrap on GitHub without adding shell newlines.
+        quickstart = readme.split("## Quick start", 1)[1].split("## Why I built this", 1)[0]
+        commands = re.findall(r"^`([^`\n]+)`$", quickstart, re.MULTILINE)
         self.assertEqual(len(commands), 3)
         self.assertLess(readme.index("docs/installation.md#manual-verified-install"), readme.index(commands[0]))
         logs = list((root / "docs/media").rglob("*.cast"))
