@@ -14,7 +14,7 @@ visible for that last 0.22 seconds before looping. The timer, progress bar
 and step labels are added during rendering. GIF timing has 10 ms precision,
 so nearly simultaneous lines can appear in the same frame.
 
-## Regenerate the GIF offline
+## Regenerate both recordings offline
 
 Use Python 3.11+, Pillow (tested with 12.1.1) and DejaVu Sans Mono. On
 Debian, install `python3-pil` and `fonts-dejavu-core`. From the repository root,
@@ -23,11 +23,14 @@ pass `--font /path/to/DejaVuSansMono.ttf`.
 
 ```sh
 python3 scripts/render-quickstart.py
+python3 scripts/render-replay.py
 ```
 
 The renderer verifies the cast against the logged SHA-256 digest and checks
-the frame delays in `docs/media/quickstart.gif`. The site serves this GIF
-for both kaien.dev and the GitHub README.
+the frame delays in `docs/media/quickstart.gif`. The site serves the full-size
+GIF. Both repository READMEs embed the [animated SVG](media/quickstart.svg).
+It uses the same cast, frame times and waits. The SVG contains text and
+timed visibility changes, so no script or external requests are needed.
 
 ## Record another run
 

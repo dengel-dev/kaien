@@ -7,7 +7,7 @@
 
 Kaien is a single Linux binary that deploys Docker apps from Git, routes HTTPS traffic and serves a dashboard without requiring a Dengel account.
 
-<a href="https://kaien.dev/quickstart-debian-12-arm64.gif"><img align="right" width="316" src="docs/media/quickstart.gif" alt="Watch the full 58.83-second Debian 12 arm64 deployment at real speed"></a>
+<a href="https://kaien.dev/quickstart-debian-12-arm64.gif"><img align="right" width="316" src="docs/media/quickstart.svg" alt="Watch the full 58.83-second Debian 12 arm64 deployment at real speed"></a>
 
 ## Quick start
 

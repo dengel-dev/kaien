@@ -40,6 +40,14 @@ class Bootstrap(unittest.TestCase):
         self.assertEqual(self.plan("i686").returncode, 1)
         self.assertEqual(self.plan("x86_64", "2.39", "--insecure").returncode, 1)
 
+    def test_readme_media(self):
+        root = HERE.parent
+        readme = (root / "README.md").read_text()
+        sources = re.findall(r'(?:src|srcset)="(docs/media/[^"]+)"', readme)
+        self.assertIn("docs/media/quickstart.svg", sources)
+        for src in sources:
+            self.assertTrue((root / src).is_file(), src)
+
     def test_transcripts(self):
         root = HERE.parent
         readme = (root / "README.md").read_text()
