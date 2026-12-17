@@ -2,13 +2,13 @@
 
 Kaien is a single Linux binary that deploys Docker apps from Git, routes HTTPS traffic and serves a dashboard without requiring a Dengel account.
 
-![Fresh Debian 12 arm64 VPS to verified public HTTPS in 58.83 seconds, at real speed](https://kaien.dev/quickstart-debian-12-arm64.gif)
+<a href="https://kaien.dev/quickstart-debian-12-arm64.gif"><img align="right" width="316" src="https://kaien.dev/quickstart-debian-12-arm64.gif" alt="Watch the full 58.83-second Debian 12 arm64 deployment at real speed"></a>
 
 ## Quick start
 
-On a fresh **Ubuntu 24.04 or Debian 12** VPS with curl and sudo, point two DNS names directly at its public IP and open TCP 80 and 443. Run one line at a time over SSH.
+Use SSH on **Ubuntu 24.04 or Debian 12** (x86_64 or arm64) with curl and sudo. Point two DNS names directly at the VPS and open TCP 80 and 443.
 
-**1. Install.** Enter the dashboard hostname, ACME email and a new password. Choose **N** for staging and save the one-time agent token privately.
+**1. Install.** [Inspect the root script](scripts/get-kaien.sh) or use the [manual verified install](docs/installation.md#manual-verified-install). Enter the dashboard hostname, ACME email and a new password. Choose **N** for staging and save the token privately.
 
 ```sh
 curl -fsSL https://kaien.dev/install.sh | sudo bash
@@ -20,13 +20,13 @@ curl -fsSL https://kaien.dev/install.sh | sudo bash
 sudo kaien deploy --repository dengel-dev/kaien-hello
 ```
 
-**3. Check HTTPS.** Use the printed `Live:` URL below. Expect `<title>Welcome to nginx!</title>`.
+**3. Check HTTPS.** Replace the example URL with the printed `Live:` URL. Expect `Welcome to nginx!`.
 
 ```sh
 curl -fsS https://hello.example.org/ | grep '<title>'
 ```
 
-[Manual verified install](docs/installation.md#manual-verified-install) | [Inspect the installer](scripts/get-kaien.sh) | [Replay or regenerate the recording](docs/recording.md)
+[Watch at full size (58.83 s)](https://kaien.dev/quickstart-debian-12-arm64.gif) | [Regenerate the recording](docs/recording.md)
 
 On two fresh arm64 VPSs, an external client verified the sample over HTTPS in under 90 seconds each. The [timed runs](docs/cold-start.md#direct-arm64-vps) used scripted answers. DNS pointed directly to each VPS before the clock started. Neither run used a TCP relay.
 
@@ -67,16 +67,23 @@ Uninstall stops Kaien and removes its managed files. Docker, app containers, con
 
 ## Proxy measurements
 
-At saturation nginx 1.26.3 served about twice the requests per second of portable Kaien. It used less proportional memory (PSS) in both comparisons. The optimized controller had different CPU and runtime settings. Each row uses its own nginx control.
+We measured the full Kaien controller against nginx 1.26.3 on two dedicated OVH servers. Each profile had its own nginx run. With 64 client slots, nginx beat portable Kaien in both campaigns. At 5,000 requests/s, nginx used less proportional memory (PSS) in every pair.
 
-| Configuration | Peak requests/s | PSS at 5,000 requests/s | p99 at 5,000 requests/s |
-| --- | ---: | ---: | ---: |
-| nginx, portable control | 143,843 | 12.13 MiB | 376 us |
-| Kaien portable | 71,894 | 31.56 MiB | 358 us |
-| nginx, optimized control | 144,885 | 12.05 MiB | 377 us |
-| Kaien optimized | 146,823 | 18.91 MiB | 345 us |
+| December 2026 | Kaien x86_64 profile | Peak requests/s (Kaien / nginx) | PSS in MiB (Kaien / nginx) | p99 in µs (Kaien / nginx) |
+| --- | --- | ---: | ---: | ---: |
+| 14 Dec, 0.9 candidate | Portable | 64,496 / 141,502 | 31.09 / 12.11 | 362 / 403 |
+| 14 Dec, 0.9 candidate | Optimized | 136,949 / 141,662 | 19.00 / 12.06 | 347 / 403 |
+| 15 Dec, 0.9.0 release | Portable | 71,894 / 143,843 | 31.56 / 12.13 | 358 / 376 |
+| 15 Dec, 0.9.0 release | Optimized | 146,823 / 144,885 | 18.91 / 12.05 | 345 / 377 |
 
-Run `python3 scripts/benchmarks/proxy/replay_090.py` from the repository root to recompute the [published rows](scripts/benchmarks/proxy/release-090/nginx-090.csv) from [raw results](scripts/benchmarks/proxy/release-090/). The [load generator and fixture](scripts/benchmarks/proxy/gap/README.md#release-comparisons-and-unrestricted-diagnostics) run a new campaign. [Deployment time](docs/benchmarks.md) measures a different workload.
+Each value is the median of three trials. PSS and p99 come from the fixed 5,000 requests/s test. The optimized runs used optional x86-64-v3 binaries and tuned runtime settings. The release runs used the original x86_64 archive. These figures do not cover the later Bookworm builds or arm64.
+
+Run `python3 scripts/benchmarks/proxy/replay_090.py` from the repository root to verify both campaigns.
+
+- **14 December** · [Technology page](https://kaien.dev/technology) · [Candidate CSV](scripts/benchmarks/proxy/candidate-090/measurements.csv) · [Raw windows and binary hashes](scripts/benchmarks/proxy/candidate-090/)
+- **15 December** · [nginx comparison](https://kaien.dev/compare/nginx) · [Release CSV](scripts/benchmarks/proxy/release-090/nginx-090.csv) · [Raw windows and binary hashes](scripts/benchmarks/proxy/release-090/)
+
+Use the [load generator and fixture](scripts/benchmarks/proxy/gap/README.md#release-comparisons-and-unrestricted-diagnostics) for a new campaign. [Deployment time](docs/benchmarks.md) measures a different workload.
 
 In a separate [four-platform test](scripts/benchmarks/real/ovh-four/REPORT.md), Kaien missed **4,221 of 14,400,000** scheduled starts at 48,000 requests/s over five minutes. The generator queue filled on 959 and 3,262 expired before dispatch. All attempted responses were valid. [Raw runs and replay](scripts/benchmarks/real/four.md#replay-the-published-captures).
 

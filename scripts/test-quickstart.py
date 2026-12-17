@@ -43,8 +43,9 @@ class Bootstrap(unittest.TestCase):
     def test_transcripts(self):
         root = HERE.parent
         readme = (root / "README.md").read_text()
-        commands = re.findall(r"```sh\n([^\n]+)\n```", readme.split("[Manual verified", 1)[0])
+        commands = re.findall(r"```sh\n([^\n]+)\n```", readme.split("## Why I built this", 1)[0])
         self.assertEqual(len(commands), 3)
+        self.assertLess(readme.index("docs/installation.md#manual-verified-install"), readme.index(commands[0]))
         logs = list((root / "docs/media").rglob("*.cast"))
         self.assertEqual(len(logs), 6)
         for log in logs:

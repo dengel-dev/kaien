@@ -1,0 +1,189 @@
+{
+  "binaries": {
+    "/lib/x86_64-linux-gnu/libmimalloc.so.3": "abd5c496e7c699ae3baa53f99497d56b28ffadf255269524d17d898cb18befce",
+    "kaien-08-v3": "c7eb68852c41d823151d7f3435d29c5b9b460807d0a649e82d42f5bfdc9c8846",
+    "kaien-09-v3": "d3fb33b5d7e0d949cff2a656cb2afe72821723d1100a3a95629f9fd356a31950",
+    "nginx": "779c49140d69d6fe7a573a5ca52d8207628fc0acc29c43d0b986aab78fffee50"
+  },
+  "budget": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "client": {
+    "affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "architecture": "x86_64",
+    "cpu": [
+      167971,
+      0,
+      24658,
+      3614204,
+      1739,
+      0,
+      7917,
+      0
+    ],
+    "hashes": {
+      "body": "5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+      "default.crt": "8a3a243b2c6c3b235ce9b9b1263dfa63fa7444cd3d23a578101aa3dd2bcb8d75",
+      "gap-probe": "6a435ff99adb793e578a1b167258cba0d7187ae2899881894738a255198086a1"
+    },
+    "kernel": "6.12.100+deb13-amd64",
+    "machine": "e6a3f5c2b263eaf783892383cf0283af29bdd8364c8be61fd939befbfaeae6ce",
+    "memory": "MemTotal:       65576176 kB",
+    "model": "model name\t: Intel(R) Xeon(R) E-2288G CPU @ 3.70GHz",
+    "virtualization": "none"
+  },
+  "nginx_spool": "isolated",
+  "origin_cpus": [
+    4,
+    5,
+    6,
+    7
+  ],
+  "rounds": 3,
+  "seconds": 15,
+  "server": {
+    "affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "architecture": "x86_64",
+    "cpu": [
+      738031,
+      0,
+      78362,
+      2940759,
+      2827,
+      0,
+      21683,
+      0
+    ],
+    "hashes": {
+      "body": "5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+      "default.crt": "8a3a243b2c6c3b235ce9b9b1263dfa63fa7444cd3d23a578101aa3dd2bcb8d75",
+      "gap-probe": "6a435ff99adb793e578a1b167258cba0d7187ae2899881894738a255198086a1"
+    },
+    "kernel": "6.12.100+deb13-amd64",
+    "machine": "3595e3ed4803adbbd411700aff1ee673ef5dc4ba05044cd7ea61415d5887ce04",
+    "memory": "MemTotal:       65576172 kB",
+    "model": "model name\t: Intel(R) Xeon(R) E-2288G CPU @ 3.70GHz",
+    "virtualization": "none"
+  },
+  "suite": "release-fast",
+  "ticks": 100,
+  "topology": [
+    [
+      0,
+      0,
+      0
+    ],
+    [
+      1,
+      0,
+      1
+    ],
+    [
+      2,
+      0,
+      2
+    ],
+    [
+      3,
+      0,
+      3
+    ],
+    [
+      4,
+      0,
+      4
+    ],
+    [
+      5,
+      0,
+      5
+    ],
+    [
+      6,
+      0,
+      6
+    ],
+    [
+      7,
+      0,
+      7
+    ],
+    [
+      8,
+      0,
+      0
+    ],
+    [
+      9,
+      0,
+      1
+    ],
+    [
+      10,
+      0,
+      2
+    ],
+    [
+      11,
+      0,
+      3
+    ],
+    [
+      12,
+      0,
+      4
+    ],
+    [
+      13,
+      0,
+      5
+    ],
+    [
+      14,
+      0,
+      6
+    ],
+    [
+      15,
+      0,
+      7
+    ]
+  ]
+}

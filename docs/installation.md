@@ -9,9 +9,30 @@ pointing to the host. Publish AAAA only for working IPv6. Allow public TCP
 
 ## One command
 
+On Ubuntu 24.04 and Debian 12 the installer selects the signed x86_64 or
+arm64 archive and installs Docker. [Inspect the root script](../scripts/get-kaien.sh)
+or follow the [manual verified install](#manual-verified-install).
+Enter the dashboard hostname, ACME email and a new password. Choose **N**
+for staging and save the token privately.
+
 ```sh
 curl -fsSL https://kaien.dev/install.sh | sudo bash
 ```
+
+To deploy the [prebuilt sample](https://github.com/dengel-dev/kaien-hello),
+enter the second hostname, review the plan and confirm with `y`.
+
+```sh
+sudo kaien deploy --repository dengel-dev/kaien-hello
+```
+
+Replace the example URL with the printed `Live:` URL. Expect `Welcome to nginx!`.
+
+```sh
+curl -fsS https://hello.example.org/ | grep '<title>'
+```
+
+### Verification and removal
 
 Read the script before trusting it with root access. The signature checks
 cover the archive and checksum. They do not authenticate the bootstrap
