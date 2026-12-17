@@ -4,6 +4,13 @@ Notable changes to kaien. Format follows [Keep a Changelog](https://keepachangel
 
 ## [Unreleased]
 
+- Add a [verified installer](docs/installation.md) and an interactive
+  [first deployment](README.md#quick-start) for Ubuntu 24.04 and Debian 12.
+- Publish portable Bookworm builds of the 0.9.0 tag for Linux x86_64 and
+  arm64 alongside the original release, with signatures and SHA-256 files.
+- Include the [proxy measurements](scripts/benchmarks/proxy/release-090/)
+  and [private preview walkthrough](docs/agent-example.md).
+
 ## [0.9.0]
 
 - Prepare a private preview from an exact Git commit in the CLI, TUI, Web

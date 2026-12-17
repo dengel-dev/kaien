@@ -4,6 +4,10 @@ kaien terminates TLS, holds application secrets, and controls a Docker daemon.
 A bug in it is a bug in the security of everything it hosts, so please report
 problems privately rather than opening a public issue.
 
+Report suspected installer tampering, signature failures and MCP credential
+exposure privately too. Include the artifact filename and observed digest.
+Never send a password, token, private key or unredacted configuration.
+
 ## Reporting a vulnerability
 
 Email **security@nma.vc** with:

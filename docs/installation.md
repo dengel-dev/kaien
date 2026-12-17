@@ -1,27 +1,115 @@
 # Installing Kaien on Linux
 
-Choose the bundle for your host architecture. For a published release,
-obtain the archive, its detached OpenPGP signature and SHA-256 checksum
-from the same release. Use a keyring containing only the trusted release
-public key whose fingerprint you have independently verified. Keep the
-keyring outside the download directory.
+The [interactive installer](../scripts/get-kaien.sh) and the manual procedure
+below are alternatives for a fresh systemd host. Both use the signed
+[0.9.0 release](https://github.com/dengel-dev/kaien/releases/tag/v0.9.0).
+Use an SSH session with sudo and curl. Set up two DNS names with A records
+pointing to the host. Publish AAAA only for working IPv6. Allow public TCP
+80 and 443 through the provider firewall and host firewall.
+
+## One command
 
 ```sh
-# Substitute the published version and architecture.
-archive=kaien-0.9.0-linux-x86_64.tar.gz
-gpgv --keyring /etc/kaien-release.gpg "$archive.asc" "$archive" || exit 1
-test "$(cat "$archive.sha256")" = "$(sha256sum "$archive")" || exit 1
-mkdir -m 700 bundle && tar -xzf "$archive" -C bundle || exit 1
-cd bundle || exit 1
-# Read install.sh before running it with privileges.
-sudo sh ./install.sh .
-kaien --version
+curl -fsSL https://kaien.dev/install.sh | sudo bash
 ```
 
-The default is the portable Linux controller for that architecture. Use
-`sudo sh ./install.sh --agent .` to install the separate fleet agent
-on its target host. These commands replace one binary in /usr/local/bin.
-They do not change configuration, credentials or running services.
+Read the script before trusting it with root access. The signature checks
+cover the archive and checksum. They do not authenticate the bootstrap
+script itself. To review a local copy, use `curl -fsSL https://kaien.dev/install.sh -o get-kaien.sh`,
+inspect it, then use `bash get-kaien.sh --dry-run` and `sudo bash get-kaien.sh`.
+
+The controller lives in `/usr/local/lib/kaien/kaien`. The launcher in
+`/usr/local/bin/kaien` passes through all invocations except the interactive
+sample shown in the [quick start](../README.md#quick-start). If an installation
+times out, correct DNS or firewall rules and rerun. Reruns check installed
+files, skip existing configuration and recheck health. This is not an updater.
+
+Run `sudo bash get-kaien.sh --uninstall` to stop and disable the service and
+remove the managed unit, launcher and binary. Configuration in `/etc/kaien`,
+state in `/var/lib/kaien`, Docker, containers and installed packages remain.
+The script refuses unmanaged or locally modified files. Inspect a partial
+installation before retrying.
+
+## Manual verified install
+
+In a fresh Bash session on Ubuntu 24.04 or Debian 12, use the Bookworm
+build for either CPU. The original x86_64 bundle needs glibc 2.39.
+Only that bundle includes the optional optimized binary. Check the release
+key fingerprint independently before trusting the key below.
+
+```text
+FC59 9135 344D 5BCB AA1D 224D 92E9 A898 505D 1B99
+```
+
+```bash
+set -euo pipefail
+sudo apt-get update
+sudo apt-get install -y --no-install-recommends ca-certificates curl gpg gpgv docker.io git
+sudo systemctl enable --now docker
+case "$(uname -m)" in
+  x86_64|amd64) arch=x86_64 ;;
+  aarch64|arm64) arch=aarch64 ;;
+  *) echo "Unsupported CPU" >&2; exit 1 ;;
+esac
+work=$(mktemp -d)
+cd "$work"
+root=https://github.com/dengel-dev/kaien/releases/download/v0.9.0
+archive="kaien-0.9.0-linux-$arch-bookworm.tar.gz"
+for file in kaien-release.asc "$archive" "$archive.asc" "$archive.sha256" "$archive.sha256.asc"; do
+  curl -qfsSL --proto '=https' --proto-redir '=https' -o "$file" "$root/$file"
+done
+gpg --batch --dearmor --output release.gpg kaien-release.asc
+echo '58c778fe1569d64caab856e87216cd16c2407f5b006158a58ae513756dedbf4b  release.gpg' | sha256sum -c -
+gpg --show-keys --fingerprint release.gpg
+gpgv --keyring "$PWD/release.gpg" "$archive.sha256.asc" "$archive.sha256"
+gpgv --keyring "$PWD/release.gpg" "$archive.asc" "$archive"
+test "$(sha256sum "$archive")" = "$(cat "$archive.sha256")"
+tar -xzf "$archive"
+cat ./install.sh
+```
+
+Stop on any error or fingerprint mismatch. After reviewing the installer,
+continue in the same directory. Enter the dashboard domain, ACME contact
+and password, choose N for staging and save the initial token privately.
+
+```bash
+sudo sh ./install.sh .
+/usr/local/bin/kaien --version
+sudo install -d -m 0700 /etc/kaien
+sudo sh -c 'cd /etc/kaien && /usr/local/bin/kaien init'
+sudo /usr/local/bin/kaien install-service
+sudo systemctl daemon-reload
+sudo systemctl enable --now kaien
+cd /
+```
+
+For the manual path, replace both names below. Wait for the certificate
+and key before restarting the **empty** controller. The first restart loads
+the dashboard certificate. The second loads the first app certificate.
+On a busy host let the normal refresh run instead (up to five minutes).
+If the wait times out, check DNS and `sudo journalctl -u kaien`.
+
+```bash
+panel=panel.example.org
+app=hello.example.org
+load_certificate() {
+  sudo timeout 150 sh -c 'until test -s "$1.pem" && test -s "$1.key"; do sleep 2; done' sh "/var/lib/kaien/certs/$1"
+  sudo systemctl restart kaien
+  curl -qfsS --retry 10 --retry-all-errors --retry-delay 2 "https://$1/" -o /dev/null
+}
+load_certificate "$panel"
+sudo kaien doctor --config /etc/kaien/kaien.toml
+sudo kaien deploy --repository dengel-dev/kaien-hello --domain "$app"
+load_certificate "$app"
+curl -fsS "https://$app/" | grep '<title>'
+```
+
+The manual installation puts the binary directly in `/usr/local/bin`.
+Supply `--domain` explicitly. To remove it, stop and disable `kaien.service`,
+remove its unit from `/etc/systemd/system` and its binary, then run
+`sudo systemctl daemon-reload`. Back up state and encryption keys first.
+For a separate fleet host use `sudo sh ./install.sh --agent .` in the
+verified directory and follow [fleet setup](fleet.md).
 
 ## Docker init for compatible apps
 

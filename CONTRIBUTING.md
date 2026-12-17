@@ -1,5 +1,12 @@
 # Contributing to kaien
 
+[Dengel](https://dengel.dev/dengel/kaien) is the canonical source.
+The [GitHub repository](https://github.com/dengel-dev/kaien) mirrors the
+approved source and hosts releases. Use [GitHub Issues](https://github.com/dengel-dev/kaien/issues)
+for public bugs and feature requests. Include the version, distribution,
+CPU architecture, steps and expected and actual output. Remove secrets
+and private hostnames. Follow [SECURITY.md](SECURITY.md) for vulnerabilities.
+
 By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 New to the codebase? [docs/architecture.md](docs/architecture.md) explains how the

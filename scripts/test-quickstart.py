@@ -1,0 +1,96 @@
+"""Offline bootstrap, recording and MCP boundary tests. No network or root."""
+import http.client
+import json
+import re
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+HERE = Path(__file__).resolve().parent
+INSTALLER = HERE / "get-kaien.sh"
+ADAPTER = HERE / "preview-mcp.py"
+
+
+class Bootstrap(unittest.TestCase):
+    def plan(self, cpu="x86_64", libc="2.36", *args):
+        program = """
+        uname() { if [[ $1 == -s ]]; then echo Linux; else echo "$CPU"; fi; }
+        getconf() { echo "glibc $LIBC"; }
+        systemctl() { exit 97; }
+        apt-get() { exit 98; }
+        source "$1" --dry-run "${@:2}"
+        """
+        return subprocess.run(["bash", "-c", program, "test", str(INSTALLER), *args],
+                              env={"CPU": cpu, "LIBC": libc}, text=True, capture_output=True)
+
+    def test_plans(self):
+        for cpu, libc, name in (("x86_64", "2.36", "x86_64-bookworm"),
+                                ("amd64", "2.39", "x86_64"),
+                                ("arm64", "2.39", "aarch64-bookworm"),
+                                ("aarch64", "2.36", "aarch64-bookworm")):
+            result = self.plan(cpu, libc)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn(f"kaien-0.9.0-linux-{name}.tar.gz", result.stdout)
+        self.assertIn("Stop Kaien", self.plan("arm64", "2.39", "--uninstall").stdout)
+        self.assertEqual(self.plan("i686").returncode, 1)
+        self.assertEqual(self.plan("x86_64", "2.39", "--insecure").returncode, 1)
+
+    def test_transcripts(self):
+        root = HERE.parent
+        readme = (root / "README.md").read_text()
+        commands = re.findall(r"```sh\n([^\n]+)\n```", readme.split("[Manual verified", 1)[0])
+        self.assertEqual(len(commands), 3)
+        logs = list((root / "docs/media").glob("*.cast"))
+        self.assertEqual(len(logs), 4)
+        for log in logs:
+            data = log.read_text()
+            _, *events = [json.loads(row) for row in data.splitlines()]
+            self.assertLess(events[-1][0], 300)
+            self.assertNotIn("kaien_agent_", data)
+            self.assertEqual(data.count("gpgv: Good signature"), 2)
+            self.assertIn(commands[0], data)
+            self.assertIn(commands[1], data)
+            self.assertIn("Live: https://", events[-3][2])
+            host = events[-3][2].split("https://")[1].split("/")[0]
+            self.assertIn(commands[2].replace("hello.example.org", host), events[-2][2])
+            self.assertIn("<title>Welcome to nginx!</title>", events[-1][2])
+
+
+class Adapter(unittest.TestCase):
+    def test_reject_unsafe_credentials_and_foreign_session(self):
+        with tempfile.TemporaryDirectory() as work:
+            token = Path(work) / "token"
+            token.write_text("kaien_agent_fixture")
+            cert = Path(work) / "cert"
+            with patch.object(sys, "argv", [str(ADAPTER), str(cert), str(token)]), \
+                    patch.object(http.client, "HTTPSConnection") as https, \
+                    patch("ssl.SSLContext") as tls, patch("ssl.PEM_cert_to_DER_cert", return_value=b"pin"):
+                token.chmod(0o644)
+                with self.assertRaisesRegex(SystemExit, "private token file"):
+                    runpy.run_path(str(ADAPTER))
+                https.assert_not_called()
+                token.chmod(0o600)
+                cert.write_text("fixture")
+                tls.return_value.verify_flags = 0
+                conn = https.return_value
+                conn.sock.getpeercert.return_value = b"wrong"
+                with self.assertRaisesRegex(SystemExit, "certificate"):
+                    runpy.run_path(str(ADAPTER))
+                conn.request.assert_not_called()
+                conn.sock.getpeercert.return_value = b"pin"
+                response = conn.getresponse.return_value
+                response.status = 200
+                response.headers.get_content_type.return_value = "text/event-stream"
+                response.__iter__.return_value = [b"event: endpoint\n", b"data: https://other.invalid/\n", b"\n"]
+                with self.assertRaisesRegex(SystemExit, "session endpoint"):
+                    runpy.run_path(str(ADAPTER))
+                self.assertEqual(conn.request.call_count, 1)
+                self.assertEqual(conn.request.call_args.args, ("GET", "/mcp/sse"))
+
+
+if __name__ == "__main__":
+    unittest.main()

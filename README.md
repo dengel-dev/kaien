@@ -1,218 +1,85 @@
-# Kaien by Dengel
+# Kaien
 
-> **kaien** — a single-binary deployment tool for self-hosted servers. HTTP routing, TLS, container orchestration, and a web UI in one process.
+Kaien is a single Linux binary that deploys Docker apps from Git, routes HTTPS traffic and serves a dashboard without requiring a Dengel account.
 
-[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
-[![Language: Rust](https://img.shields.io/badge/Language-Rust-orange.svg)](https://www.rust-lang.org/)
-[![Platform: Linux](https://img.shields.io/static/v1?label=Platform&message=Linux&color=brightgreen)](#requirements)
-
-[Kaien on Dengel](https://dengel.dev/dengel/kaien) ·
-[GitHub mirror](https://github.com/dengel-dev/kaien) ·
-[Operator interfaces](docs/interfaces.md) | [Deploy from Git](docs/git-projects.md) | [Connect to Dengel](docs/fleet.md)
-
-With a [configured preview source](docs/previews.md#prepare-a-reviewed-commit),
-run `kaien preview prepare garden --commit "$REVIEWED_SHA"` to build and
-verify the exact change and hand an independent reviewer a signed
-staging request. This command never switches traffic.
-
-Try a change privately with [Kaien previews](docs/previews.md). Give an
-agent permission to stage and test a reviewed revision. Inspect the API
-and worker evidence, approve the exact image and recover the previous
-staging release if needed. Use a disposable Linux node and synthetic data.
-
-Start a [first deployment](docs/first-deployment.md) from Dengel Git or
-GitHub with `kaien deploy --repository`. Choose **Guided** to review what
-will change or **Developer** to inspect the plan and evidence. Switch
-[views](docs/interfaces.md) without restarting the deployment.
-
-`kaien` replaces a Dokploy-and-Traefik style stack with one process. It terminates TLS with per-domain certificates it obtains itself, proxies to containers it builds and runs, and serves an admin UI compiled into the binary. No separate proxy, no database server, no Node.js runtime, no daemon of its own beyond `systemd`.
-
-```
-┌──────────────────────────────────────────────────────┐
-│                       kaien                          │
-│                                                      │
-│  ┌──────────┐   ┌───────────┐   ┌────────────────┐   │
-│  │  Admin   │   │   Proxy   │   │  Orchestrator  │   │
-│  │  (axum)  │   │ (pingora) │   │   (bollard)    │   │
-│  └──────────┘   └───────────┘   └────────────────┘   │
-│  ┌──────────┐   ┌───────────┐   ┌────────────────┐   │
-│  │    UI    │   │    TLS    │   │     State      │   │
-│  │(embedded │   │  (ACME)   │   │   (SQLite)     │   │
-│  │  Svelte) │   │           │   │                │   │
-│  └──────────┘   └───────────┘   └────────────────┘   │
-└──────────────────────────────────────────────────────┘
-        :80/:443            Docker socket
-```
-
----
-
-## 🚀 Why kaien
-
-Self-hosting a handful of services usually means running a reverse proxy, a certificate agent, a deployment controller, and a database to hold their state — four moving parts, four failure modes, four things to upgrade.
-
-| Instead of | kaien does | How |
-|---|---|---|
-| Traefik / nginx | HTTP and TLS termination | Pingora, with per-SNI certificate selection |
-| certbot / lego | Certificate issuance and renewal | ACME via HTTP-01 or DNS-01 (Cloudflare) |
-| Dokploy / Coolify | Build, deploy, roll back | Docker Engine API, blue/green with health gating |
-| Postgres for control-plane state | Apps, deploys, secrets | Embedded SQLite, one file |
-| A separate dashboard service | Admin UI | Svelte, compiled into the binary |
-
-What you get is one executable, one config file, and `systemctl start kaien`.
-
-**What kaien is not.** It is not a cluster scheduler. There is no leader election, no rescheduling on node failure, and no multi-node consensus — a fleet is a set of independent hosts each running their own kaien, optionally driven from one control node. If you need Kubernetes' guarantees, use Kubernetes.
-
----
-
-## 📦 Requirements
-
-* **Linux** with Docker Engine. Use a bundle built for your CPU and Linux runtime. The macOS development build uses a proxy stub.
-* Local source builds use a dedicated [BuildKit worker and optional Railpack CLI](docs/railpack.md). A prebuilt image needs neither tool.
-* For managed services, install the Docker CLI and the [backup prerequisites](docs/backups.md).
-* Ports **80** and **443** available
-* A domain pointing at the host, if you want certificates
-
-Building from source requires Node.js 22, npm, stable Rust, a C/C++ toolchain, `pkg-config`, `libssl-dev` and `cmake`. See [CONTRIBUTING.md](CONTRIBUTING.md).
-
----
+![Fresh Ubuntu VPS to a verified HTTPS response in 83 seconds, with idle time shortened to 25 seconds](https://kaien.dev/quickstart.gif)
 
 ## Quick start
 
-Follow the [Linux installation guide](docs/installation.md) to verify the signature and checksum of a published bundle. Review `install.sh` in the extracted directory and install the portable controller.
+On a fresh **Ubuntu 24.04 or Debian 12** VPS with curl and sudo, point two DNS names directly at its public IP and open TCP 80 and 443. Run one line at a time over SSH.
 
-```bash
-sudo sh ./install.sh .
-```
-
-On x86_64, use `sudo sh ./install.sh --prefer-v3 .` to select the optional optimized binary when supported. The installer verifies the controller against its adjacent checksum. To install the optional agent on a separate host, use `sudo sh ./install.sh --agent .` there and follow [fleet setup](docs/fleet.md).
-
-Alternatively, build the embedded dashboard first and install the locally built controller.
-
-```bash
-make build-ui
-cargo build --locked --release -p kaien-core -p kaien-agent --bins
-sudo install -m 0755 target/release/kaien /usr/local/bin/kaien
-```
-
-Point the admin hostname at the host. Make ports 80 and 443 reachable for ACME and HTTPS. On a new installation, run the wizard inside the service working directory.
-
-```bash
-sudo install -d -m 0700 /etc/kaien
-sudo sh -c 'cd /etc/kaien && /usr/local/bin/kaien init'
-sudo /usr/local/bin/kaien install-service
-sudo systemctl daemon-reload
-sudo systemctl enable --now kaien
-sudo /usr/local/bin/kaien doctor --config /etc/kaien/kaien.toml
-```
-
-For compatible local Docker apps we recommend [Docker init](docs/installation.md#docker-init-for-compatible-apps). This candidate feature is opt-in. Skip images with an init of their own and apps that require PID 1.
-
-The wizard asks for the admin domain, ACME contact and a password. Save the initial read-only MCP agent token when it appears. Keep the configuration and its encryption key backed up. For an existing installation use `kaien auth set-password` to change the password.
-
-Certificate issuance and the proxy refresh can take several minutes. Wait for the HTTPS check to pass before signing in. The self-signed fallback is for local bootstrap only. Open `https://<your-admin-domain>` and complete the [production checklist](docs/security.md#production-checklist).
-
----
-
-## Deploy your first project
-
-Choose **New App > Deploy project** in the dashboard, press **D** in
-`kaien tui`, or use [MCP project tools](docs/mcp.md#project-deployments).
-Try [examples/score.yaml](examples/score.yaml) as a standalone image, or
-choose a [Git repository](docs/git-projects.md) or a
-[trusted checkout](docs/first-deployment.md#controller-projects)
-to build source. All four interfaces support plan review, service approvals,
-deployment and receipt verification.
-
-On a configured Linux node, choose a public repository or run from a trusted checkout.
+**1. Install.** Enter the dashboard hostname, ACME email and a new password. Choose **N** for staging and save the one-time agent token privately.
 
 ```sh
-kaien deploy --provider dengel --repository owner/repo
-kaien deploy --provider github --repository OWNER/REPO --branch main
-# Or use the current directory
-kaien deploy .
+curl -fsSL https://kaien.dev/install.sh | sudo bash
 ```
 
-Kaien shows the route, port and build plan before asking for approval. A
-[Score workload](docs/score.md) can name an image or request a build.
-For builds, a Dockerfile wins by default. Without one, Kaien uses
-[Railpack](docs/railpack.md). A successful command prints the URL, running
-image ID and deployment ID after verifying the signed receipt.
-
-For automatic updates, [configure a Git source](docs/git-projects.md#configure-a-source-once)
-and approve its first deployment. Kaien follows publications on Dengel Git
-and signed push events on GitHub. Pasting a URL always gives a one-time deployment.
-
-To try it without installing a builder, use the welcome image from this
-repository. Run these commands from the Kaien source directory.
+**2. Deploy the [sample](https://github.com/dengel-dev/kaien-hello).** Enter the other hostname, review the plan and confirm with `y`.
 
 ```sh
-kaien deploy examples --plan
-kaien deploy examples
+sudo kaien deploy --repository dengel-dev/kaien-hello
 ```
 
-The default route is `https://welcome.localhost` on the node with the
-standard port. For public access, point DNS at the server and pass
-`--domain app.example.com` on first deploy. Verify DNS and TLS separately.
-The [first deployment guide](docs/first-deployment.md) covers Node, Python,
-runtime inputs, automation and recovery.
+**3. Check HTTPS.** Use the printed `Live:` URL below. Expect `<title>Welcome to nginx!</title>`.
 
-## 🚢 Deploying a registered app
-
-Register a Git or image app through Web, `kaien tui`, or
-`kaien apps create app.json` using the [registration example](docs/interfaces.md).
-Use the registered app name in your local `kaien.yaml`:
-
-```yaml
-name: my-api
-domain: api.example.com
-port: 3000
-
-source:
-  type: git
-  url: https://github.com/you/my-api
-  branch: main
-
-health_check:
-  path: /healthz
-  interval_secs: 5
-  timeout_secs: 3
-  retries: 10
+```sh
+curl -fsS https://hello.example.org/ | grep '<title>'
 ```
 
-```bash
-kaien env set my-api DATABASE_URL   # enter the value at the prompt
-kaien apps deploy my-api            # queue and get the deployment ID
-kaien apps deployments my-api
-kaien apps logs my-api
-kaien apps rollback my-api
+[Manual verified install](docs/installation.md#manual-verified-install) | [Inspect the installer](scripts/get-kaien.sh) | [Replay or regenerate the recording](docs/recording.md)
+
+The one-liner trusts the downloaded shell script as root. It installs prerequisites including Docker, pins the signing key, verifies both OpenPGP signatures and SHA-256, initializes Kaien and runs `doctor`. Rerunning checks managed files and keeps the existing configuration. The Bash launcher adds the hostname prompt and HTTPS check only to the exact interactive sample command. On a fresh controller it briefly restarts Kaien to load new certificates.
+
+```sh
+curl -fsSL https://kaien.dev/install.sh | bash -s -- --dry-run
+curl -fsSL https://kaien.dev/install.sh | sudo bash -s -- --uninstall
 ```
 
-Secrets set with `kaien env set` are encrypted at rest with the instance's `encryption_key` and never written to `kaien.yaml`.
+Uninstall stops Kaien and removes its managed files. Docker, app containers, configuration and data remain. If HTTPS fails, check A and AAAA records, firewall rules and `sudo journalctl -u kaien`. [Troubleshooting and measured runs](docs/cold-start.md).
 
-More in [examples/](examples/) and [docs/deploying.md](docs/deploying.md).
+## Why I built this
 
----
+<!-- Nico will write this section by hand. -->
 
-## 🔒 Security posture
+## Status
 
-kaien terminates TLS, holds application secrets, and drives a Docker daemon. Its defaults reflect that.
+[0.9.0](https://github.com/dengel-dev/kaien/releases/tag/v0.9.0) ships signed Linux x86_64 and arm64 binaries under [AGPL-3.0](LICENSE). Self-hosting works independently of Dengel. The optional [Dengel connection](docs/fleet.md) lets a registered node accept signed commands.
 
-| Surface | Default | Notes |
-|---|---|---|
-| Admin API | `127.0.0.1:3900` | Reached through the proxy, never bound publicly |
-| Proxy internal listener | `127.0.0.1:8080` | Public traffic is `:80`/`:443` only |
-| MCP server | `127.0.0.1:7800` | Host and Origin validated; see [docs/security.md](docs/security.md) |
-| Fleet agent | `127.0.0.1:7700` | **Refuses to start** on a public interface without TLS |
-| Config, keys, database | `0600`, data dir `0700` | Set at creation, not chmod'd afterwards |
-| Passwords | Argon2, never echoed | Rotate with `kaien auth set-password` |
+- **Smallest tested VM** was 1 GiB RAM and 4 GiB disk on arm64 Debian 12. The OS, Docker and sample used 245 MiB RAM and 1.40 GiB disk after deployment. Smaller configurations remain untested. Allow extra space for image builds, logs and rollback.
+- **Network** requires public TCP 80 for ACME and 443 for HTTPS, SSH access for the operator and outbound DNS and HTTPS. Keep the admin API (3900) and MCP (7800) on loopback. Remove stale IPv6 records.
+- **Limits** include no automatic fleet scheduling or failover. Source builds require a separate [BuildKit worker](docs/railpack.md). The sample uses a prebuilt image.
+- **Reliability** tests caught missed scheduled starts even when every started request succeeded. The original 0.9 candidate missed 160 in warmup and 116 and 236 in two timed soaks. Patched reruns missed zero in the measured windows. [Failure analysis and reruns](docs/proxy-soak-09.md).
 
-Certificates are selected per connection from SNI, so a host serving many domains presents the right certificate for each.
+## Choosing a deployment tool
 
-Read [docs/security.md](docs/security.md) before exposing anything. To report a vulnerability, see [SECURITY.md](SECURITY.md).
+| Project | How you deploy | Where work runs |
+| --- | --- | --- |
+| [Kaien](docs/first-deployment.md) | Review a Git revision or image in the CLI, dashboard, TUI or MCP. | Local Docker or explicitly selected [fleet hosts](docs/fleet.md). No cluster scheduler or bundled source builder. |
+| [Coolify](https://coolify.io/docs/core/infrastructure/servers/overview) | Connect servers to the dashboard over SSH. | Deploy locally or remotely and optionally use a separate build server. |
+| [Dokploy](https://docs.dokploy.com/docs/core/remote-servers) | Manage applications and remote servers from the dashboard. | Use the Dokploy host or configure remote build and deployment servers. |
+| [Kamal](https://kamal-deploy.org/docs/installation/) | Run the Ruby CLI with `config/deploy.yml`. | Build and push an image to a registry, then deploy over SSH with Docker and kamal-proxy. |
+| [Dokku](https://dokku.com/docs/getting-started/installation/) | Install Dokku on the host and push to a Git remote. | Build and run containers on the host and extend it with plugins. |
 
----
+## Proxy measurements
 
-## 📚 Documentation
+At saturation nginx 1.26.3 served about twice the requests per second of portable Kaien. It used less proportional memory (PSS) in both comparisons. The optimized controller had different CPU and runtime settings. Each row uses its own nginx control.
+
+| Configuration | Peak requests/s | PSS at 5,000 requests/s | p99 at 5,000 requests/s |
+| --- | ---: | ---: | ---: |
+| nginx, portable control | 143,843 | 12.13 MiB | 376 us |
+| Kaien portable | 71,894 | 31.56 MiB | 358 us |
+| nginx, optimized control | 144,885 | 12.05 MiB | 377 us |
+| Kaien optimized | 146,823 | 18.91 MiB | 345 us |
+
+Run `python3 scripts/benchmarks/proxy/replay_090.py` from the repository root to recompute the [published rows](scripts/benchmarks/proxy/release-090/nginx-090.csv) from [raw results](scripts/benchmarks/proxy/release-090/). The [load generator and fixture](scripts/benchmarks/proxy/gap/README.md#release-comparisons-and-unrestricted-diagnostics) run a new campaign. [Deployment time](docs/benchmarks.md) measures a different workload.
+
+In a separate [four-platform test](scripts/benchmarks/real/ovh-four/REPORT.md), Kaien missed **4,221 of 14,400,000** scheduled starts at 48,000 requests/s over five minutes. The generator queue filled on 959 and 3,262 expired before dispatch. All attempted responses were valid. [Raw runs and replay](scripts/benchmarks/real/four.md#replay-the-published-captures).
+
+## What does an agent verify?
+
+In the [worked example for Claude Code and Codex](docs/agent-example.md), the agent asks Kaien to build one reviewed commit in a private preview. Kaien checks the running image, calls the API to verify its revision and sends the worker a synthetic job. All three checks passed. The signed staging request remained `requested` for human review and production traffic stayed put.
+
+## Documentation
 
 [Pingora settings, asset caching and metrics](docs/proxy.md) and [proxy benchmark](scripts/benchmarks/proxy/README.md)
 
@@ -231,58 +98,10 @@ Read [docs/security.md](docs/security.md) before exposing anything. To report a 
 | [docs/operations.md](docs/operations.md) | Upgrades, backups, troubleshooting |
 | [Docker image retention](scripts/benchmarks/real/retention.md) | Read-only layer inventory and dry run with rollback protection |
 
----
-
-## 🤖 AI agent integration
-
-kaien speaks the Model Context Protocol. Every agent has its own one-time token and explicit capabilities; read access is implied, while create, deploy, rollback, environment mutation, and lifecycle actions must be granted separately. Deletion is not grantable.
-
-```jsonc
-{
-  "mcpServers": {
-    "kaien": {
-      "url": "https://kaien.example.com:7800/mcp/sse",
-      "headers": { "Authorization": "Bearer <one-time-agent-token>" }
-    }
-  }
-}
-```
-
-The MCP listener binds loopback by default. Create and revoke credentials with `kaien auth add-agent`, `list-agents`, and `revoke-agent`. See [docs/mcp.md](docs/mcp.md) for the tool list and how to expose it safely.
-
----
-
-## 🧪 Development
-
-```bash
-cd ui && npm ci && npm run build   # the admin UI is embedded at compile time
-cd .. && cargo build
-
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
-cargo fmt --all --check
-```
-
-Also run `cargo audit` and an npm audit. `kaien-proxy` compiles on Linux only; on macOS its modules are replaced by a stub and their tests do not run.
-
-See [CONTRIBUTING.md](CONTRIBUTING.md).
-
----
-
-## 🔍 Disclosures
+## Disclosures
 
 **Dependency audit.** Run `cargo audit` against the release lockfile and
 review the exceptions in `.cargo/audit.toml`. A successful build alone does
 not establish that the dependency audit passed.
 
-**Test coverage.** The authentication middleware, proxy routing, certificate resolution, ACME challenge keying, container naming and agent authorization have tests, several written adversarially against specific past defects. Run `scripts/accept-linux.py` and `scripts/test-managed-services.sh` on disposable Linux hosts for Docker deployment and recovery coverage. Webhook signature verification still lacks an integration test.
-
-**Benchmarks.** `scripts/benchmarks/` measures time to a *serving* deployment. See the [Kaien and Dokploy comparison](docs/benchmarks.md) for all three warm runs, resource usage and limitations.
-
----
-
-## 📄 License
-
-AGPL-3.0. See [LICENSE](LICENSE).
-
-kaien is server software: the network-use clause is deliberate. If you run a modified kaien as a service, that clause applies to you.
+[Contributing](CONTRIBUTING.md) | [Security reports](SECURITY.md) | [Changelog](CHANGELOG.md) | [Production checklist](docs/security.md#production-checklist)

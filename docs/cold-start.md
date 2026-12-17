@@ -1,0 +1,76 @@
+# First HTTPS run log
+
+17 December 2026. One fresh guest per row, with the public 0.9.0 downloads
+and the [same commands as the README](../README.md#quick-start). Timings
+start with the SSH preflight and end after a second machine checks the
+publicly trusted certificate and the nginx page title. DNS and the empty
+machine were ready before the timer. The [recorder](../scripts/record-quickstart.py)
+answered the prompts immediately. No Dengel login or registry credentials
+were supplied. Human reading time, provisioning and DNS propagation are
+excluded. These single runs give examples, not a latency guarantee.
+
+| Guest and terminal log | Dashboard ready | Public HTTPS confirmed | Used RAM after | Root disk used before / after (bytes) |
+| --- | ---: | ---: | ---: | ---: |
+| [Ubuntu 24.04 x86_64](media/quickstart.cast) | 69.72 s | 83.21 s | 401 MiB | 2007719936 / 2575618048 |
+| [Debian 12 x86_64](media/debian-x86_64.cast) | 96.05 s | 111.76 s | 323 MiB | 978399232 / 1556680704 |
+| [Ubuntu 24.04 arm64](media/ubuntu-arm64.cast) | 45.17 s | 60.43 s | 318 MiB | 1854873600 / 2598412288 |
+| [Debian 12 arm64](media/debian-arm64.cast) | 71.37 s | 88.49 s | 245 MiB | 762789888 / 1500348416 |
+
+The x86_64 machines were OVHcloud DE1 VPSs with 2 GiB RAM and 25 GB disks.
+The arm64 machines were native Apple Virtualization guests with 1 GiB RAM
+and 6 GiB (Ubuntu) or 4 GiB (Debian) disks. DE1 had no arm64 flavor.
+A separate public relay forwarded TCP 80/443 unchanged to each arm64 VM.
+Kaien handled ACME and TLS on the guest. The hosts and DNS names are retired.
+
+The terminal logs preserve selected events with original timestamps. The
+independent check follows the final terminal line. Memory is the used column
+of `free -m` and disk is `df -B1 /`, including the OS. These snapshots
+exclude peak usage during installation. The smallest configuration added
+703 MiB on disk. A source build or database needs its own sizing exercise.
+
+## What went wrong
+
+1. **Old instructions.** On clean Ubuntu and Debian images the instructions
+   assumed a populated keyring and a release directory. There was no Docker
+   daemon. Debian also needed GnuPG and Git. With prerequisites supplied,
+   the [original VM run](https://github.com/dengel-dev/kaien/actions/runs/49991722936)
+   reached the Ubuntu version check in 92 seconds. Debian reached a loader
+   error at 10 seconds. The original controller required GLIBC_2.38 and
+   GLIBC_2.39. A pipeline through sed masked its exit code. Neither result
+   counts as a deployment. The new guide supplies the key pin, verified
+   downloads and package commands. The installer checks the executable directly.
+2. **Portable builds.** An initial agent smoke check used an unsuitable help
+   invocation. The corrected [native build checks](https://github.com/dengel-dev/kaien/actions/runs/49992548355)
+   covered both CPUs. The installer uses the Bookworm build on Debian and
+   arm64 and the original x86_64 bundle on glibc 2.39 or newer.
+3. **First certificate.** The first Ubuntu VPS needed two manual service
+   restarts to finish in about 148 seconds. Kaien had written valid certificate
+   files but the proxy still presented its local fallback until refresh.
+   On an empty host the installer and sample launcher now reload the service
+   once per new certificate. Doctor checks the dashboard. Curl checks the
+   actual app before the launcher prints its URL. The table uses a replacement
+   Ubuntu guest. A repeat install preserved the configuration checksum.
+   Uninstall was run twice and kept state.
+4. **Repository defaults.** A sample cannot know your hostname. The interactive
+   launcher asks for it before invoking the controller with `--domain`.
+   Enter a bare DNS name, review the plan and use a different name from the
+   dashboard. The [sample](https://github.com/dengel-dev/kaien-hello) pins
+   a multi-platform nginx image so no source builder is needed.
+5. **Architecture.** An emulated ARM guest on an x86 VPS timed out during
+   package installation after 252.6 seconds. That attempt never reached
+   verification. The two native arm64 guests above completed the same steps.
+
+## If you get stuck
+
+- Use an interactive SSH terminal. On minimal images install curl, CA roots
+  and sudo first. Wait for cloud-init and any package-manager lock.
+- Check that both names resolve publicly to this host, without a CDN proxy.
+  Remove stale AAAA records. Run `sudo ss -lntp` to check for existing listeners
+  on 80/443. Keep SSH available when changing firewall rules.
+- Read `sudo journalctl -u kaien -n 80` and run
+  `sudo kaien doctor --config /etc/kaien/kaien.toml`. Correct the cause before
+  retrying. Never bypass signature or TLS verification.
+- A successful receipt alone does not establish public reachability. If the
+  receipt exists, retry the final curl before deploying a second time.
+  Secure the [configuration and backups](security.md#production-checklist)
+  before putting real data on the host.

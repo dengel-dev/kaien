@@ -37,3 +37,6 @@ scratch/
 .idea/
 .vscode/
 .direnv/
+
+# Rendered from docs/media/quickstart.cast, distributed on kaien.dev
+/docs/media/quickstart.gif

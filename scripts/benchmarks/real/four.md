@@ -83,3 +83,19 @@ Verify scoped teardown against the original resources.
   warmup, ten 48k/s windows and five minutes at 48k/s even if short windows
   failed. Preserve the search results separately. An isolated passing soak
   is insufficient to qualify that rate. No selective retries.
+
+## Replay the published captures
+
+From this repository root, using CPython 3.14.4 for byte-identical floating
+point summaries, run the following against the [December captures](ovh-four/results/).
+
+```bash
+set -eo pipefail
+cd scripts/benchmarks/real/ovh-four
+python3 -B ../four_report.py results | shasum -a 256 -c series.sha256
+python3 -B ../four_tables.py results | cmp - REPORT.md
+```
+
+The [original archive](https://kaien.dev/benchmarks/ovh-four.zip) also
+contains checksums and operator logs. Python 3.11 reproduced the tables
+but differed in the last decimal places of some floating point sums.

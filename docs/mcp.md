@@ -42,32 +42,11 @@ Tokens start with `kaien_agent_`. Read is implied for every credential. App dele
 
 ## Connecting
 
-Over an SSH tunnel:
-
-```bash
-ssh -N -L 7800:127.0.0.1:7800 you@your-host
-```
-
-Keep certificate verification enabled. Point the controller's configured name
-at `127.0.0.1` locally (for example with a hosts-file entry) so the URL still
-matches the certificate while the TCP connection uses the tunnel:
-
-```jsonc
-{
-  "mcpServers": {
-    "kaien": {
-      "url": "https://kaien.example.com:7800/mcp/sse",
-      "headers": { "Authorization": "Bearer kaien_agent_..." }
-    }
-  }
-}
-```
-
-Do not switch this URL to plaintext HTTP or disable TLS verification. The MCP
-listener is TLS-only when running, and the hostname check is part of the trust
-boundary.
-
-To expose it on a real hostname, set `KAIEN_MCP_BIND_ADDR` and make sure the name is `domain` or in `admin_aliases` — anything else is refused, which is the rebinding defence working as intended.
+Use the [tested Claude Code and Codex instructions](agent-example.md#connect-from-a-workstation).
+The loopback SSE endpoint presents its own certificate. Copy the public
+certificate over verified SSH, keep the listener private and use the stdio
+adapter to authenticate both the stream and the session POSTs. A public
+dashboard certificate alone will not authenticate this listener.
 
 ## Tools
 

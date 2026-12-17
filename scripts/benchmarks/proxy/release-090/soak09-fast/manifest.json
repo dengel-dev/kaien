@@ -1,0 +1,186 @@
+{
+  "binaries": {
+    "/lib/x86_64-linux-gnu/libmimalloc.so.3": "abd5c496e7c699ae3baa53f99497d56b28ffadf255269524d17d898cb18befce",
+    "kaien-09-v3": "c9af5f794b1a86006c4d423b20826a19921cbac55e17c2fd4de432ca34e1697b"
+  },
+  "budget": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "client": {
+    "affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "architecture": "x86_64",
+    "cpu": [
+      319209,
+      0,
+      39266,
+      5649391,
+      1876,
+      0,
+      20204,
+      0
+    ],
+    "hashes": {
+      "body": "5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+      "default.crt": "9fa48a33152f92cc288102a6cc2c18de7a7ccf26fe74fd62c06decd2e3e65ab1",
+      "gap-probe": "6a435ff99adb793e578a1b167258cba0d7187ae2899881894738a255198086a1"
+    },
+    "kernel": "6.12.100+deb13-amd64",
+    "machine": "096bf833db2c00e54cc6d2fb527cedf691fefd40f574026a56639bbd7daffe07",
+    "memory": "MemTotal:       65761688 kB",
+    "model": "model name\t: Intel(R) Xeon(R) E-2288G CPU @ 3.70GHz",
+    "virtualization": "none"
+  },
+  "origin_cpus": [
+    4,
+    5,
+    6,
+    7
+  ],
+  "rounds": 1,
+  "seconds": 300,
+  "server": {
+    "affinity": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "architecture": "x86_64",
+    "cpu": [
+      1029156,
+      0,
+      135072,
+      4839489,
+      2863,
+      0,
+      55497,
+      0
+    ],
+    "hashes": {
+      "body": "5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+      "default.crt": "9fa48a33152f92cc288102a6cc2c18de7a7ccf26fe74fd62c06decd2e3e65ab1",
+      "gap-probe": "6a435ff99adb793e578a1b167258cba0d7187ae2899881894738a255198086a1"
+    },
+    "kernel": "6.12.100+deb13-amd64",
+    "machine": "4ed4504f098214e93219ca34a2335fa5c5710b26f2ba0a96d6cb75a1b3ba2d37",
+    "memory": "MemTotal:       65761692 kB",
+    "model": "model name\t: Intel(R) Xeon(R) E-2288G CPU @ 3.70GHz",
+    "virtualization": "none"
+  },
+  "suite": "soak-09",
+  "ticks": 100,
+  "topology": [
+    [
+      0,
+      0,
+      0
+    ],
+    [
+      1,
+      0,
+      1
+    ],
+    [
+      2,
+      0,
+      2
+    ],
+    [
+      3,
+      0,
+      3
+    ],
+    [
+      4,
+      0,
+      4
+    ],
+    [
+      5,
+      0,
+      5
+    ],
+    [
+      6,
+      0,
+      6
+    ],
+    [
+      7,
+      0,
+      7
+    ],
+    [
+      8,
+      0,
+      0
+    ],
+    [
+      9,
+      0,
+      1
+    ],
+    [
+      10,
+      0,
+      2
+    ],
+    [
+      11,
+      0,
+      3
+    ],
+    [
+      12,
+      0,
+      4
+    ],
+    [
+      13,
+      0,
+      5
+    ],
+    [
+      14,
+      0,
+      6
+    ],
+    [
+      15,
+      0,
+      7
+    ]
+  ]
+}
