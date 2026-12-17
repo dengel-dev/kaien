@@ -1,4 +1,5 @@
 """Offline bootstrap, recording and MCP boundary tests. No network or root."""
+import hashlib
 import http.client
 import json
 import re
@@ -44,8 +45,8 @@ class Bootstrap(unittest.TestCase):
         readme = (root / "README.md").read_text()
         commands = re.findall(r"```sh\n([^\n]+)\n```", readme.split("[Manual verified", 1)[0])
         self.assertEqual(len(commands), 3)
-        logs = list((root / "docs/media").glob("*.cast"))
-        self.assertEqual(len(logs), 4)
+        logs = list((root / "docs/media").rglob("*.cast"))
+        self.assertEqual(len(logs), 5)
         for log in logs:
             data = log.read_text()
             _, *events = [json.loads(row) for row in data.splitlines()]
@@ -58,6 +59,27 @@ class Bootstrap(unittest.TestCase):
             host = events[-3][2].split("https://")[1].split("/")[0]
             self.assertIn(commands[2].replace("hello.example.org", host), events[-2][2])
             self.assertIn("<title>Welcome to nginx!</title>", events[-1][2])
+
+    def test_direct_arm64_evidence(self):
+        root = HERE.parent
+        media = root / "docs/media/arm64-vps"
+        report = json.loads((media / "checks.json").read_text())
+        recording = (media / "direct.cast").read_bytes()
+        self.assertEqual(hashlib.sha256(recording).hexdigest(), report["sha256"]["direct.cast"])
+        self.assertEqual(report["guest"]["architecture"], "arm64")
+        self.assertTrue(report["guest"]["autoassigned_public_IP_matches_DNS"])
+        elapsed = report["timing_seconds"]
+        self.assertLess(json.loads(recording.splitlines()[-1])[0], elapsed)
+        self.assertLess(elapsed, 300)
+        self.assertEqual(report["logs"]["timed.log"][-1], f"Verified externally after {elapsed}s")
+        for doc in ("README.md", "docs/cold-start.md"):
+            self.assertIn(f"{elapsed} s", (root / doc).read_text())
+        self.assertEqual(len(report["tests"]), 2)
+        for check in report["tests"]:
+            self.assertTrue(check["direct_dns"])
+            self.assertTrue(check["guest_certificate_matches"])
+            self.assertEqual(check["status"], 200)
+            self.assertEqual(check["tls_verify_result"], 0)
 
 
 class Adapter(unittest.TestCase):
