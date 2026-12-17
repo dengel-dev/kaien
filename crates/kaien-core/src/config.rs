@@ -215,6 +215,8 @@ mod rotation_tests {
             allowed_volume_roots: Vec::new(),
             docker_init_apps: Vec::new(),
             project_sources: Default::default(),
+            capacity: None,
+            sleep: Default::default(),
             git_sources: Default::default(),
             preview_sources: Default::default(),
             github_enabled: true,

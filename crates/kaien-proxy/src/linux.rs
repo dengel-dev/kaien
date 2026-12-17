@@ -160,6 +160,7 @@ fn host_for(r: &pingora_http::RequestHeader) -> &str {
 struct Request {
     // Includes upgrades and streaming responses until Pingora drops the context.
     _origin: Option<Arc<()>>,
+    _active: Option<crate::idle::Active>,
     started: Option<Instant>,
     // Only the elected cache-fill leader needs storage for a reservation,
     // a response head and an accumulating body. Ordinary requests, hits,
@@ -444,6 +445,17 @@ impl pingora_proxy::ProxyHttp for KaienProxy {
             .unwrap_or(true)
         {
             return Box::pin(self.redirect(session)).await;
+        }
+        if self.routes.sleepers.get().is_some() {
+            let host = normalize_host(host_for(session.req_header()));
+            if let Some(gate) = self
+                .routes
+                .fallback_gate(&host, session.req_header().uri.path())
+            {
+                ctx._active = Some(Box::pin(gate.enter()).await.ok_or_else(|| {
+                    pingora_core::Error::new(pingora_core::ErrorType::HTTPStatus(503))
+                })?);
+            }
         }
         if self.metrics.assets.load(Relaxed) != 0 && session.is_body_empty() {
             return Box::pin(self.serve_asset(session, ctx)).await;

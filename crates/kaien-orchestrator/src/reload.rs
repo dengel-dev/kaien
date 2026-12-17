@@ -58,7 +58,35 @@ pub async fn reload_routes(
     proxy: &ProxyHandle,
 ) -> Result<ReloadReport> {
     let mut report = ReloadReport::default();
-    for app in db.list_apps()? {
+    for listed in db.list_apps()? {
+        if !matches!(listed.status, AppStatus::Running { .. }) {
+            continue;
+        }
+        // Docker inspection must not race a cutover or suspension. Refetch
+        // after acquiring the lock because the list is a point-in-time view.
+        if crate::deploy::app_busy(listed.id) {
+            report
+                .unresolved
+                .push((listed.name, "Application is busy".into()));
+            continue;
+        }
+        let _lock = crate::deploy::lock_app(listed.id).await;
+        let Some(app) = db.get_app(listed.id)? else {
+            continue;
+        };
+        if proxy
+            .routes
+            .sleepers
+            .get()
+            .and_then(|g| g.get(&app.domain))
+            .is_some_and(|gate| !gate.is_ready())
+        {
+            report.unresolved.push((
+                app.name,
+                "Wake the application before reloading its route".into(),
+            ));
+            continue;
+        }
         let AppStatus::Running { container_ids, .. } = &app.status else {
             continue;
         };

@@ -8,6 +8,7 @@ it dies:
 | `kaien.toml` | The encryption key, CLI credential and admin configuration are lost. |
 | `receipt.key` | Every deployment receipt ever issued becomes unverifiable. |
 | `kaien.db` | Every app definition, deploy history, and receipt record. |
+| `publication-control/` and `publication-attempts/` | A pause or a previous attempt could be lost, allowing an unwanted deployment. |
 | `certs/` | Every TLS certificate — re-issuable, but not instantly, and ACME rate-limits retries. |
 
 None of that is recoverable by redeploying kaien itself. This is what backs
@@ -15,7 +16,23 @@ it up.
 
 ## Install
 
+Install Python 3 with SQLite support alongside Bash, SQLite CLI, GnuPG,
+OpenSSL and tar. Upgrade both scripts and their helper together.
+
+From a verified, unpacked 0.10.0 release bundle, run the following in the
+bundle directory. Configure the destination and passphrase before enabling
+the timer.
+
 ```bash
+sudo sh ./install.sh --backup-tools .
+sudo cp kaien-backup.service kaien-backup.timer kaien-backup-alert@.service /etc/systemd/system/
+sudo systemctl daemon-reload
+```
+
+For a source checkout, use the paths below instead.
+
+```bash
+sudo install -m 0644 scripts/kaien-publication-backup.py /usr/local/bin/
 sudo cp scripts/kaien-backup.sh scripts/kaien-restore-drill.sh scripts/kaien-backup-alert.sh /usr/local/bin/
 sudo chmod 755 /usr/local/bin/kaien-backup.sh /usr/local/bin/kaien-restore-drill.sh /usr/local/bin/kaien-backup-alert.sh
 
@@ -32,7 +49,14 @@ fleet of instances doesn't all hit disk and CPU at the same moment.
 
 `kaien.toml`, a legacy `enc.key` file when present, a live snapshot of `kaien.db` (via SQLite's own
 backup API — safe to run against a database being written to, unlike copying
-the file), `receipt.key`, and `certs/`. For managed databases, the archive carries
+the file), `receipt.key`, `certs/` and both publication directories. Publication
+records are private (0700 directories, 0600 files). A versioned inventory
+and the database record the SHA-256 digest of every pause, consent generation
+and attempt. If records change during capture, retry once writers drain.
+A lost or changed indexed record blocks recovery. Keep the database and
+these directories together, including records for deleted aliases.
+
+For managed databases, the archive carries
 the newest encrypted snapshot of each service. The backup command requests
 fresh snapshots from running managed databases. Rehearse a full engine
 restore separately and verify the data from an application.
@@ -78,9 +102,9 @@ scratch directory and checking that the config parses under the current
 `kaien` binary and the database passes `PRAGMA integrity_check`. It never
 touches the live config, database, or running service.
 
-**A backup nobody has restored is a hypothesis, not a backup.** This is what
-makes that not true here — every backup proves itself, on the same run that
-made it, before either result is trusted.
+The drill validates the archive paths, publication file modes, JSON records,
+inventory and database before exporting any state. Validate the served
+revision and workload separately on an isolated host.
 
 Run it manually any time:
 
@@ -106,12 +130,15 @@ and `PASSPHRASE` to absolute file paths.
 ```bash
 set -euo pipefail
 umask 077
-work=$(mktemp -d)
-gpg --batch --pinentry-mode loopback --decrypt --passphrase-file "$PASSPHRASE" "$ARCHIVE" |
-  tar -C "$work" -xzf -
-kaien doctor --config "$work/etc/kaien.toml" --check-backup-config
-test "$(sqlite3 "$work/var/kaien.db" 'PRAGMA integrity_check;')" = ok
+scratch=$(mktemp -d)
+work="$scratch/restored"
+KAIEN_BACKUP_PASSPHRASE_FILE="$PASSPHRASE" /usr/local/bin/kaien-restore-drill.sh \
+  --archive "$ARCHIVE" --extract-to "$work"
 ```
+
+The export directory must be new. Only use it after a successful exit.
+If validation fails, keep publication disabled and recover an intact backup.
+Do not unpack over existing files or mix records from different snapshots.
 
 Inspect the extracted configuration and confirm `data_dir`. With the target
 service stopped, restore `$work/etc/` to a new `/etc/kaien/` and `$work/var/`
@@ -122,3 +149,22 @@ Start the controller, run `kaien doctor`, and verify an existing receipt by ID.
 Recreate any absent app containers and restore each database into a new volume.
 Validate real application reads and writes before switching traffic. Keep the
 backup passphrase separate from the archive and remove decrypted scratch data.
+
+Before enabling access to a watched source, check `kaien publication ALIAS status`
+against the expected state. A paused source must remain paused. Verify
+the signed serving receipt and follow the [operator recovery procedure](git-projects.md)
+to authorize future publication.
+
+## Older archives
+
+Archives predating publication evidence cannot prove consent. Inspect them
+separately on an isolated host using the same protected passphrase file.
+
+```bash
+KAIEN_BACKUP_PASSPHRASE_FILE="$PASSPHRASE" /usr/local/bin/kaien-restore-drill.sh \
+  --archive "$ARCHIVE" --legacy-check-only
+```
+
+This checks config, SQLite, receipt key and service archive basics. It cannot
+export files or certify a restore. Keep watchers off. Recover a complete
+snapshot or re-establish sources under fresh review on a clean controller.

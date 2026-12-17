@@ -225,6 +225,14 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
         provenance TEXT
     );
     "#,
+    // Migration 012 - publication files outlive apps. Never cascade their
+    // integrity records on deletion. A backup can seed this on older databases.
+    r#"
+    CREATE TABLE IF NOT EXISTS publication_files (
+        relative_path TEXT PRIMARY KEY NOT NULL,
+        digest TEXT NOT NULL
+    );
+    "#,
 ];
 
 /// Run all pending migrations. Idempotent — safe to call on every startup.

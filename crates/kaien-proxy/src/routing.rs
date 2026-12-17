@@ -183,6 +183,12 @@ impl RouteSnapshot {
 
     /// The common host-only case is a single borrowed lookup. Path
     /// prefixes are indexed separately within that exact host.
+    pub(crate) fn has_path_route(&self, host: &str, path: &str) -> bool {
+        self.hosts.get(host).is_some_and(|routes| {
+            !routes.paths.is_empty() && match_path(&routes.paths, path).is_some()
+        })
+    }
+
     fn endpoint(&self, host: &str, path: &str) -> Option<(&Endpoint, u64)> {
         if host.is_empty() {
             return None;

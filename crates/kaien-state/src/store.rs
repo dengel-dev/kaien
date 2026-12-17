@@ -64,6 +64,67 @@ impl StateStore {
         Ok(Self { pool })
     }
 
+    pub fn publication_digest(&self, path: &str) -> Result<Option<String>> {
+        use rusqlite::OptionalExtension;
+        tokio::task::block_in_place(|| {
+            Ok(self
+                .pool
+                .get()?
+                .query_row(
+                    "SELECT digest FROM publication_files WHERE relative_path=?1",
+                    [path],
+                    |row| row.get(0),
+                )
+                .optional()?)
+        })
+    }
+
+    /// Adopt a file from before migration 012 only if no writer got there first.
+    pub fn index_legacy_publication(&self, path: &str, digest: &str) -> Result<()> {
+        tokio::task::block_in_place(|| {
+            let inserted = self.pool.get()?.execute(
+                "INSERT OR IGNORE INTO publication_files(relative_path,digest) VALUES(?1,?2)",
+                params![path, digest],
+            )?;
+            anyhow::ensure!(
+                inserted == 1,
+                "Publication changed during upgrade. Refresh status"
+            );
+            Ok(())
+        })
+    }
+
+    /// Serialize the unbound check with app registration. A failed commit
+    /// after file replacement leaves a digest mismatch and blocks publication.
+    pub fn write_publication_record(
+        &self,
+        path: &str,
+        digest: &str,
+        unbound: Option<&str>,
+        replace: impl FnOnce() -> Result<()>,
+    ) -> Result<()> {
+        tokio::task::block_in_place(|| {
+            let mut conn = self.pool.get()?;
+            let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+            if let Some(alias) = unbound {
+                let bound: bool = tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM apps WHERE name=?1)",
+                    [alias],
+                    |r| r.get(0),
+                )?;
+                anyhow::ensure!(!bound, "Alias is now bound");
+            }
+            tx.execute(
+                "INSERT INTO publication_files(relative_path,digest) VALUES(?1,?2)
+                 ON CONFLICT(relative_path) DO UPDATE SET digest=excluded.digest",
+                params![path, digest],
+            )?;
+            replace()?;
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
     // ── Apps ──────────────────────────────────────────────────────────────────
 
     pub fn create_app(&self, app: &App) -> Result<()> {

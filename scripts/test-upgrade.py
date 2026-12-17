@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
-"""Upgrade a synthetic 0.8.0 Docker installation to 0.9.0 on a disposable Linux host."""
+"""Upgrade a synthetic 0.9.0 Docker installation to 0.10.0 on a disposable Linux host."""
 import argparse
 import base64
 import hashlib
 import importlib.util
+import json
 import os
 from pathlib import Path
 import secrets
 import shutil
 import signal
 import socket
+import sqlite3
 import sys
 import tempfile
+from uuid import uuid4
 
 spec = importlib.util.spec_from_file_location("accept_linux", Path(__file__).with_name("accept-linux.py"))
 accept = importlib.util.module_from_spec(spec)
@@ -97,11 +100,11 @@ def receipts(test, count):
     return by_id
 
 
-def qualify(test, old, new):
+def qualify(test, old, new, backup):
     repo = Path.cwd() / "repo"
     accept.command("git", "init", "--template=", "-q", "--initial-branch=main", repo)
     first = accept.revision(repo, "v1")
-    install(test, old, "0.8.0")
+    install(test, old, "0.9.0")
     test.start()
     test.create("app", {"type": "Git", "url": repo.as_uri(), "branch": "main"}, 8000, "/health")
     accept.command(test.binary, "env", "set", "app", "CHECK=upgrade-fixture")
@@ -109,15 +112,22 @@ def qualify(test, old, new):
     original = check_app(test, "v1", v1)
     history = receipts(test, 1)
     old_id, = history
-    print("PASS 0.8.0 served baseline and signed deployment", flush=True)
+    print("PASS 0.9.0 served baseline and signed deployment", flush=True)
 
     test.stop()
     require(accept.containers(test.ids["app"]) == [original], "controller stop removed app")
-    install(test, new, "0.9.0")
+    # A previous watcher may have left an attempt without the newer
+    # independent flag. Keep this synthetic record unrelated to the test app.
+    attempt = Path("data/publication-attempts") / (hashlib.sha256(b"legacy").hexdigest() + ".json")
+    attempt.parent.mkdir(exist_ok=True)
+    evidence = json.dumps({"baseline": old_id, "commit": first, "job": str(uuid4())}).encode()
+    attempt.write_bytes(evidence)
+    install(test, new, "0.10.0")
     test.start()
     require(check_app(test, "v1", v1) == original, "upgrade replaced existing container")
     require(receipts(test, 1) == history, "upgrade changed baseline receipt")
-    print("PASS 0.9.0 reused application, container, TLS route and prior receipt", flush=True)
+    require(attempt.read_bytes() == evidence, "legacy attempt lost during upgrade")
+    print("PASS 0.10.0 reused application, container, TLS route and prior receipt", flush=True)
 
     second = accept.revision(repo, "v2")
     v2 = test.deploy(commit=second)
@@ -126,7 +136,7 @@ def qualify(test, old, new):
     new_id, = updated.keys() - history.keys()
     require(updated[old_id] == history[old_id] and updated[new_id]["previous_image_digest"] == v1,
             "new receipt did not link to baseline")
-    print("PASS 0.9.0 deployed a new Git revision with retained environment", flush=True)
+    print("PASS 0.10.0 deployed a new Git revision with retained environment", flush=True)
 
     require(test.deploy("rollback") == v1, "rollback restored a different image")
     restored = check_app(test, "v1", v1)
@@ -146,6 +156,26 @@ def qualify(test, old, new):
     print("PASS verified rollback to pre-upgrade digest and all three receipts after restart",
           flush=True)
 
+    if backup:
+        # Exercise the verified bundle's actual installer and installed tools
+        # instead of accidentally running a different checkout's scripts.
+        tools = Path.cwd() / "tools"
+        tools.mkdir()
+        accept.command("sh", new.parent / "install.sh", "--backup-tools", "--bin-dir", tools, new.parent)
+        accept.SCRIPTS = tools
+        test.recover()
+        require(check_app(test, "v1", v1) == restored and receipts(test, 3) == final,
+                "backup changed the serving container, environment or signed history")
+        require(attempt.read_bytes() == evidence, "lost publication attempt")
+        db = sqlite3.connect("file:data/kaien.db?mode=ro", uri=True)
+        try:
+            digest = db.execute("SELECT digest FROM publication_files WHERE relative_path=?",
+                                (str(attempt.relative_to("data")),)).fetchone()
+        finally:
+            db.close()
+        require(digest == (hashlib.sha256(evidence).hexdigest(),), "missing legacy record digest")
+        print("PASS restored TLS route, environment, receipts and indexed legacy attempt", flush=True)
+
 
 def interrupted(*_):
     raise InterruptedError()
@@ -153,12 +183,23 @@ def interrupted(*_):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("old", type=Path, help="portable Linux kaien 0.8.0")
-    parser.add_argument("new", type=Path, help="portable Linux kaien 0.9.0")
+    parser.add_argument("old", type=Path, help="portable Linux kaien 0.9.0")
+    parser.add_argument("new", type=Path, help="portable Linux kaien 0.10.0")
+    parser.add_argument("--backup", action="store_true",
+                        help="as root, use installer and backup tools from verified new bundle")
     args = parser.parse_args()
     preflight()
     old, new = args.old.resolve(strict=True), args.new.resolve(strict=True)
     require(old.is_file() and new.is_file() and old != new, "supply two portable binaries")
+    if args.backup:
+        require(os.geteuid() == 0, "root required for encrypted backup drill")
+        for name in ("install.sh", "kaien-backup.sh", "kaien-restore-drill.sh",
+                     "kaien-backup-alert.sh", "kaien-publication-backup.py"):
+            script = new.parent / name
+            require(script.is_file() and not script.is_symlink(), "incomplete new bundle")
+            require((new.parent / (name + ".sha256")).read_text() ==
+                    f"{hashlib.sha256(script.read_bytes()).hexdigest()}  {name}\n",
+                    "packaged tools checksum mismatch")
     os.umask(0o077)
     signal.signal(signal.SIGTERM, interrupted)
     original = Path.cwd()
@@ -173,7 +214,7 @@ def main():
             test = accept.Harness(Path.cwd() / "kaien")
             configure(test)
             try:
-                qualify(test, old, new)
+                qualify(test, old, new, args.backup)
             finally:
                 test.cleanup()
         finally:

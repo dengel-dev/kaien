@@ -621,6 +621,9 @@ pub struct RegistryAuth {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GitSource {
+    /// Directory roots and direct dependencies. An absent graph disables skipping.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub impact: Option<std::collections::BTreeMap<String, Vec<String>>>,
     pub repository: String,
     #[serde(default = "default_branch")]
     pub branch: String,
@@ -715,6 +718,10 @@ pub struct KaienConfig {
     #[serde(default)]
     pub project_sources: std::collections::BTreeMap<String, ProjectSource>,
     #[serde(default)]
+    pub capacity: Option<Capacity>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub sleep: std::collections::BTreeMap<String, SleepPolicy>,
+    #[serde(default)]
     pub git_sources: std::collections::BTreeMap<String, GitSource>,
     /// Trusted staging sources only. Never inherit a deployment alias or its inputs.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
@@ -801,6 +808,8 @@ impl Default for KaienConfig {
             allowed_volume_roots: Vec::new(),
             docker_init_apps: Vec::new(),
             project_sources: Default::default(),
+            capacity: None,
+            sleep: Default::default(),
             git_sources: Default::default(),
             preview_sources: Default::default(),
             github_enabled: true,
@@ -1079,4 +1088,22 @@ mod tests {
             "an unresolvable root must confine nothing, got {result:?}"
         );
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SleepPolicy {
+    pub app: String,
+    pub idle_seconds: u64,
+    pub stateless_http: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Capacity {
+    pub host_mib: u32,
+    pub host_mcpu: u32,
+    pub app_mib: u32,
+    pub app_mcpu: u32,
+    pub monthly_cents: Option<u32>,
 }

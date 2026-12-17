@@ -5,6 +5,7 @@
 #   $KAIEN_ETC/kaien.toml     - config including the encryption key and tokens
 #   $KAIEN_ETC/enc.key        - legacy key file when present
 #   $KAIEN_VAR/kaien.db       - apps, deploys, deployment receipts
+#   $KAIEN_VAR/publication-{control,attempts}/ - consent and retry evidence
 #   $KAIEN_VAR/receipt.key    - signs deployment receipts; losing it makes
 #                               every receipt ever issued unverifiable
 #   $KAIEN_VAR/certs/         - TLS certs/keys, so a restore does not have to
@@ -35,7 +36,7 @@ if [[ $EUID -ne 0 ]]; then
   exit 1
 fi
 
-for bin in sqlite3 gpg openssl tar; do
+for bin in sqlite3 gpg openssl tar python3; do
   command -v "$bin" >/dev/null 2>&1 || { echo "kaien-backup: missing required tool: $bin" >&2; exit 1; }
 done
 
@@ -85,7 +86,7 @@ fi
 
 # Online backup via SQLite's own backup API — safe against a live database in
 # WAL mode, unlike copying the file (and its -wal/-shm siblings) directly.
-sqlite3 "$KAIEN_VAR/kaien.db" ".backup '$WORK/var/kaien.db'"
+python3 -I "$(dirname "$0")/kaien-publication-backup.py" snapshot "$KAIEN_VAR" "$WORK/var"
 
 # A portable backup has one independent, encrypted snapshot per database.
 # Edit only the temporary catalogue so a restored host never offers missing

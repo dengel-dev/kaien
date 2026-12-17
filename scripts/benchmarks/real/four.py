@@ -62,7 +62,7 @@ def sustained(target, ctx):
     verify(ctx, target, paths, "sustained")
 
 
-def main(target, fixed=False):
+def main(target, fixed=False, regression=False):
     c.require(
         target in TARGETS
         and g.socket.gethostname() == "lima-kaien-bench-" + target
@@ -86,11 +86,12 @@ def main(target, fixed=False):
     else:
         common(target, ctx)
         with generator() as load:
-            c.capacity(ctx, load, 1)
+            if not regression:
+                c.capacity(ctx, load, 1)
             four_changes.run(target, client, ctx, load)
     c.save("complete", clean=True)
 
 
 if __name__ == "__main__":
-    c.require(sys.argv[2:] in ([], ["--fixed"]), "unknown trial")
-    main(sys.argv[1], bool(sys.argv[2:]))
+    c.require(sys.argv[2:] in ([], ["--fixed"], ["--regression"]), "unknown trial")
+    main(sys.argv[1], sys.argv[2:] == ["--fixed"], sys.argv[2:] == ["--regression"])

@@ -1,7 +1,7 @@
 export type GitSource = { repository: string; branch: string; subdirectory: string; auto_deploy: boolean; pinned?: boolean };
 export type GitRevision = GitSource & { commit: string; tree: string; selected_tree?: string };
 export type Publication = {
-	state: 'awaiting_approval' | 'watching' | 'deploying' | 'review_required' | 'unavailable';
+	state: 'awaiting_approval' | 'watching' | 'unchanged' | 'deploying' | 'review_required' | 'unavailable';
 	job_id?: string;
 	commit?: string;
 	serving_commit?: string;
@@ -45,6 +45,7 @@ export function sameAutomaticSource(expected: GitSource, reported?: GitSource) {
 const publicationStates = {
 	awaiting_approval: 'Waiting for approval',
 	watching: 'Watching published main',
+	unchanged: 'No deployment needed',
 	deploying: 'Deploying a published change',
 	review_required: 'Review required',
 	unavailable: 'Status unavailable'
@@ -107,7 +108,9 @@ export type Plan = {
 	source?: string;
 	railpack_version?: string;
 	frontend?: string;
-	plan_id: string | null;
+	analysis?: { summary: string; apps: {root: string; runtime: string[]; variables: string[]; services: string[]; ports: number[]}[] };
+    capacity?: { summary: string; monthly_eur_cents: number | null };
+    plan_id: string | null;
 	git?: GitRevision;
 	expires_in: number;
 	name: string;

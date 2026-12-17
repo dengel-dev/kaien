@@ -91,6 +91,7 @@ pub(crate) struct Registry {
     slots: Arc<Semaphore>,
     planning: Semaphore,
     running: Arc<Semaphore>,
+    admission: DashMap<String, ()>,
     pushes: DashMap<String, Uuid>,
     unavailable: DashMap<String, Uuid>,
 }
@@ -102,6 +103,7 @@ impl Default for Registry {
             slots: Arc::new(Semaphore::new(8)),
             planning: Semaphore::new(2),
             running: Arc::new(Semaphore::new(2)),
+            admission: Default::default(),
             pushes: Default::default(),
             unavailable: Default::default(),
         }
@@ -129,7 +131,12 @@ pub fn sources(state: &AppState, actor: &Actor) -> Result<Value> {
         let mut item =
             json!({"name":name,"has_score":false,"has_inputs":src.env_file.is_some(),"git":git});
         if publication::enabled(src) {
-            item["publication"] = publication::status(state, name, src, actor);
+            if let Err(error) = publication::project_status(state, name, src, actor, &mut item) {
+                // Missing app or unreadable local state must not disable
+                // unrelated aliases or advertise a safe recovery window.
+                tracing::warn!(source=name,%error,"Cannot determine publication state");
+                item["publication"] = json!({"state":"unavailable"});
+            }
         }
         names.push(item);
     }
@@ -354,6 +361,7 @@ pub async fn plan(state: &AppState, actor: &Actor, mut request: Request) -> Resu
         )?;
     }
     if let Some(src) = git {
+        let hash = publication::effective_hash(state, &alias, &src)?;
         let mut git = git_project::resolve(src.clone()).await?;
         match actor {
             Actor::Push(commit) => ensure!(
@@ -384,7 +392,7 @@ pub async fn plan(state: &AppState, actor: &Actor, mut request: Request) -> Resu
         }
         // Never expose local paths or credential files. The policy fingerprint
         // changes when the operator repoints the alias to a different source.
-        git.identity["policy_hash"] = json!(policy_hash(&src)?);
+        git.identity["policy_hash"] = json!(hash);
         root = Some(dir.to_owned());
         checkout = Some(git);
     }
@@ -392,6 +400,9 @@ pub async fn plan(state: &AppState, actor: &Actor, mut request: Request) -> Resu
     let mut review = request.review(root.as_deref(), &alias).await.context(
         "Cannot plan project. Check Score, builder availability, port and service approvals",
     )?;
+    if let Some(spec) = &state.config.capacity {
+        review.summary["capacity"] = kaien_build::source::analysis::estimate(spec, 1)?;
+    }
     if let Some(git) = checkout {
         if git.identity["auto_deploy"] == true {
             ensure!(
@@ -422,6 +433,21 @@ pub async fn plan(state: &AppState, actor: &Actor, mut request: Request) -> Resu
     }
     if matches!(actor, Actor::Push(_) | Actor::Publication { .. }) {
         push::check_policy(state, &review.summary, &current)?;
+        let prior = push::approved(state, &alias, &current)?;
+        if push::independent(&prior, &review.summary) {
+            if let Actor::Publication {
+                baseline,
+                commit,
+                job,
+            } = actor
+            {
+                publication::record_skip(state, &alias, *baseline, commit, *job)?;
+            }
+            tracing::info!(source=%alias,"Skipping independent Git change");
+            return Ok(
+                json!({"skipped":true,"reason":"Independent paths changed","serving_commit":prior["git"]["commit"],"candidate":review.summary["git"]["commit"],"impact":review.summary["git"]["impact"]}),
+            );
+        }
     }
     let mut result = review.summary.clone();
     result["previous"] = current["deployment_id"].clone();
@@ -608,7 +634,29 @@ pub fn apply(state: &AppState, actor: &Actor, input: Approval) -> Result<Value> 
     let saved = take(state, actor, input)?;
     let id = Uuid::new_v4();
     let (job_state, owner) = (state.clone(), actor.clone());
-    Ok(start_job(state, actor, id, None, async move {
+    let name = saved.review.summary["name"]
+        .as_str()
+        .context("Missing app name")?;
+    let tracked = if let Some(src) = state
+        .config
+        .git_sources
+        .get(name)
+        .filter(|s| publication::enabled(s))
+    {
+        let _guard = reg.admission.entry(name.to_owned()).or_default();
+        let hash = publication::effective_hash(state, name, src)?;
+        ensure!(
+            saved.review.summary["source"] == name
+                && saved.review.summary["git"]["policy_hash"] == hash,
+            "Review the watched source again"
+        );
+        ensure!(!reg.pushes.contains_key(name), "Deployment already pending");
+        reg.pushes.insert(name.to_owned(), id);
+        Some(name.to_owned())
+    } else {
+        None
+    };
+    Ok(start_job(state, actor, id, tracked, async move {
         let _permit = permit;
         saved.run(&job_state, &owner, id).await
     }))

@@ -1,6 +1,7 @@
 #[cfg(not(target_os = "macos"))]
 mod assets;
 pub mod handle;
+pub mod idle;
 mod metrics;
 mod routing;
 

@@ -132,6 +132,13 @@ for suffix, names in [("", PORTABLE), ("-fast", OPTIMIZED)]:
     RC3["release-08" + suffix] = (["nginx", names[0]], ["fixed", "peak", "mix", "short"])
     RC3["release" + suffix] = (["nginx", *names], ["fixed", "peak", "mix", "short"])
 
+# Current working build. Keep separate from every published release suite.
+CASES["fast-dev-join-page-pin-mi-default"] = ("kaien-trained", 4, True)
+CASES["portable-dev"] = ("kaien-portable", 4, True)
+RC3["candidate"] = (
+    ["nginx", "fast-dev-join-page-pin-mi-default", "portable-dev"], ["fixed", "peak"]
+)
+
 SOAK = {"soak": OPTIMIZED[0], "soak-portable": PORTABLE[0], "soak-nginx": "nginx",
         "soak-09": OPTIMIZED[1], "soak-09-portable": PORTABLE[1]}
 for suite, server in SOAK.items():

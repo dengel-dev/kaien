@@ -116,6 +116,7 @@ fn source(s: &AppState, name: &str) -> Result<(PreviewSource, GitSource, Value)>
         "Preview TTL must be 60 to 86400 seconds"
     );
     let git = GitSource {
+        impact: None,
         repository: cfg.repository.clone(),
         branch: cfg.branch.clone(),
         subdirectory: cfg.subdirectory.clone(),

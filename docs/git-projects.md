@@ -125,8 +125,61 @@ setting requires review. Kaien records the last attempted revision for each
 alias under `data_dir/publication-attempts`. A failed or interrupted attempt
 will not keep rebuilding the same revision against the same baseline, even
 after a restart. A new published tip can be checked against the approved
-baseline. Fetch errors before the attempt are retried. To stop following
-publications, set `auto_deploy = false` and restart the controller.
+baseline. Fetch errors before the attempt are retried.
+
+### Pause one Dengel source for recovery
+
+An operator can pause a watched alias without restarting HTTPS. Use the
+serving deployment ID from status. Keep other writers for this app stopped
+throughout recovery, including direct deployments and external automation.
+
+```sh
+kaien publication site status
+kaien publication site pause --expected-deployment "$SERVING_ID"
+kaien publication site status
+```
+
+Pause closes admission for the watched source. Work already admitted can
+finish. Wait until status reports `paused` and `drained: true`. If the
+deployment ID changed during drain, review the new serving receipt and
+recovery target before proceeding. The pause survives controller restarts.
+
+Recover the signed previous image, verify its digest and check the route
+and worker. Image recovery does not reverse migrations or restore data.
+Read status again and use the recovered deployment ID to resume.
+
+```sh
+kaien publication site status
+kaien publication site resume --expected-deployment "$RECOVERED_ID"
+```
+
+Resume requires a drained source and a verified serving receipt. It leaves
+the source in `awaiting_approval`. Review the published commit and approve
+a new deployment to return to `watching`. Old plans cannot rearm the watcher.
+Stale IDs are refused. Refresh status before deciding whether to retry.
+
+### Recover a paused alias after deleting its app
+
+Deletion keeps the pause and removes the deployment ID. Leave the watched
+source configured. As an operator, read its status and confirm the app is
+gone, the state is `paused_unbound`, and `drained` is true. Set
+`GENERATION` to the exact `generation` UUID returned for that alias.
+
+```sh
+kaien publication site status
+kaien publication site reset-unbound --expected-generation "$GENERATION"
+kaien publication site status
+```
+
+The reset refuses an active writer, an old generation or any replacement
+app, even one without a serving deployment. A successful reset rotates
+the generation and leaves the alias in `awaiting_approval`. Review and
+deploy again to authorize publication. A reset never creates an app or
+deploys a commit. If the alias has already been rebound, inspect that
+app and use normal recovery with its own verified deployment ID.
+
+Never delete publication files to clear a pause. Follow the
+[backup and restore procedure](backups.md) if evidence is missing.
 
 ## Repeat an approved GitHub deployment on push
 
@@ -161,3 +214,6 @@ and compares its image ID with the running containers. If they match,
 the new receipt includes the restored Git origin and commit. Rollback
 does not renew automatic updates or service approvals. Review a new baseline before
 restarting automatic updates. Older receipts may lack a Git identity.
+
+See [planning a deployment](planning.md) for offline analysis, cost assumptions,
+dependency-based rebuilds and opt-in idle sleep in Kaien 0.10.0.

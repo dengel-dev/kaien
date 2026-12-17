@@ -41,6 +41,13 @@ struct AppState {
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    // Provide an explicit, stable package identity even when the optimizer
+    // emits the short health-response version as separate instructions.
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--version")) {
+        println!(concat!("kaien-agent ", env!("CARGO_PKG_VERSION")));
+        return Ok(());
+    }
+
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
         .init();

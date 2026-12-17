@@ -22,6 +22,7 @@ pub fn admin_router(state: AppState) -> Router {
         .route("/api/previews/:id/events",get(previews::events))
         .route("/api/previews/:id/open",get(previews::open))
         .route("/api/projects/connection",get(projects::connection::show))
+        .route("/api/projects/publication/:name",get(projects::queue::publication::show).post(projects::queue::publication::update))
         .route("/api/projects/sources",get(projects::queue::list))
         .route("/api/projects/plan",post(projects::queue::review))
         .route("/api/projects/apply",post(projects::queue::submit))

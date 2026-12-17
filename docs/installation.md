@@ -2,7 +2,7 @@
 
 The [interactive installer](../scripts/get-kaien.sh) and the manual procedure
 below are alternatives for a fresh systemd host. Both use the signed
-[0.9.0 release](https://github.com/dengel-dev/kaien/releases/tag/v0.9.0).
+[0.10.0 release](https://github.com/dengel-dev/kaien/releases/tag/v0.10.0).
 Use an SSH session with sudo and curl. Set up two DNS names with A records
 pointing to the host. Publish AAAA only for working IPv6. Allow public TCP
 80 and 443 through the provider firewall and host firewall.
@@ -54,9 +54,9 @@ installation before retrying.
 ## Manual verified install
 
 In a fresh Bash session on Ubuntu 24.04 or Debian 12, use the Bookworm
-build for either CPU. The original x86_64 bundle needs glibc 2.39.
-Only that bundle includes the optional optimized binary. Check the release
-key fingerprint independently before trusting the key below.
+build for either CPU. For the optional optimized binary choose the
+standard x86_64 bundle on glibc 2.39 or later. Check the release key
+fingerprint independently before trusting the key below.
 
 ```text
 FC59 9135 344D 5BCB AA1D 224D 92E9 A898 505D 1B99
@@ -74,8 +74,8 @@ case "$(uname -m)" in
 esac
 work=$(mktemp -d)
 cd "$work"
-root=https://github.com/dengel-dev/kaien/releases/download/v0.9.0
-archive="kaien-0.9.0-linux-$arch-bookworm.tar.gz"
+root=https://github.com/dengel-dev/kaien/releases/download/v0.10.0
+archive="kaien-0.10.0-linux-$arch-bookworm.tar.gz"
 for file in kaien-release.asc "$archive" "$archive.asc" "$archive.sha256" "$archive.sha256.asc"; do
   curl -qfsSL --proto '=https' --proto-redir '=https' -o "$file" "$root/$file"
 done
@@ -132,13 +132,57 @@ remove its unit from `/etc/systemd/system` and its binary, then run
 For a separate fleet host use `sudo sh ./install.sh --agent .` in the
 verified directory and follow [fleet setup](fleet.md).
 
+## Controller backups and upgrading from 0.9.0
+
+Keep the previous verified release and a separate backup of application
+volumes and managed databases. Stop the backup timer if enabled and wait
+for any active backup to finish. From the verified, extracted bundle on
+the controller, install the matching backup tools before upgrading.
+
+```bash
+sudo apt-get install -y --no-install-recommends bash openssl python3 sqlite3 tar gnupg
+sudo sh ./install.sh --backup-tools .
+sudo /usr/local/bin/kaien-backup.sh
+sudo /usr/local/bin/kaien-restore-drill.sh
+```
+
+The installer checks the backup, restore, alert and publication helper
+files before replacing any of them in /usr/local/bin. It leaves service
+units and schedules alone. Use the same verified bundle for all four.
+Keep the passphrase off the host and separate from the archive. Stop if
+any check fails. Older archives without publication evidence support
+inspection only. See [backups](backups.md) before restoring.
+
+For a **manual installation**, replace the binary with
+`sudo sh ./install.sh .`. For an **interactive bootstrap installation**,
+keep the launcher in /usr/local/bin and replace the managed controller
+only. First verify the existing installation against its recorded hashes.
+Each command must succeed before continuing.
+
+```bash
+set -euo pipefail
+dir=/usr/local/lib/kaien
+sudo sha256sum -c "$dir/installed.sha256"
+sudo sh ./install.sh --bin-dir "$dir" .
+sudo sha256sum /etc/systemd/system/kaien.service /usr/local/bin/kaien "$dir/kaien" | sudo tee "$dir/installed.sha256" >/dev/null
+```
+
+Restart the controller, check that `kaien --version` reports 0.10.0,
+and run `sudo kaien doctor --config /etc/kaien/kaien.toml`. Verify
+the live application, signed receipt and publication state before
+resuming automatic updates. Repeat the backup and restore drill on
+the upgraded system before restarting the timer. Never run init on an
+existing installation. To recover the old controller, restore its
+pre-upgrade state on an isolated host. A binary downgrade alone
+cannot undo database changes.
+
 ## Docker init for compatible apps
 
 We recommend Docker init for local Docker apps that can run as a child
 process and do not already include an init such as Tini or dumb-init.
 Skip apps that require PID 1. Compose and remote agents manage their own
 settings. This option is opt-in and requires a controller with
-`docker_init_apps` support (tested on candidate `2b97f5c`).
+`docker_init_apps` support.
 
 In staging, add exact app names at the top level of `kaien.toml`, before
 any table headers. Apps outside the list inherit the Docker daemon setting.
@@ -176,12 +220,9 @@ profile also used pinned workers, mimalloc and explicit relay and write
 coalescing settings. Check the proxy guide and benchmark report in the
 source release before changing those settings.
 
-For upgrades, back up configuration, state and application data. Retain
-the previous verified release. Restart the service and run
-`kaien doctor --config /etc/kaien/kaien.toml`, then confirm the live
-revision and health. To undo the v3 selection, reinstall the portable
-controller from the same verified release and restart. A binary change
-does not reverse database migrations. Never rerun init during an upgrade.
+To undo the v3 selection, reinstall the portable controller from the
+same verified release at its original path and restart. For a managed
+installation, follow the upgrade procedure above to retain the launcher.
 
 ## Building the release bundle
 
@@ -194,14 +235,17 @@ cargo build --locked --release -p kaien-core -p kaien-agent --bins
 target/release/kaien --version
 scripts/test-install.sh
 python3 scripts/test-package-linux.py
-python3 scripts/package-linux.py --version 0.9.0 --arch x86_64 \
+python3 scripts/package-linux.py --version 0.10.0 --arch x86_64 \
   --bin-dir target/release --output dist --notices /path/to/THIRD-PARTY-NOTICES.txt \
   --v3 /path/to/qualified/kaien-trained --sign-key "$SIGNING_FINGERPRINT"
 ```
 
 The packaging script requires Python 3.10+ and an existing GnuPG signing
 identity. Pass its full fingerprint. Omit --v3 for a portable-only build.
-Use --arch aarch64 for ARM64 builds. The optional profile must be built
+Use `--arch aarch64` for ARM64 builds. Add `--bookworm` for the
+Debian 12 portable builds of both architectures. This flag controls
+the archive and checksum filenames only. Build on the correct baseline
+and test each package on the target OS. The optional profile must be built
 from the same revision and qualified separately. The packager checks
 ELF architecture and a version string as a sanity check. Verify the
 exact source and both runtime versions during Linux acceptance.
@@ -210,5 +254,19 @@ For a local test bundle replace --sign-key and its argument with
 --unsigned. Never publish an unsigned candidate. The script refuses to
 overwrite files. Use separate clean output directories when comparing
 a candidate archive with its signed counterpart. The archive is stable
-for identical inputs. The detached signature covers the entire archive,
-including the installer and internal checksums.
+for identical inputs. Separate detached signatures cover the archive
+and its external checksum.
+
+On an empty, disposable Linux Docker host with the backup prerequisites,
+unpack the verified old and new bundles in separate directories. Run
+the upgrade drill as root from the new source checkout.
+
+```sh
+KAIEN_TEST_DISPOSABLE=1 python3 scripts/test-upgrade.py \
+  /path/to/old/kaien /path/to/new/kaien --backup
+```
+
+The drill checks the original HTTPS route, container, environment and
+signed receipt across the upgrade. It deploys another revision, rolls
+back to the original digest, restarts the controller and exercises the
+packaged encrypted backup and recovery tools.

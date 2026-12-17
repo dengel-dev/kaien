@@ -165,6 +165,7 @@ pub(crate) fn publication_status(status: &Value, details: bool) -> String {
             "Awaiting approval. Deploy this source manually to start updates."
         }
         Some("watching") => "Watching published main.",
+        Some("unchanged") => "Only independent folders changed. No deployment needed.",
         Some("deploying") => "Deploying published main.",
         Some("review_required") => "Review required. Check the source and deploy manually.",
         Some("unavailable") => "Publication status unavailable. Check source access.",
@@ -278,6 +279,11 @@ fn describe(plan: &Value, view: View) -> Result<String> {
         plan["port"],
         text(&plan["health_path"])
     ));
+    for key in ["analysis", "capacity"] {
+        if let Some(line) = plan[key]["summary"].as_str() {
+            lines.push(line.to_owned());
+        }
+    }
     for service in plan["services"].as_array().into_iter().flatten() {
         let name = service["name"].as_str().context("Missing service name")?;
         let action = match plan["approvals"].get(name) {
@@ -300,7 +306,11 @@ fn describe(plan: &Value, view: View) -> Result<String> {
             text(&plan["missing_env"])
         ));
     }
-    lines.push("Price unknown. Check hosting and service costs with your provider.".into());
+    if plan["capacity"]["monthly_eur_cents"].is_number() {
+        lines.push("Estimate only. Check service and provider charges before approving.".into());
+    } else {
+        lines.push("Price unknown. Check hosting and service costs with your provider.".into());
+    }
     Ok(lines.join("\n"))
 }
 fn confirm(yes: bool, plan: &Value, view: &mut View) -> Result<()> {
@@ -314,7 +324,7 @@ fn confirm(yes: bool, plan: &Value, view: &mut View) -> Result<()> {
             std::io::stdin().is_terminal(),
             "Review --plan and pass --yes for unattended deployment"
         );
-        if interactive() && !view.guided() {
+        if interactive() && !view.guided() && !plan["capacity"]["monthly_eur_cents"].is_number() {
             eprintln!("Price unknown. Check hosting and service costs before approving.");
         }
         let other = if view.guided() { "Developer" } else { "Guided" };
@@ -351,14 +361,104 @@ fn guided_job_status(id: Uuid, job: &Value) -> String {
         }
         Some("queued") => format!("Deployment {id} is queued. Check again shortly."),
         Some("running") => format!("Deployment {id} is running. Check again shortly."),
+        Some("success") if job["result"]["skipped"] == true => {
+            let commit = |key: &str| {
+                job["result"][key]
+                    .as_str()
+                    .filter(|s| s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+                    .unwrap_or("unknown")
+            };
+            format!(
+                "Deployment {id} skipped. Only independent paths changed in {}. Still serving {}.",
+                commit("candidate"),
+                commit("serving_commit")
+            )
+        }
         Some("success") => format!("Deployment {id} finished without a matching verified receipt."),
         _ => format!("Deployment {id} status is unavailable. Check again shortly."),
     }
 }
 
+#[derive(clap::Args)]
+pub struct Publication {
+    /// Saved source alias matching the deployed app name
+    #[arg(value_parser = publication_alias)]
+    alias: String,
+    /// Trusted operator configuration outside the checkout
+    #[arg(long, global = true, default_value = "/etc/kaien/kaien.toml")]
+    config: PathBuf,
+    #[command(subcommand)]
+    action: PublicationAction,
+}
+
+#[derive(clap::Subcommand)]
+enum PublicationAction {
+    /// Read the current deployment ID, publication state and drain status
+    Status,
+    /// Pause automatic updates. Wait for drained=true before recovery
+    Pause {
+        /// Current deployment ID from status
+        #[arg(long)]
+        expected_deployment: Uuid,
+    },
+    /// Leave the pause. Review and deploy again to authorize automatic updates
+    Resume {
+        /// Current deployment ID from status after recovery
+        #[arg(long)]
+        expected_deployment: Uuid,
+    },
+    /// Clear a deleted app's pause. Requires fresh review before publication
+    ResetUnbound {
+        /// Generation from paused_unbound status
+        #[arg(long)]
+        expected_generation: Uuid,
+    },
+}
+
+fn publication_alias(alias: &str) -> Result<String, String> {
+    if (1..=63).contains(&alias.len())
+        && !alias.starts_with('-')
+        && !alias.ends_with('-')
+        && alias
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    {
+        Ok(alias.to_owned())
+    } else {
+        Err("Expected a single lowercase DNS label".into())
+    }
+}
+
+async fn publication_request(api: &Operator, opts: &Publication) -> Result<Value> {
+    let path = format!("/projects/publication/{}", opts.alias);
+    let body = match opts.action {
+        PublicationAction::Status => return api.get(&path).await,
+        PublicationAction::Pause {
+            expected_deployment,
+        } => json!({"action":"pause","expected_deployment":expected_deployment}),
+        PublicationAction::Resume {
+            expected_deployment,
+        } => json!({"action":"resume","expected_deployment":expected_deployment}),
+        PublicationAction::ResetUnbound {
+            expected_generation,
+        } => json!({"action":"reset_unbound","expected_generation":expected_generation}),
+    };
+    Ok(api.post(&path, body).await?.json().await?)
+}
+
+fn operator_config(path: &std::path::Path) -> Result<KaienConfig> {
+    toml::from_str(&read_file(path, None)?).map_err(|_| anyhow::anyhow!("Invalid operator config"))
+}
+
+pub async fn publication(opts: Publication) -> Result<()> {
+    let cfg = operator_config(&opts.config)?;
+    let result = publication_request(&Operator::with_config(&cfg)?, &opts).await?;
+    println!("{}", serde_json::to_string_pretty(&result)?);
+    Ok(())
+}
+
 pub async fn status(id: Uuid, config: &std::path::Path, preference: Option<View>) -> Result<()> {
-    let cfg: KaienConfig = toml::from_str(&read_file(config, None)?)
-        .map_err(|_| anyhow::anyhow!("Invalid operator config"))?;
+    let cfg = operator_config(config)?;
     let job: Value = Operator::with_config(&cfg)?
         .get(&format!("/projects/jobs/{id}"))
         .await?;
@@ -372,7 +472,10 @@ pub async fn status(id: Uuid, config: &std::path::Path, preference: Option<View>
         println!("{}", describe(&job["result"], view)?);
     } else {
         println!("{}", guided_job_status(id, &job));
-        if let Some(app) = job["app_id"].as_str() {
+        if let Some(app) = job["app_id"]
+            .as_str()
+            .filter(|_| job["status"] != "success" || job["result"]["skipped"] != true)
+        {
             println!("Check readiness and logs in /apps/{app}/deployments before retrying.");
         }
         println!("Full details with kaien project-status {id} --view developer");
@@ -571,7 +674,10 @@ pub async fn run(mut opts: Deploy, preference: Option<View>) -> Result<()> {
         .trim_matches('-')
         .to_string();
 
-    let review = request.review(Some(dir), &derived).await?;
+    let mut review = request.review(Some(dir), &derived).await?;
+    if let Some(spec) = load().ok().and_then(|c| c.capacity) {
+        review.summary["capacity"] = kaien_build::source::analysis::estimate(&spec, 1)?;
+    }
     if !opts.plan {
         if let Err(err) = review.complete() {
             if interactive() && !opts.yes {
@@ -722,6 +828,118 @@ pub async fn run(mut opts: Deploy, preference: Option<View>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use clap::Parser;
+
+    #[test]
+    fn publication_requires_a_safe_alias_and_exact_deployment_for_changes() {
+        for alias in [
+            "",
+            ".",
+            "..",
+            "a/b",
+            "a?b",
+            "a#b",
+            "a%2fb",
+            "a-",
+            &"x".repeat(64),
+        ] {
+            assert!(crate::Cli::try_parse_from(["kaien", "publication", alias, "status"]).is_err());
+        }
+        for action in ["pause", "resume"] {
+            let cmd = ["kaien", "publication", "garden", action];
+            assert!(crate::Cli::try_parse_from(cmd).is_err());
+            assert!(crate::Cli::try_parse_from(
+                cmd.into_iter().chain(["--expected-deployment", "bad"])
+            )
+            .is_err());
+        }
+    }
+
+    #[tokio::test]
+    async fn publication_uses_operator_get_and_conditional_post_without_retry() -> Result<()> {
+        use axum::{
+            http::{HeaderMap, StatusCode},
+            routing::get,
+            Json, Router,
+        };
+        use std::sync::{
+            atomic::{AtomicUsize, Ordering},
+            Arc,
+        };
+
+        let id = Uuid::new_v4();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counter = calls.clone();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let api = Operator::with_config(&KaienConfig {
+            admin_port: listener.local_addr()?.port(),
+            cli_token: "fixture".into(),
+            ..Default::default()
+        })?;
+        let endpoint = get(move |headers: HeaderMap| async move {
+            assert_eq!(headers["x-kaien-cli-token"], "fixture");
+            Json(json!({"state":"watching","deployment_id":id,"drained":true}))
+        })
+        .post(
+            move |headers: HeaderMap, Json(body): Json<Value>| async move {
+                assert_eq!(headers["x-kaien-cli-token"], "fixture");
+                counter.fetch_add(1, Ordering::SeqCst);
+                if body["expected_deployment"] != json!(id)
+                    && body["expected_generation"] != json!(id)
+                {
+                    return Err(StatusCode::CONFLICT);
+                }
+                Ok(Json(body))
+            },
+        );
+        let app = Router::new().route("/api/projects/publication/garden-1", endpoint);
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let parse = |args: &[&str]| -> Result<Publication> {
+            let cli = crate::Cli::try_parse_from(
+                ["kaien", "publication", "garden-1"]
+                    .into_iter()
+                    .chain(args.iter().copied()),
+            )?;
+            let crate::Commands::Publication(opts) = cli.command else {
+                unreachable!()
+            };
+            Ok(opts)
+        };
+        let status = parse(&["status", "--config", "operator.toml"])?;
+        assert_eq!(status.config, PathBuf::from("operator.toml"));
+        assert_eq!(
+            publication_request(&api, &status).await?,
+            json!({"state":"watching","deployment_id":id,"drained":true})
+        );
+        for action in ["pause", "resume"] {
+            let change = parse(&[action, "--expected-deployment", &id.to_string()])?;
+            assert_eq!(
+                publication_request(&api, &change).await?,
+                json!({"action":action,"expected_deployment":id})
+            );
+        }
+        let reset = parse(&["reset-unbound", "--expected-generation", &id.to_string()])?;
+        assert_eq!(
+            publication_request(&api, &reset).await?,
+            json!({"action":"reset_unbound","expected_generation":id})
+        );
+        assert!(parse(&["reset-unbound"]).is_err());
+        assert!(parse(&["reset-unbound", "--expected-deployment", &id.to_string()]).is_err());
+        let stale = parse(&[
+            "pause",
+            "--expected-deployment",
+            &Uuid::new_v4().to_string(),
+        ])?;
+        assert!(publication_request(&api, &stale)
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("409"));
+        assert_eq!(calls.load(Ordering::SeqCst), 4);
+        server.abort();
+        Ok(())
+    }
+
     #[test]
     fn guided_job_messages_explain_failures_and_unverified_results() {
         let id = Uuid::nil();
@@ -737,6 +955,13 @@ mod tests {
                 guided_job_status(id, &json!({"status":state})).contains(&format!("is {state}."))
             );
         }
+        let candidate = "a".repeat(40);
+        let serving = "b".repeat(40);
+        let mut skipped = json!({"status":"success","result":{"skipped":true,"candidate":candidate,"serving_commit":serving}});
+        let message = guided_job_status(id, &skipped);
+        assert!(message.contains(&format!("changed in {candidate}. Still serving {serving}.")));
+        skipped["result"]["candidate"] = json!("untrusted\ninput");
+        assert!(!guided_job_status(id, &skipped).contains("untrusted"));
         assert!(guided_job_status(id, &Value::Null).contains("unavailable"));
     }
 
@@ -798,6 +1023,7 @@ mod tests {
             ("awaiting_approval", "Awaiting approval"),
             ("watching", "Watching published main"),
             ("deploying", "Deploying published main"),
+            ("unchanged", "No deployment needed"),
             ("review_required", "Review required"),
             ("unavailable", "unavailable"),
             ("hidden", "unavailable"),

@@ -4,7 +4,22 @@ kaien is designed to be driven by an agent over MCP rather than by editing files
 on the box or opening an SSH session. Provisioning, deploying and configuring an
 app are all tools; the control plane is the MCP surface.
 
-## Setting up an agent
+## Start with a private preview
+
+Copy this into an agent already connected to an isolated staging controller.
+
+> Set up Kaien for this project. Read https://kaien.dev/get-started.md and prepare a private preview of the reviewed commit. Stop for human review.
+
+See the [offline preview skill](../agent-skills/kaien-preview.md).
+Grant only `preview_inspect`, `preview_create`, `preview_verify` and
+`promotion_request`. Give the agent the trusted source alias and the full
+reviewed commit. It must stop if either differs from the preview result.
+On 0.10.0, [inspect the repository](planning.md) with `kaien analyze .`
+before selecting a build context. This local scan cannot establish which
+commit a reviewer approved.
+The wider deployment credentials below are unnecessary for previews.
+
+## Setting up a deployment agent
 
 ```bash
 kaien auth add-agent claude --can create_app,deploy,set_env

@@ -2,7 +2,23 @@
 
 Notable changes to kaien. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning is [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [0.10.0]
+
+- Set up a preview agent with limited permissions. Approval and execution
+  remain separate from staging.
+- Analyze a checkout offline and estimate host count and cost from explicit
+  resource allocations. Review hints before granting service access.
+- Skip independent changes in Dengel Git and GitHub automatic builds when a
+  signed serving receipt and declared dependency graph establish the match.
+  A skip leaves the previous revision serving.
+- Let opted-in, local, stateless HTTP containers sleep. Wake on demand, wait
+  for readiness and preserve the serving route through replacement. Workers,
+  databases, mounted volumes and remote apps stay outside this policy.
+- Drain active requests during cutover and recovery. Include controller
+  backup tools and a restore drill for publication state. Back up workload
+  data separately before upgrading from 0.9.0.
+
+### Since the original 0.9.0 release
 
 - Add a [verified installer](docs/installation.md) and an interactive
   [first deployment](README.md#quick-start) for Ubuntu 24.04 and Debian 12.

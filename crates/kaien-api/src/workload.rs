@@ -238,6 +238,15 @@ impl Request {
             .keys()
             .chain(services.iter().map(|s| &s.variable))
             .collect();
+        if let Some(dir) = root.map(Path::to_owned) {
+            // Hints never change the workload, authorize an input or break a valid plan.
+            if let Ok(Ok(hints)) =
+                tokio::task::spawn_blocking(move || kaien_build::source::analysis::analyze(&dir))
+                    .await
+            {
+                plan["analysis"] = hints;
+            }
+        }
         plan["name"] = json!(name);
         plan["domain"] = json!(domain);
         plan["port"] = json!(port);

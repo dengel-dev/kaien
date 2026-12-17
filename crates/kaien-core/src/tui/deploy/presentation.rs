@@ -109,10 +109,20 @@ impl Review {
         } else if !missing_services {
             guided += "No service changes requested.\n";
         }
-        // The plan contract has no quote or currency field.
-        guided += "Cost unknown. Check your provider.\n";
+        for key in ["analysis", "capacity"] {
+            if let Some(line) = plan[key]["summary"].as_str() {
+                guided += &format!("{}\n", clean(line));
+            }
+        }
+        let mut developer = super::summary(plan);
+        if plan["capacity"]["monthly_eur_cents"].is_number() {
+            guided += "Estimate only. Check service and provider charges.\n";
+            developer += "Estimate only. Check service and provider charges.\n";
+        } else {
+            guided += "Cost unknown. Check your provider.\n";
+            developer += "Cost             Unknown\n";
+        }
         guided += &form.custom();
-        let developer = super::summary(plan) + "Cost             Unknown\n";
         Self {
             guided,
             developer,

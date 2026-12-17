@@ -1,5 +1,6 @@
 //! Read an exact Git tree into a fresh private directory without checking out
 //! filters, hooks, user configuration, submodules or untracked working files.
+mod impact;
 mod published;
 use anyhow::{bail, ensure, Context, Result};
 use git2::{Cred, FetchOptions, RemoteCallbacks, RemoteRedirect, Repository, Tree};
@@ -112,6 +113,7 @@ pub fn direct(
         _ => bail!("Choose dengel or github"),
     };
     let src = GitSource {
+        impact: None,
         repository: format!("{origin}{owner}/{name}.git"),
         branch,
         subdirectory: subdirectory.unwrap_or_else(|| ".".into()),
@@ -305,6 +307,14 @@ fn checkout(src: GitSource) -> Result<Checkout> {
     Limits::default().export(&repo, &selected, root.path(), 0)?;
     identity["commit"] = json!(commit.id().to_string());
     identity["tree"] = json!(tree.id().to_string());
+    if let Some(graph) = &src.impact {
+        identity["impact"] = if src.env_file.is_some() {
+            json!({"fallback":"external inputs"})
+        } else {
+            impact::fingerprint(&repo, &tree, &src.subdirectory, graph)
+                .unwrap_or_else(|_| json!({"fallback":"unresolved dependencies"}))
+        };
+    }
     identity["selected_tree"] = json!(selected.id().to_string());
     Ok(Checkout { root, identity })
 }

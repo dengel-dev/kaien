@@ -11,7 +11,7 @@ including the service environment. This example has a Dockerfile and skips
 Railpack. Clone the reviewed version as the service operator.
 
 ```sh
-sudo git clone --depth 1 --branch v0.9.0 https://github.com/dengel-dev/kaien.git /srv/reviewed
+sudo git clone --depth 1 --branch v0.10.0 https://github.com/dengel-dev/kaien.git /srv/reviewed
 sudo git -C /srv/reviewed switch -c main
 sudo git -C /srv/reviewed rev-parse HEAD
 ```
@@ -42,7 +42,7 @@ sudo systemctl restart kaien
 
 ## Connect from a workstation
 
-Kaien 0.9.0 uses SSE with a bearer-authenticated message endpoint. Its
+Kaien 0.10.0 uses SSE with a bearer-authenticated message endpoint. Its
 loopback MCP listener presents `default.crt`, even when the dashboard
 has a public certificate. From a trusted checkout on the workstation,
 replace `vps` with the SSH alias of the controller. Verify its SSH host key.

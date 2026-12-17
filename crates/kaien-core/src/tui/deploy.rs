@@ -142,6 +142,11 @@ fn git_summary(git: &Value) -> String {
 // metadata, names of required inputs and the exact service approvals.
 fn summary(value: &Value) -> String {
     let mut text = git_summary(&value["git"]);
+    for key in ["analysis", "capacity"] {
+        if let Some(line) = value[key]["summary"].as_str() {
+            text.push_str(&format!("{}\n", clean(line)));
+        }
+    }
     for (field, label) in [
         ("missing_env", "Missing inputs"),
         ("missing_services", "Missing services"),

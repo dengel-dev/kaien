@@ -15,8 +15,26 @@ PASSPHRASE_FILE="${KAIEN_BACKUP_PASSPHRASE_FILE:-/etc/kaien/backup.passphrase}"
 KAIEN_BIN="${KAIEN_BIN:-/usr/local/bin/kaien}"
 
 export LC_ALL=C
-archives=("$BACKUP_DIR"/kaien-????????T??????Z.tar.gz.gpg)
-LATEST="${archives[-1]}"
+mode=restore
+destination=
+LATEST=
+while (( $# )); do
+  case "$1" in
+    --legacy-check-only) mode=legacy ;;
+    --extract-to) destination="${2:?expected new directory}"; shift ;;
+    --archive) LATEST="${2:?expected archive path}"; shift ;;
+    *) echo "Unknown restore option" >&2; exit 1 ;;
+  esac
+  shift
+done
+if [[ "$mode" == legacy && -n "$destination" ]]; then
+  echo "Legacy archives are inspection only" >&2
+  exit 1
+fi
+if [[ -z "$LATEST" ]]; then
+  archives=("$BACKUP_DIR"/kaien-????????T??????Z.tar.gz.gpg)
+  LATEST="${archives[-1]}"
+fi
 if [[ ! -f "$LATEST" ]]; then
   echo "kaien-restore-drill: FAIL — no backups found in $BACKUP_DIR" >&2
   exit 1
@@ -26,8 +44,8 @@ echo "kaien-restore-drill: testing $LATEST"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-gpg --batch --pinentry-mode loopback --decrypt --passphrase-file "$PASSPHRASE_FILE" "$LATEST" 2>/dev/null |
-  tar -C "$WORK" -xzf -
+gpg --batch --pinentry-mode loopback --decrypt --passphrase-file "$PASSPHRASE_FILE" -- "$LATEST" > "$WORK/archive.tar.gz"
+python3 -I "$(dirname "$0")/kaien-publication-backup.py" "$mode" "$WORK/archive.tar.gz" "$WORK"
 
 fail() {
   echo "kaien-restore-drill: FAIL — $1" >&2
@@ -53,7 +71,7 @@ fi
 
 has_receipts="$(sqlite3 "$WORK/var/kaien.db" 'SELECT EXISTS(SELECT 1 FROM deployment_receipts)')"
 if [[ "$has_receipts" == 1 ]]; then
-  [[ -f "$WORK/var/receipt.key" && "$(wc -c <"$WORK/var/receipt.key")" == 32 ]] ||
+  [[ -f "$WORK/var/receipt.key" && "$(wc -c <"$WORK/var/receipt.key")" -eq 32 ]] ||
     fail "missing or invalid signing key for existing receipts"
 fi
 
@@ -67,4 +85,12 @@ if [[ $(sqlite3 "$WORK/var/kaien.db" "SELECT count(*) FROM sqlite_master WHERE t
   done < "$WORK/snapshots"
 fi
 
+if [[ "$mode" == legacy ]]; then
+  echo "Legacy inspection only. Publication consent is unknown. Do not start a watcher."
+  exit 0
+fi
+if [[ -n "$destination" ]]; then
+  mkdir -m 700 -- "$destination"
+  cp -Rp "$WORK/etc" "$WORK/var" "$destination/"
+fi
 echo "kaien-restore-drill: PASS — $LATEST restores cleanly"

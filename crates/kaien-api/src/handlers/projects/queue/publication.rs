@@ -6,7 +6,7 @@ use kaien_state::models::GitSource;
 use std::{
     fs,
     io::{ErrorKind, Write},
-    os::unix::fs::OpenOptionsExt,
+    os::unix::fs::{OpenOptionsExt, PermissionsExt},
     path::PathBuf,
 };
 
@@ -17,7 +17,10 @@ pub(super) fn enabled(src: &GitSource) -> bool {
 // An attempt only suppresses repeats. It never grants authority. A fresh
 // manual deployment creates a different baseline, so it can explicitly retry.
 #[derive(serde::Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Attempt {
+    #[serde(default)]
+    independent: bool,
     baseline: Uuid,
     commit: String,
     job: Uuid,
@@ -31,12 +34,91 @@ fn path(state: &AppState, name: &str) -> PathBuf {
         .join(format!("{:x}.json", Sha256::digest(name.as_bytes())))
 }
 
-fn last(state: &AppState, name: &str) -> Result<Option<Attempt>> {
-    match fs::read(path(state, name)) {
-        Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes)?)),
-        Err(err) if err.kind() == ErrorKind::NotFound => Ok(None),
-        Err(err) => Err(err.into()),
+// Only never-indexed records may be absent on legacy installations.
+fn read_record<T: serde::de::DeserializeOwned>(
+    state: &AppState,
+    file: PathBuf,
+) -> Result<Option<T>> {
+    let dir = file.parent().context("Missing publication directory")?;
+    let key = file
+        .strip_prefix(&state.config.data_dir)?
+        .to_str()
+        .context("Invalid record path")?;
+    let digest = state.db.publication_digest(key)?;
+    for (path, directory) in [(dir, true), (file.as_path(), false)] {
+        match fs::symlink_metadata(path) {
+            Ok(m) => ensure!(
+                if directory { m.is_dir() } else { m.is_file() },
+                "Invalid publication path"
+            ),
+            Err(e) if e.kind() == ErrorKind::NotFound && digest.is_none() => return Ok(None),
+            Err(e) => return Err(e.into()),
+        }
     }
+    let bytes = fs::read(&file)?;
+    let actual = format!("{:x}", Sha256::digest(&bytes));
+    if let Some(ref expected) = digest {
+        ensure!(&actual == expected, "Publication record changed");
+    }
+    let value = serde_json::from_slice(&bytes)?;
+    if digest.is_none() {
+        // Pin a valid pre-upgrade file the first time we see it. Never
+        // overwrite a digest recorded by a racing writer.
+        state.db.index_legacy_publication(key, &actual)?;
+    }
+    Ok(Some(value))
+}
+
+fn write_record(
+    state: &AppState,
+    dst: PathBuf,
+    record: &impl serde::Serialize,
+    reset: Option<(&str, Uuid)>,
+) -> Result<()> {
+    let parent = dst.parent().context("Missing publication directory")?;
+    fs::create_dir_all(parent)?;
+    ensure!(
+        fs::symlink_metadata(parent)?.is_dir(),
+        "Invalid publication directory"
+    );
+    fs::set_permissions(parent, fs::Permissions::from_mode(0o700))?;
+    let key = dst
+        .strip_prefix(&state.config.data_dir)?
+        .to_str()
+        .context("Invalid record path")?;
+    let bytes = serde_json::to_vec(record)?;
+    let digest = format!("{:x}", Sha256::digest(&bytes));
+    let tmp = dst.with_extension(Uuid::new_v4().to_string());
+    let mut file = fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .mode(0o600)
+        .open(&tmp)?;
+    let result = state
+        .db
+        .write_publication_record(key, &digest, reset.map(|r| r.0), || {
+            if let Some((_, generation)) = reset {
+                let prior: Gate = serde_json::from_slice(&fs::read(&dst)?)?;
+                ensure!(
+                    prior.paused && prior.generation == generation,
+                    "Pause changed"
+                );
+            }
+            file.write_all(&bytes)?;
+            file.sync_all()?;
+            fs::rename(&tmp, &dst)?;
+            fs::File::open(parent)?.sync_all()?;
+            fs::File::open(&state.config.data_dir)?.sync_all()?;
+            Ok(())
+        });
+    if result.is_err() {
+        let _ = fs::remove_file(tmp);
+    }
+    result
+}
+
+fn last(state: &AppState, name: &str) -> Result<Option<Attempt>> {
+    read_record(state, path(state, name))
 }
 
 // Save after fetching the exact revision but before any build or mutation.
@@ -49,31 +131,37 @@ pub(super) fn record(
     commit: &str,
     job: Uuid,
 ) -> Result<()> {
-    let dst = path(state, name);
-    let parent = dst
-        .parent()
-        .context("Missing publication state directory")?;
-    fs::create_dir_all(parent)?;
-    let tmp = dst.with_extension(job.to_string());
-    let mut file = fs::OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .mode(0o600)
-        .open(&tmp)?;
-    let result = (|| -> Result<()> {
-        file.write_all(&serde_json::to_vec(&Attempt {
+    persist(state, name, baseline, commit, job, false)
+}
+pub(super) fn record_skip(
+    state: &AppState,
+    name: &str,
+    baseline: Uuid,
+    commit: &str,
+    job: Uuid,
+) -> Result<()> {
+    persist(state, name, baseline, commit, job, true)
+}
+fn persist(
+    state: &AppState,
+    name: &str,
+    baseline: Uuid,
+    commit: &str,
+    job: Uuid,
+    independent: bool,
+) -> Result<()> {
+    write_record(
+        state,
+        path(state, name),
+        &Attempt {
+            independent,
             baseline,
             commit: commit.into(),
             job,
-        })?)?;
-        file.sync_all()?;
-        fs::rename(&tmp, &dst)?;
-        Ok(())
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(tmp);
-    }
-    result.context("Cannot persist publication attempt")
+        },
+        None,
+    )
+    .context("Cannot persist publication attempt")
 }
 
 fn approval(state: &AppState, name: &str, src: &GitSource) -> Result<(Uuid, Value)> {
@@ -85,7 +173,7 @@ fn approval(state: &AppState, name: &str, src: &GitSource) -> Result<(Uuid, Valu
     let current = lookup(state, name)?;
     let policy = push::approved(state, name, &current)?;
     ensure!(
-        policy["git"]["policy_hash"] == policy_hash(src)?
+        policy["git"]["policy_hash"] == effective_hash(state, name, src)?
             && policy["git"]["repository"] == src.repository,
         "Source changed. Review manually"
     );
@@ -121,7 +209,11 @@ pub(super) fn status(state: &AppState, name: &str, src: &GitSource, actor: &Acto
     };
     if let Some(prev) = attempt {
         if prev.baseline == baseline {
-            report["state"] = json!("review_required");
+            report["state"] = json!(if prev.independent {
+                "unchanged"
+            } else {
+                "review_required"
+            });
             report["commit"] = json!(prev.commit);
         }
         if operator
@@ -173,8 +265,7 @@ async fn check_once(state: &AppState, name: &str, src: &GitSource) -> Result<()>
         commit: tip.clone(),
         job,
     };
-    push::enqueue(state, name.to_owned(), &policy, actor)
-        .map_err(|_| anyhow::anyhow!("Deployment queue busy"))?;
+    admit(state, name, &policy, actor)?;
     tracing::info!(source=name,%job,commit=tip,"Queued published Dengel Git revision");
     Ok(())
 }
@@ -206,6 +297,229 @@ pub async fn watch(state: AppState) {
             })
             .await;
     }
+}
+
+// The pause and the consent generation are one durable record. A missing
+// record preserves the exact policy digest used before this feature.
+#[derive(Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct Gate {
+    paused: bool,
+    generation: Uuid,
+}
+
+fn control_path(state: &AppState, name: &str) -> PathBuf {
+    state
+        .config
+        .data_dir
+        .join("publication-control")
+        .join(format!("{:x}.json", Sha256::digest(name.as_bytes())))
+}
+
+fn gate(state: &AppState, name: &str) -> Result<Option<Gate>> {
+    read_record(state, control_path(state, name))
+}
+
+fn save_gate(state: &AppState, name: &str, paused: bool, reset: Option<Uuid>) -> Result<()> {
+    write_record(
+        state,
+        control_path(state, name),
+        &Gate {
+            paused,
+            generation: Uuid::new_v4(),
+        },
+        reset.map(|id| (name, id)),
+    )
+}
+
+pub(super) fn effective_hash(state: &AppState, name: &str, src: &GitSource) -> Result<String> {
+    if enabled(src) {
+        if let Some(g) = gate(state, name)? {
+            ensure!(!g.paused, "Publication paused for recovery");
+            let bytes = serde_json::to_vec(&(src, g.generation))?;
+            return Ok(format!("sha256:{:x}", Sha256::digest(bytes)));
+        }
+    }
+    policy_hash(src)
+}
+
+fn drained(state: &AppState, name: &str, current: &Value) -> Result<bool> {
+    if state.projects.pushes.contains_key(name) {
+        return Ok(false);
+    }
+    let app: Uuid = serde_json::from_value(current["app_id"].clone())?;
+    Ok(!kaien_orchestrator::deploy::app_busy(app)
+        && !state
+            .db
+            .list_deployments_summary(app)?
+            .iter()
+            .any(|d| d.status == kaien_state::DeployStatus::Running)
+        // A writer may have finished between the first lookup and this
+        // drain check. Never certify the old serving ID in that case.
+        && lookup(state, name)? == *current)
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Control {
+    Pause { expected_deployment: Uuid },
+    Resume { expected_deployment: Uuid },
+    ResetUnbound { expected_generation: Uuid },
+}
+
+fn control(state: &AppState, name: &str, actor: &Actor, input: Option<Control>) -> Result<Value> {
+    ensure!(
+        matches!(actor, Actor::Cli | Actor::Session(_)),
+        "Operator required"
+    );
+    let src = state
+        .config
+        .git_sources
+        .get(name)
+        .filter(|s| enabled(s))
+        .context("Not a watched Dengel source")?;
+    ensure!(
+        !state.config.project_sources.contains_key(name),
+        "Ambiguous source"
+    );
+    let _guard = state.projects.admission.entry(name.to_owned()).or_default();
+    let current = lookup(state, name)?;
+    let marker = gate(state, name)?;
+    if current.get("app_id").is_none() {
+        let idle = !state.projects.pushes.contains_key(name);
+        let paused = marker.filter(|g| g.paused);
+        match input {
+            Some(Control::ResetUnbound {
+                expected_generation,
+            }) => {
+                ensure!(
+                    idle && paused.is_some_and(|g| g.generation == expected_generation),
+                    "Pause changed or writers active. Refresh status"
+                );
+                save_gate(state, name, false, Some(expected_generation))?;
+                tracing::info!(
+                    source = name,
+                    "Reset unbound publication. Fresh approval required"
+                );
+            }
+            Some(_) => anyhow::bail!("Alias is unbound"),
+            None => {
+                if let Some(g) = paused {
+                    return Ok(
+                        json!({"state":"paused_unbound","generation":g.generation,"deployment_id":null,"drained":idle}),
+                    );
+                }
+            }
+        }
+        return Ok(json!({"state":"awaiting_approval","deployment_id":null,"drained":idle}));
+    }
+    let id: Uuid = serde_json::from_value(current["deployment_id"].clone())?;
+    let mut paused = marker.is_some_and(|g| g.paused);
+    if let Some(req) = input {
+        let (pause, expected) = match req {
+            Control::Pause {
+                expected_deployment,
+            } => (true, expected_deployment),
+            Control::Resume {
+                expected_deployment,
+            } => (false, expected_deployment),
+            Control::ResetUnbound { .. } => anyhow::bail!("Alias is bound"),
+        };
+        ensure!(id == expected, "Deployment changed. Refresh status");
+        if !pause {
+            ensure!(
+                paused && drained(state, name, &current)?,
+                "Pause and drain writers first"
+            );
+            let app = serde_json::from_value(current["app_id"].clone())?;
+            ensure!(
+                apps::verify_app_receipt(state, app, id)?.is_some_and(|r| r["verified"] == true),
+                "Verified receipt required"
+            );
+        }
+        if pause != paused {
+            save_gate(state, name, pause, None)?;
+            paused = pause;
+            tracing::info!(source=name,%id,paused,"Dengel publication control changed");
+        }
+    }
+    let idle = drained(state, name, &current)?;
+    let mode = if paused {
+        json!(if idle { "paused" } else { "draining" })
+    } else {
+        status(state, name, src, actor)["state"].clone()
+    };
+    Ok(json!({"state":mode,"deployment_id":id,"drained":idle}))
+}
+
+fn respond_control(s: &AppState, name: &str, a: &Actor, input: Option<Control>) -> Response {
+    if !matches!(a, Actor::Cli | Actor::Session(_)) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    match control(s, name, a, input) {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => {
+            tracing::warn!(error=%e,"Publication control refused");
+            (StatusCode::CONFLICT,"Cannot change or inspect publication. Check source, current deployment and active writers.").into_response()
+        }
+    }
+}
+pub async fn show(
+    State(s): State<AppState>,
+    Path(name): Path<String>,
+    Extension(a): Extension<Actor>,
+) -> Response {
+    respond_control(&s, &name, &a, None)
+}
+pub async fn update(
+    State(s): State<AppState>,
+    Path(name): Path<String>,
+    Extension(a): Extension<Actor>,
+    Json(input): Json<Control>,
+) -> Response {
+    respond_control(&s, &name, &a, Some(input))
+}
+
+pub(super) fn project_status(
+    state: &AppState,
+    name: &str,
+    src: &GitSource,
+    actor: &Actor,
+    item: &mut Value,
+) -> Result<()> {
+    let _guard = state.projects.admission.entry(name.to_owned()).or_default();
+    if gate(state, name)?.is_some_and(|g| g.paused) {
+        let idle = drained(state, name, &lookup(state, name)?)?;
+        item["recovery"] = json!({"state":if idle {"paused"}else{"draining"},"drained":idle});
+        if idle {
+            // The hosted panel accepts a manual source only without a watcher.
+            item["git"]["auto_deploy"] = json!(false);
+        } else {
+            item["publication"] = json!({"state":"deploying"});
+        }
+    } else {
+        item["publication"] = status(state, name, src, actor);
+    }
+    Ok(())
+}
+
+// The network lookup may have started before a pause, resume or rollback.
+// Revalidate under the same short lock that closes writer admission.
+fn admit(state: &AppState, name: &str, policy: &Value, actor: Actor) -> Result<()> {
+    let _guard = state.projects.admission.entry(name.to_owned()).or_default();
+    let src = state
+        .config
+        .git_sources
+        .get(name)
+        .context("Unknown source")?;
+    let (id, latest) = approval(state, name, src)?;
+    ensure!(
+        matches!(&actor,Actor::Publication{baseline,..} if *baseline==id) && latest == *policy,
+        "Publication approval changed"
+    );
+    push::enqueue(state, name.to_owned(), policy, actor)
+        .map_err(|_| anyhow::anyhow!("Deployment queue busy"))?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -268,6 +582,210 @@ mod tests {
         }
         state.db.save_receipt(&receipt).unwrap();
         id
+    }
+
+    // Run on a disposable controller with the backup dependencies installed.
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "requires backup scripts, root and KAIEN_BIN"]
+    async fn encrypted_publication_round_trip() -> Result<()> {
+        use std::process::Command;
+        let h = fixture();
+        let s = &h.state;
+        let src = &s.config.git_sources["demo"];
+        let id = register(s, true, true);
+        let job = Uuid::new_v4();
+        approval(s, "demo", src)?;
+        record(s, "demo", id, &"c".repeat(40), job)?;
+        control(
+            s,
+            "demo",
+            &Actor::Cli,
+            Some(Control::Pause {
+                expected_deployment: id,
+            }),
+        )?;
+        let generation = gate(s, "demo")?.unwrap().generation;
+
+        let root = &s.config.data_dir;
+        let staged = root.join("restored");
+        let gpg = tempfile::tempdir_in("/tmp")?;
+        fs::set_permissions(gpg.path(), fs::Permissions::from_mode(0o700))?;
+        let config = include_str!("../../../../../../kaien.example.toml").replace(
+            "a_very_long_random_hex_string_generate_me",
+            &s.config.encryption_key,
+        );
+        fs::write(root.join("kaien.toml"), config)?;
+        // The API harness uses test.db. Take a consistent live copy under the
+        // installed name, including any WAL pages.
+        ensure!(Command::new("sqlite3")
+            .current_dir(root)
+            .args(["test.db", ".backup kaien.db"])
+            .status()?
+            .success());
+        let scripts = std::env::var_os("KAIEN_TEST_SCRIPTS")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../scripts"));
+        let run = |script: &str| {
+            let mut cmd = Command::new("bash");
+            cmd.arg(scripts.join(script))
+                .current_dir(root)
+                .env("GNUPGHOME", gpg.path())
+                .env("KAIEN_ETC", root)
+                .env("KAIEN_VAR", root)
+                .env("KAIEN_BACKUP_DIR", root.join("archives"))
+                .env("KAIEN_BACKUP_PASSPHRASE_FILE", root.join("passphrase"))
+                .env_remove("KAIEN_BACKUP_REMOTE");
+            cmd
+        };
+        ensure!(run("kaien-backup.sh").status()?.success(), "backup failed");
+        ensure!(
+            run("kaien-restore-drill.sh")
+                .arg("--extract-to")
+                .arg(&staged)
+                .status()?
+                .success(),
+            "restore failed"
+        );
+        let mut restored = s.clone();
+        restored.projects = Default::default();
+        std::sync::Arc::make_mut(&mut restored.config).data_dir = staged.join("var");
+        restored.db = kaien_state::StateStore::open(staged.join("var/kaien.db"))?;
+        for file in [path(&restored, "demo"), control_path(&restored, "demo")] {
+            assert_eq!(fs::metadata(&file)?.permissions().mode() & 0o777, 0o600);
+            assert_eq!(
+                fs::metadata(file.parent().unwrap())?.permissions().mode() & 0o777,
+                0o700
+            );
+        }
+        assert_eq!(
+            control(&restored, "demo", &Actor::Cli, None)?["state"],
+            "paused"
+        );
+        assert_eq!(gate(&restored, "demo")?.unwrap().generation, generation);
+        assert_eq!(last(&restored, "demo")?.unwrap().job, job);
+        assert!(approval(&restored, "demo", src).is_err());
+        check_once(&restored, "demo", src).await?;
+        assert!(restored.projects.jobs.is_empty());
+        assert_eq!(
+            control(
+                &restored,
+                "demo",
+                &Actor::Cli,
+                Some(Control::Resume {
+                    expected_deployment: id
+                })
+            )?["state"],
+            "awaiting_approval"
+        );
+        assert!(approval(&restored, "demo", src).is_err());
+        assert_eq!(control(s, "demo", &Actor::Cli, None)?["state"], "paused");
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn deleted_alias_requires_operator_and_exact_unbound_generation() {
+        let h = fixture();
+        let s = &h.state;
+        let src = &s.config.git_sources["demo"];
+        let id = register(s, true, true);
+        let cli = |input| control(s, "demo", &Actor::Cli, input);
+        let pause = |id: Uuid| {
+            Some(
+                serde_json::from_value(json!({"action":"pause","expected_deployment":id})).unwrap(),
+            )
+        };
+        cli(pause(id)).unwrap();
+        let delete = || {
+            s.db.delete_app(s.db.get_app_by_name("demo").unwrap().unwrap().id)
+                .unwrap()
+        };
+        delete();
+        let report = cli(None).unwrap();
+        assert_eq!(report["state"], "paused_unbound");
+        let generation: Uuid = serde_json::from_value(report["generation"].clone()).unwrap();
+        let reset = |expected: Uuid| {
+            Some(
+                serde_json::from_value(
+                    json!({"action":"reset_unbound","expected_generation":expected}),
+                )
+                .unwrap(),
+            )
+        };
+        assert!(serde_json::from_value::<Control>(json!({"action":"reset_unbound","expected_generation":generation,"expected_deployment":id})).is_err());
+        assert!(cli(pause(id)).is_err());
+        assert!(cli(reset(Uuid::new_v4())).is_err());
+        assert!(control(s, "demo", &Actor::Push("fake".into()), reset(generation)).is_err());
+        s.projects.pushes.insert("demo".into(), Uuid::new_v4());
+        assert!(cli(reset(generation)).is_err());
+        s.projects.pushes.remove("demo");
+        let replacement = register(s, true, true);
+        assert!(cli(reset(generation)).is_err());
+        // Simulate a registration winning the race after the handler lookup.
+        assert!(save_gate(s, "demo", false, Some(generation)).is_err());
+        assert_eq!(cli(None).unwrap()["deployment_id"], json!(replacement));
+        assert!(approval(s, "demo", src).is_err());
+        delete();
+        assert_eq!(
+            cli(reset(generation)).unwrap()["state"],
+            "awaiting_approval"
+        );
+        assert!(cli(reset(generation)).is_err());
+        assert_ne!(
+            effective_hash(s, "demo", src).unwrap(),
+            policy_hash(src).unwrap()
+        );
+        assert_eq!(
+            effective_hash(s, "other", src).unwrap(),
+            policy_hash(src).unwrap()
+        );
+        let next = register(s, true, true);
+        assert!(approval(s, "demo", src).is_err());
+        cli(pause(next)).unwrap();
+        delete();
+        assert!(cli(reset(generation)).is_err());
+        assert_eq!(cli(None).unwrap()["state"], "paused_unbound");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn pre_upgrade_pause_is_pinned_before_reuse() -> Result<()> {
+        let h = fixture();
+        let s = &h.state;
+        register(s, true, true);
+        let file = control_path(s, "demo");
+        fs::create_dir(file.parent().unwrap())?;
+        fs::write(
+            &file,
+            serde_json::to_vec(&Gate {
+                paused: true,
+                generation: Uuid::new_v4(),
+            })?,
+        )?;
+        assert_eq!(control(s, "demo", &Actor::Cli, None)?["state"], "paused");
+        fs::remove_file(file)?;
+        assert!(approval(s, "demo", &s.config.git_sources["demo"]).is_err());
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn missing_publication_records_do_not_restore_legacy_consent() {
+        let h = fixture();
+        let s = &h.state;
+        let id = register(s, true, true);
+        let src = &s.config.git_sources["demo"];
+        record(s, "demo", id, &"a".repeat(40), Uuid::new_v4()).unwrap();
+        fs::remove_file(path(s, "demo")).unwrap();
+        assert!(last(s, "demo").is_err());
+        let pause =
+            serde_json::from_value(json!({"action":"pause","expected_deployment":id})).unwrap();
+        control(s, "demo", &Actor::Cli, Some(pause)).unwrap();
+        let file = control_path(s, "demo");
+        let mut changed: Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        changed["paused"] = json!(false);
+        fs::write(&file, serde_json::to_vec(&changed).unwrap()).unwrap();
+        assert!(gate(s, "demo").is_err());
+        fs::remove_file(file).unwrap();
+        assert!(approval(s, "demo", src).is_err());
+        assert!(effective_hash(s, "demo", src).is_err());
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -346,6 +864,10 @@ mod tests {
         let resumed = status(state, "demo", src, &agent);
         assert_eq!(resumed["state"], "review_required");
         assert_eq!(resumed["serving_commit"], "b".repeat(40));
+        record_skip(state, "demo", baseline, &commit, job).unwrap();
+        let skipped = status(state, "demo", src, &agent);
+        assert_eq!(skipped["state"], "unchanged");
+        assert_eq!(skipped["serving_commit"], "b".repeat(40));
         let prior = last(state, "demo").unwrap();
         let served = json!("b".repeat(40));
         assert!(!needs_update(baseline, &served, &commit, prior.as_ref()));
@@ -373,5 +895,130 @@ mod tests {
             status(state, "demo", src, &Actor::Cli)["state"],
             "unavailable"
         );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn pause_drains_queued_work_survives_reload_and_revokes_prior_approval() {
+        let h = fixture();
+        let s = &h.state;
+        let name = "demo";
+        let src = &s.config.git_sources[name];
+        let id = register(s, true, true);
+        let old = approval(s, name, src).unwrap().1;
+        let pause = |expected_deployment| {
+            Some(Control::Pause {
+                expected_deployment,
+            })
+        };
+        let resume = |expected_deployment| {
+            Some(Control::Resume {
+                expected_deployment,
+            })
+        };
+        let cli = |input| control(s, name, &Actor::Cli, input);
+        assert!(cli(pause(Uuid::new_v4())).is_err());
+        assert!(control(s, name, &Actor::Push("fake".into()), pause(id)).is_err());
+        assert_eq!(cli(None).unwrap()["state"], "watching");
+        s.projects.pushes.insert(name.into(), Uuid::new_v4());
+        assert_eq!(cli(pause(id)).unwrap()["state"], "draining");
+        assert!(cli(resume(id)).is_err());
+        assert_eq!(
+            sources(s, &Actor::Cli).unwrap()["sources"][0]["git"]["auto_deploy"],
+            true
+        );
+        s.projects.pushes.remove(name);
+        assert_eq!(cli(None).unwrap()["state"], "paused");
+        let projected = &sources(s, &Actor::Cli).unwrap()["sources"][0];
+        assert_eq!(projected["git"]["auto_deploy"], false);
+        assert!(projected.get("publication").is_none());
+        let mut reboot = s.clone();
+        reboot.projects = Default::default();
+        assert_eq!(
+            control(&reboot, name, &Actor::Cli, None).unwrap()["state"],
+            "paused"
+        );
+        assert!(approval(s, name, src).is_err());
+        assert!(check_once(s, name, src).await.is_ok());
+        let actor = Actor::Publication {
+            baseline: id,
+            commit: "c".repeat(40),
+            job: Uuid::new_v4(),
+        };
+        assert!(admit(s, name, &old, actor.clone()).is_err());
+        assert!(cli(resume(Uuid::new_v4())).is_err());
+        assert_eq!(cli(resume(id)).unwrap()["state"], "awaiting_approval");
+        assert!(admit(s, name, &old, actor).is_err());
+        assert!(s.projects.jobs.is_empty());
+        assert_ne!(
+            old["git"]["policy_hash"],
+            effective_hash(s, name, src).unwrap()
+        );
+        assert!(approval(s, name, src).is_err());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn idle_queue_does_not_hide_an_active_app_writer() {
+        let h = fixture();
+        let s = &h.state;
+        let id = register(s, true, true);
+        let app = serde_json::from_value(lookup(s, "demo").unwrap()["app_id"].clone()).unwrap();
+        let writer = kaien_orchestrator::deploy::lock_app(app).await;
+        let change = |action| control(s, "demo", &Actor::Cli, Some(action));
+        let report = change(Control::Pause {
+            expected_deployment: id,
+        })
+        .unwrap();
+        assert_eq!(report["state"], "draining");
+        assert_eq!(report["drained"], false);
+        assert!(change(Control::Resume {
+            expected_deployment: id
+        })
+        .is_err());
+        drop(writer);
+        let mut stale = lookup(s, "demo").unwrap();
+        stale["deployment_id"] = json!(Uuid::new_v4());
+        assert!(!drained(s, "demo", &stale).unwrap());
+        let report = control(s, "demo", &Actor::Cli, None).unwrap();
+        assert_eq!(report["state"], "paused");
+        assert_eq!(report["drained"], true);
+        assert_eq!(
+            change(Control::Resume {
+                expected_deployment: id
+            })
+            .unwrap()["state"],
+            "awaiting_approval"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn pause_is_per_alias_and_corrupt_state_never_enables_publication() {
+        let h = fixture();
+        let s = &h.state;
+        let id = register(s, true, true);
+        let src = &s.config.git_sources["demo"];
+        assert_eq!(
+            effective_hash(s, "demo", src).unwrap(),
+            policy_hash(src).unwrap()
+        );
+        control(
+            s,
+            "demo",
+            &Actor::Cli,
+            Some(Control::Pause {
+                expected_deployment: id,
+            }),
+        )
+        .unwrap();
+        assert_eq!(
+            effective_hash(s, "other", src).unwrap(),
+            policy_hash(src).unwrap()
+        );
+        fs::write(control_path(s, "demo"), b"invalid").unwrap();
+        assert!(approval(s, "demo", src).is_err());
+        assert!(control(s, "demo", &Actor::Cli, None).is_err());
+        let item = &sources(s, &Actor::Cli).unwrap()["sources"][0];
+        assert_eq!(item["publication"]["state"], "unavailable");
+        assert_eq!(item["git"]["auto_deploy"], true);
+        assert!(item.get("recovery").is_none());
     }
 }

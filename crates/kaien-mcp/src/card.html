@@ -127,6 +127,7 @@ function gitRows(git, publication) {
       const states = {
         awaiting_approval:'Waiting for approval',
         watching:'Watching published main',
+        unchanged:'Only independent folders changed. No deployment needed.',
         deploying:'Deploying a published change',
         review_required:'Review required for this publication',
         unavailable:'Status unavailable'
@@ -311,10 +312,12 @@ function render(result) {
     row('Application',data.name)
     row('Route',data.domain+' / port '+data.port)
     row('Impact',data.previous ? 'Replace the current release' : 'Deploy a new application')
-    row('Price','Unknown. Check hosting and service costs before approving.')
+    row('Price',data.capacity?.monthly_eur_cents != null ? 'Estimate only. Check provider and service charges.' : 'Unknown. Check hosting and service costs before approving.')
     row('Readiness',data.health_path)
     row('Source',data.source)
     gitRows(data.git)
+    if (data.analysis) row('Repository hints',data.analysis.summary)
+    if (data.capacity) row('Capacity',data.capacity.summary)
     row('Builder',data.builder)
     row('Image',data.image)
     row('Source hash',data.source_hash,true)

@@ -2,6 +2,7 @@ pub mod containers;
 pub mod deploy;
 pub mod egress;
 pub mod reload;
+pub mod sleep;
 
 pub use containers::{ensure_network, resolve_container_addr, start_containers, stop_containers};
 pub use deploy::deploy;

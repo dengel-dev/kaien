@@ -501,7 +501,17 @@
 				{:else if current?.source}
 					<div class="note"><strong>Configured source</strong><p>{current.source}</p></div>
 				{/if}
-				{#if current?.builder}
+				{#if current?.analysis}
+                    <details>
+                        <summary>{current.analysis.summary}</summary>
+                        <p>Check these hints before deploying. Only the selected project will be built.</p>
+                        {#each current.analysis.apps as hint}
+                            <p><strong>{hint.root}</strong> {hint.runtime.join(', ')} {hint.ports.join(', ')} {hint.services.join(', ')} {hint.variables.join(', ')}</p>
+                        {/each}
+                    </details>
+                {/if}
+                {#if current?.capacity}<p>{current.capacity.summary}</p>{/if}
+                {#if current?.builder}
 					<div class="note">
 						<strong>{current.builder === 'image' ? 'Ready-built image' : current.builder === 'dockerfile' ? 'Dockerfile build' : 'Railpack build'}</strong>
 						<p>Port {current.port} · {current.health_path ? 'Readiness check at ' + current.health_path : 'No custom readiness path'}</p>
@@ -576,7 +586,7 @@
 				<div><dt>Website</dt><dd>{current?.domain || domain || 'Set during review'}</dd></div>
 				<div><dt>Audience</dt><dd>Public route</dd></div>
 				<div><dt>Services</dt><dd>{current ? serviceCount ? serviceCount + ' connections' : 'No changes' : 'Checked in review'}</dd></div>
-				<div><dt>Cost</dt><dd>Price unavailable</dd></div>
+				<div><dt>Cost</dt><dd>{current?.capacity?.monthly_eur_cents != null ? 'Estimate only. Check provider and service charges.' : 'Price unavailable'}</dd></div>
 				<div><dt>Update policy</dt><dd>{policy === 'publication' ? 'On publication' : automatic ? 'On push' : 'Manual'}</dd></div>
 			</dl>
 			{#if editing}

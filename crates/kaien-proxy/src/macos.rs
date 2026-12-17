@@ -49,6 +49,12 @@ impl MacOsProxy {
                 let domain = normalize_host(&host);
                 let path = req.uri().path();
 
+                let active=if let Some(gate)=state.handle.routes.fallback_gate(&domain,path){
+                    match gate.enter().await{
+                        Some(request)=>Some(request),
+                        None=>return Response::builder().status(StatusCode::SERVICE_UNAVAILABLE).body(Body::empty()).unwrap()
+                    }
+                }else{None};
                 let resolved = state.handle.routes.load().acquire(&domain, path);
                 let ((upstream,_),lease) = match resolved {
                     Some(value) => value,
@@ -74,7 +80,7 @@ impl MacOsProxy {
                     Ok(resp) => {
                         let (parts, body) = resp.into_parts();
                         Response::from_parts(parts, axum::body::Body::new(body.map_frame(move |frame| {
-                            let _keep_alive = &lease;
+                            let _keep_alive = (&lease,&active);
                             frame
                         })))
                     }

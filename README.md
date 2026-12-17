@@ -62,7 +62,9 @@ Uninstall stops Kaien and removes its managed files. Docker, app containers, con
 
 ## Status
 
-[0.9.0](https://github.com/dengel-dev/kaien/releases/tag/v0.9.0) ships signed Linux x86_64 and arm64 binaries under [AGPL-3.0](LICENSE). Self-hosting works independently of Dengel. The optional [Dengel connection](docs/fleet.md) lets a registered node accept signed commands.
+[0.10.0](https://github.com/dengel-dev/kaien/releases/tag/v0.10.0) ships signed Linux x86_64 and arm64 binaries under [AGPL-3.0](LICENSE). Self-hosting works independently of Dengel. The optional [Dengel connection](docs/fleet.md) lets a registered node accept signed commands.
+
+See [what changed in 0.10.0](CHANGELOG.md#0100), [plan a deployment](docs/planning.md), [set up a preview agent](docs/agents.md) or [upgrade from 0.9.0](docs/installation.md#controller-backups-and-upgrading-from-090).
 
 - **Smallest tested VM** was 1 GiB RAM and 4 GiB disk on arm64 Debian 12. The OS, Docker and sample used 245 MiB RAM and 1.40 GiB disk after deployment. Smaller configurations remain untested. Allow extra space for image builds, logs and rollback.
 - **Network** requires public TCP 80 for ACME and 443 for HTTPS, SSH access for the operator and outbound DNS and HTTPS. Keep the admin API (3900) and MCP (7800) on loopback. Remove stale IPv6 records.

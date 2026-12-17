@@ -14,12 +14,12 @@ const MAX_FILE: u64 = 64 << 20;
 const MAX_CONTEXT: u64 = 256 << 20;
 const MAX_ENTRIES: usize = 20_000;
 const MAX_DEPTH: usize = 64;
-const READ: OFlags = OFlags::RDONLY
+pub(super) const READ: OFlags = OFlags::RDONLY
     .union(OFlags::CLOEXEC)
     .union(OFlags::NONBLOCK)
     .union(OFlags::NOFOLLOW);
 
-fn excluded(name: &str) -> bool {
+pub(super) fn excluded(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     let name = lower.as_str();
     matches!(
@@ -69,7 +69,7 @@ fn excluded(name: &str) -> bool {
             .any(|suffix| name.ends_with(suffix))
 }
 
-fn filters(root: &File) -> Result<super::super::DockerIgnore> {
+pub(super) fn filters(root: &File) -> Result<super::super::DockerIgnore> {
     let mut builder = GitignoreBuilder::new(".");
     for file in [".gitignore", ".dockerignore"] {
         let fd = match openat(root, file, READ, Mode::empty()) {

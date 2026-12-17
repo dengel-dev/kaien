@@ -120,6 +120,17 @@ fn compare(previous: &Value, plan: &Value) -> Result<()> {
     Ok(())
 }
 
+pub(super) fn independent(previous: &Value, plan: &Value) -> bool {
+    let key = &previous["git"]["impact"]["sha256"];
+    key.as_str().is_some_and(|s| s.len() == 64)
+        && key == &plan["git"]["impact"]["sha256"]
+        && previous["git"]["selected_tree"].is_string()
+        && previous["git"]["selected_tree"] == plan["git"]["selected_tree"]
+        && ["source_hash", "plan_hash"]
+            .iter()
+            .all(|k| previous[k].is_string() && previous[k] == plan[k])
+}
+
 fn repeat(name: String, policy: &Value) -> Result<Request> {
     let mut req = Request {
         source: Some(name),
@@ -209,6 +220,9 @@ pub(super) fn enqueue(
     let owner = actor.clone();
     let future = async move {
         let review = plan(&job_state, &owner, request).await?;
+        if review["skipped"] == true {
+            return Ok(review);
+        }
         let plan_id =
             serde_json::from_value(review["plan_id"].clone()).context("Manual review required")?;
         let saved = take(
@@ -229,6 +243,18 @@ pub(super) fn enqueue(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn skipping_requires_all_signed_fingerprints() {
+        let a = json!({"git":{"impact":{"sha256":"a".repeat(64)},"selected_tree":"t"},"source_hash":"s","plan_hash":"p"});
+        assert!(independent(&a, &a));
+        for key in ["git", "source_hash", "plan_hash"] {
+            let mut b = a.clone();
+            b[key] = Value::Null;
+            assert!(!independent(&a, &b));
+            assert!(!independent(&b, &b));
+        }
+    }
+
     use std::os::unix::fs::PermissionsExt;
 
     #[test]

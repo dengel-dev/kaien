@@ -95,6 +95,13 @@ fn restart_policy(serving: bool) -> bollard::models::ContainerUpdateBody {
 /// status — with the loser's container left running and unreferenced.
 static DEPLOY_LOCKS: Lazy<DashMap<Uuid, Arc<tokio::sync::Mutex<()>>>> = Lazy::new(DashMap::new);
 
+/// Snapshot for publication recovery. The caller must fence other writers.
+pub fn app_busy(app_id: Uuid) -> bool {
+    DEPLOY_LOCKS
+        .get(&app_id)
+        .is_some_and(|lock| lock.try_lock().is_err())
+}
+
 /// Serialize lifecycle operations that replace or remove the app's runtime.
 pub async fn lock_app(app_id: Uuid) -> tokio::sync::OwnedMutexGuard<()> {
     let lock = DEPLOY_LOCKS
@@ -245,6 +252,31 @@ pub async fn deploy_candidate(
     log_id: Uuid,
 ) -> Result<DeploymentLog> {
     let (trigger, project) = request;
+    let gated = proxy
+        .routes
+        .sleepers
+        .get()
+        .is_some_and(|g| g.contains_key(&app.domain));
+    if gated && matches!(trigger, DeployTrigger::Dengel { .. }) {
+        ensure!(!app_busy(app.id), "Application is busy");
+        if let Some(record) = state.get_deployment(log_id)? {
+            ensure!(
+                record.app_id == app.id && record.trigger == trigger,
+                "Deployment operation ID is already bound to another command"
+            );
+            return Ok(record);
+        }
+    }
+    let active = async {
+        if gated {
+            ensure!(
+                deployment_app(state, app.id, &trigger)?.domain == app.domain,
+                "Application routes changed. Retry deployment"
+            );
+        }
+        crate::sleep::hold_for_deploy(proxy, &app.domain).await
+    }
+    .await;
     // Held for the whole deploy. Taken before the build slot so that queued
     // deploys of one app do not occupy build capacity while waiting.
     let _app_guard = if matches!(trigger, DeployTrigger::Dengel { .. }) {
@@ -275,7 +307,21 @@ pub async fn deploy_candidate(
     // now so a queued deploy replaces the containers started by the deploy
     // immediately before it, rather than stale IDs from before it queued.
     let mut log = DeploymentLog::new(log_id, app.id, trigger);
+    let serving = !gated || proxy.routes.read().await.contains_key(&app.domain);
     let operation = deployment_app(state, app.id, &log.trigger).and_then(|mut current| {
+        if let Err(error) = &active {
+            anyhow::bail!("{error:#}");
+        }
+        if proxy.routes.sleepers.get().is_some() {
+            ensure!(
+                current.domain == app.domain,
+                "Application routes changed. Retry deployment"
+            );
+            ensure!(
+                serving || !matches!(current.status, AppStatus::Running { .. }),
+                "Missing serving route after wake"
+            );
+        }
         if let Some(revision) = project {
             ensure!(
                 state.project_keys(current.id)?.is_some()
@@ -390,6 +436,20 @@ pub async fn deploy_candidate(
 
     state.save_deployment_log(&log)?;
     result.map(|_| log)
+}
+
+pub(crate) async fn restore_after_failed_promotion(
+    proxy: &ProxyHandle,
+    domain: &str,
+    previous: Option<std::net::SocketAddr>,
+    switched: &mut bool,
+) {
+    if let Some(addr) = previous {
+        proxy.swap_upstream(domain, addr).await;
+        *switched = false;
+    } else {
+        proxy.remove_upstream(domain).await;
+    }
 }
 
 fn deployment_app(state: &StateStore, app_id: Uuid, trigger: &DeployTrigger) -> Result<App> {
@@ -812,12 +872,9 @@ async fn run_deploy(
                 let _ = docker.update_container(id, restart_policy(true)).await;
             }
         }
-        if let Some(addr) = old_addr {
-            proxy.swap_upstream(&app.domain, addr).await;
-            *switched = false;
+        restore_after_failed_promotion(proxy, &app.domain, old_addr, switched).await;
+        if old_addr.is_some() {
             log.append("Promotion failed after cutover, restored the previous upstream");
-        } else {
-            proxy.remove_upstream(&app.domain).await;
         }
         stop_containers(&new_containers, docker).await?;
         return Err(error);
@@ -1479,6 +1536,109 @@ mod tests {
             updated_at: chrono::Utc::now(),
             last_deployed_at: None,
         }
+    }
+
+    fn running_local_app() -> App {
+        let mut app = app_with(vec![]);
+        app.server_id = None;
+        app.status = AppStatus::Running {
+            container_ids: vec!["synthetic".into()],
+            since: chrono::Utc::now(),
+            health: kaien_state::models::HealthStatus::Healthy,
+        };
+        app
+    }
+    #[tokio::test(flavor = "multi_thread")]
+    async fn reload_never_republishes_a_busy_or_sleeping_route() {
+        use super::{Docker, ProxyHandle, StateStore};
+        use crate::reload::reload_routes;
+        let directory = tempfile::tempdir().unwrap();
+        let db = StateStore::open(directory.path().join("kaien.db")).unwrap();
+        let app = running_local_app();
+        db.create_app(&app).unwrap();
+        let docker =
+            Docker::connect_with_http("http://127.0.0.1:1", 1, bollard::API_DEFAULT_VERSION)
+                .unwrap();
+        let proxy = ProxyHandle::new();
+        let lock = crate::deploy::lock_app(app.id).await;
+        let report = reload_routes(&db, &docker, &proxy).await.unwrap();
+        assert_eq!(report.unresolved[0].1, "Application is busy");
+        drop(lock);
+        let (gate, _) = kaien_proxy::idle::Gate::new(true);
+        assert!(proxy
+            .routes
+            .sleepers
+            .set(std::collections::HashMap::from([(
+                app.domain.clone(),
+                gate
+            )]))
+            .is_ok());
+        let report = reload_routes(&db, &docker, &proxy).await.unwrap();
+        assert!(report.unresolved[0].1.starts_with("Wake the application"));
+        // Startup can miss a route while Docker is unavailable. An awake
+        // gate must allow a retry, just like an app without sleep enabled.
+        let plain = reload_routes(&db, &docker, &ProxyHandle::new())
+            .await
+            .unwrap();
+        let awake = ProxyHandle::new();
+        let (ready, _) = kaien_proxy::idle::Gate::new(false);
+        assert!(awake
+            .routes
+            .sleepers
+            .set(std::collections::HashMap::from([(
+                app.domain.clone(),
+                ready
+            )]))
+            .is_ok());
+        let retried = reload_routes(&db, &docker, &awake).await.unwrap();
+        assert_eq!(retried.unresolved, plain.unresolved);
+        assert!(!retried.unresolved.is_empty());
+        assert!(proxy.routes.read().await.is_empty());
+    }
+    #[tokio::test(flavor = "multi_thread")]
+    async fn failed_wake_records_the_issued_id_and_does_not_replace_the_app() {
+        let directory = tempfile::tempdir().unwrap();
+        let db = kaien_state::StateStore::open(directory.path().join("kaien.db")).unwrap();
+        let app = running_local_app();
+        db.create_app(&app).unwrap();
+        let proxy = kaien_proxy::ProxyHandle::new();
+        let (gate, mut rx) = kaien_proxy::idle::Gate::new(true);
+        assert!(proxy
+            .routes
+            .sleepers
+            .set(std::collections::HashMap::from([(
+                app.domain.clone(),
+                gate
+            )]))
+            .is_ok());
+        let docker = bollard::Docker::connect_with_http(
+            "http://127.0.0.1:1",
+            1,
+            bollard::API_DEFAULT_VERSION,
+        )
+        .unwrap();
+        let config = kaien_state::KaienConfig::default();
+        let id = Uuid::new_v4();
+        let mut pending = Box::pin(super::deploy_candidate(
+            &app,
+            &docker,
+            &proxy,
+            &db,
+            (super::DeployTrigger::Api, None),
+            &config,
+            id,
+        ));
+        assert!(futures_util::poll!(&mut pending).is_pending());
+        assert!(!super::app_busy(app.id));
+        rx.recv().await.unwrap().complete(false);
+        assert!(pending.await.is_err());
+        let record = db.get_deployment(id).unwrap().unwrap();
+        assert!(matches!(record.status, super::DeployStatus::Failed));
+        assert!(record.log.contains("Unable to wake"));
+        assert!(matches!(
+            db.get_app(app.id).unwrap().unwrap().status,
+            AppStatus::Running { .. }
+        ));
     }
 
     #[tokio::test(flavor = "multi_thread")]

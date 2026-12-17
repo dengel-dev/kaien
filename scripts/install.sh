@@ -5,15 +5,17 @@ set -eu
 umask 077
 fail() { printf 'kaien installer: %s\n' "$*" >&2; exit 1; }
 usage() {
-    echo 'Usage: install.sh [--agent | --prefer-v3] [--bin-dir /absolute/path] [--sha256 HEX] RELEASE_DIRECTORY_OR_HTTPS_URL'
+    echo 'Usage: install.sh [--agent | --prefer-v3 | --backup-tools] [--bin-dir /absolute/path] [--sha256 HEX] RELEASE_DIRECTORY_OR_HTTPS_URL'
 }
 binary=kaien
 prefer_v3=no
+backup_tools=no
 bin_dir=/usr/local/bin
 pin=
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --agent) binary=kaien-agent ;;
+        --backup-tools) backup_tools=yes ;;
         --prefer-v3) prefer_v3=yes ;;
         --bin-dir) shift; bin_dir=${1:?missing destination} ;;
         --sha256) shift; pin=${1:?missing sha256} ;;
@@ -27,13 +29,28 @@ done
 case "$bin_dir" in /*) ;; *) fail 'destination must be absolute' ;; esac
 [ "$(uname -s)" = Linux ] || fail 'Linux is required'
 [ -d "$bin_dir" ] && [ -w "$bin_dir" ] || fail 'choose a writable bin directory'
-[ ! -d "$bin_dir/$binary" ] || fail 'destination is a directory'
-[ ! -L "$bin_dir/$binary" ] || fail 'refusing to overwrite a symlink'
+check_destination() {
+    [ ! -L "$1" ] || fail 'refusing to overwrite a symlink'
+    [ ! -e "$1" ] || [ -f "$1" ] || fail 'destination must be a regular file'
+}
 work=$(mktemp -d "$bin_dir/.kaien-install-XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 trap 'exit 1' INT TERM HUP
 src=${1%/}
-files="$binary $binary.sha256"
+if [ "$backup_tools" = yes ]; then
+    [ "$binary" = kaien ] && [ "$prefer_v3" = no ] || fail 'install backup tools separately'
+    [ -z "$pin" ] || fail 'backup tools require a verified local release bundle'
+    case "$src" in *://*) fail 'backup tools require a verified local release bundle' ;; esac
+    tools="kaien-publication-backup.py kaien-backup.sh kaien-restore-drill.sh kaien-backup-alert.sh"
+    files=
+    for tool in $tools; do
+        check_destination "$bin_dir/$tool"
+        files="$files $tool $tool.sha256"
+    done
+else
+    check_destination "$bin_dir/$binary"
+    files="$binary $binary.sha256"
+fi
 if [ "$prefer_v3" = yes ]; then
     [ "$binary" = kaien ] || fail 'v3 applies only to the controller'
     [ -z "$pin" ] || fail 'verify the whole local bundle before selecting v3'
@@ -60,6 +77,19 @@ case "$src" in
 esac
 cd "$work"
 # Never pass a downloaded filename or manifest to sha256sum --check.
+if [ "$backup_tools" = yes ]; then
+    # Stage and verify the whole set before updating even one destination.
+    for tool in $tools; do
+        actual=$(sha256sum "$tool")
+        [ "$(cat "$tool.sha256")" = "$actual" ] || fail "checksum or filename mismatch: $tool"
+        case "$tool" in *.sh) chmod 0755 "$tool" ;; *.py) chmod 0644 "$tool" ;; esac
+    done
+    for tool in $tools; do
+        mv -fT "$tool" "$bin_dir/$tool"
+    done
+    echo "Installed backup tools in $bin_dir. No timers or services changed."
+    exit 0
+fi
 actual=$(sha256sum "$binary")
 [ "$(cat "$binary.sha256")" = "$actual" ] || fail 'checksum or filename mismatch'
 [ -z "$pin" ] || [ "$pin" = "${actual%% *}" ] || fail 'pinned SHA-256 mismatch'

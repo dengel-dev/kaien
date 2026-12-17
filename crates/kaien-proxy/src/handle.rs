@@ -38,6 +38,7 @@ use tokio::sync::Mutex;
 /// Only writers need to serialize their read-modify-publish cycles.
 #[derive(Default)]
 pub struct RouteTable {
+    pub sleepers: std::sync::OnceLock<HashMap<String, Arc<crate::idle::Gate>>>,
     current: ArcSwap<RouteSnapshot>,
     writer: Mutex<HashMap<SocketAddr, Weak<()>>>,
 }
@@ -50,6 +51,13 @@ impl RouteTable {
 
     pub(crate) fn load(&self) -> Guard<Arc<RouteSnapshot>> {
         self.current.load()
+    }
+
+    // Sleep is configured on the host fallback only. A more specific
+    // path belongs to another application even when the fallback is down.
+    pub(crate) fn fallback_gate(&self, host: &str, path: &str) -> Option<&Arc<crate::idle::Gate>> {
+        let gate = self.sleepers.get()?.get(host)?;
+        (!self.load().has_path_route(host, path)).then_some(gate)
     }
 
     async fn update<T>(
@@ -188,6 +196,28 @@ impl Default for ProxyHandle {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn sleeping_fallback_never_intercepts_an_independent_path() {
+        let handle = ProxyHandle::new();
+        let routes = &handle.routes;
+        let (gate, _) = crate::idle::Gate::new(true);
+        assert!(routes
+            .sleepers
+            .set(HashMap::from([("app.test".into(), gate)]))
+            .is_ok());
+        let addr = "127.0.0.1:8080".parse().unwrap();
+        handle.add_route("app.test/api".into(), addr).await;
+        for path in ["/api", "/api/v1"] {
+            assert!(routes.fallback_gate("app.test", path).is_none());
+            assert_eq!(routes.load().acquire("app.test", path).unwrap().0 .0, addr);
+        }
+        for path in ["/", "/apiary"] {
+            assert!(routes.fallback_gate("app.test", path).is_some());
+        }
+        handle.remove_upstream("app.test/api").await;
+        assert!(routes.fallback_gate("app.test", "/api").is_some());
+    }
 
     #[tokio::test]
     async fn drain_tracks_old_streams_across_unrelated_publications() {

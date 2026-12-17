@@ -1,5 +1,6 @@
 //! Standalone operator-local builds. No git checkout, remote agent, registry
 //! credentials or source-selected builder endpoint participate in this path.
+pub mod analysis;
 mod snapshot;
 #[cfg(test)]
 mod tests;

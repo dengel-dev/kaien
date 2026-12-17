@@ -254,21 +254,15 @@ class Harness:
                    KAIEN_BACKUP_PASSPHRASE_FILE=str(root / "backup.passphrase"),
                    GNUPGHOME=str(root / "gpg"))
         Path("gpg").mkdir(mode=0o700)
-        for script in ("kaien-backup.sh", "kaien-restore-drill.sh"):
-            sp.run(["bash", SCRIPTS / script], env=env, check=True, timeout=90)
+        sp.run(["bash", SCRIPTS / "kaien-backup.sh"], env=env, check=True, timeout=90)
+        sp.run(["bash", SCRIPTS / "kaien-restore-drill.sh", "--extract-to", "restored"],
+               env=env, check=True, timeout=90)
         self.stop()
-        archive, = Path("backup").glob("kaien-*.tar.gz.gpg")
-        # This temporary test directory contains only synthetic configuration.
-        # Move the old state away so that only the restored copy can be read.
+        # Only the validated, freshly extracted state can be read after restart.
         Path("data").rename("before-restore")
         Path("kaien.toml").rename("before-restore.toml")
-        with open("restore.tar.gz", "xb") as out:
-            sp.run(["gpg", "--batch", "--pinentry-mode", "loopback", "--decrypt",
-                    "--passphrase-file", "backup.passphrase", archive], env=env,
-                   stdout=out, check=True, timeout=60)
-        command("tar", "-xzf", "restore.tar.gz")
-        Path("etc/kaien.toml").rename("kaien.toml")
-        Path("var").rename("data")
+        Path("restored/etc/kaien.toml").rename("kaien.toml")
+        Path("restored/var").rename("data")
         self.start()
         require(serving() == "v1", "restored route missing")
         print("PASS encrypted controller backup restored and serving", flush=True)

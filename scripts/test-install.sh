@@ -48,3 +48,38 @@ rm kaien-v3
 ln -s kaien kaien-v3
 if install_release --prefer-v3; then exit 1; fi
 echo 'PASS optimized selection integrity checks'
+
+# A local archive supplies the entire backup toolset. Validation must finish
+# before the first write, including during upgrades of an existing timer.
+tools="kaien-publication-backup.py kaien-backup.sh kaien-restore-drill.sh kaien-backup-alert.sh"
+for file in $tools; do
+    printf 'fixture %s\n' "$file" > "$file"
+    sha256sum "$file" > "$file.sha256"
+done
+if install_release --backup-tools --agent; then exit 1; fi
+if install_release --backup-tools --prefer-v3; then exit 1; fi
+if install_release --backup-tools --sha256 bad; then exit 1; fi
+if "$installer" --bin-dir "$dir/bin" --backup-tools https://example.invalid; then exit 1; fi
+install_release --backup-tools
+for file in $tools; do
+    cmp "$file" "$dir/bin/$file"
+    case "$file" in *.sh) test -x "$dir/bin/$file" ;; *.py) test ! -x "$dir/bin/$file" ;; esac
+done
+helper=kaien-publication-backup.py
+printf 'new helper\n' > "$helper"
+sha256sum "$helper" > "$helper.sha256"
+printf 'tamper\n' >> kaien-backup-alert.sh
+if install_release --backup-tools; then exit 1; fi
+test "$(cat "$dir/bin/$helper")" = "fixture $helper"
+sha256sum kaien-backup-alert.sh > kaien-backup-alert.sh.sha256
+mv "$helper" original
+ln -s original "$helper"
+if install_release --backup-tools; then exit 1; fi
+unlink "$helper"
+mv original "$helper"
+mv "$dir/bin/kaien-backup-alert.sh" "$dir/bin/existing"
+ln -s existing "$dir/bin/kaien-backup-alert.sh"
+if install_release --backup-tools; then exit 1; fi
+test "$(cat "$dir/bin/$helper")" = "fixture $helper"
+test -L "$dir/bin/kaien-backup-alert.sh"
+echo 'PASS backup tool integrity checks'

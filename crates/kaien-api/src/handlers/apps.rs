@@ -249,6 +249,10 @@ pub async fn sync_app_routing(
     State(state): State<AppState>,
     Json(req): Json<SyncAppRoutingRequest>,
 ) -> impl IntoResponse {
+    if kaien_orchestrator::deploy::app_busy(id) {
+        return (StatusCode::CONFLICT, "Application is busy").into_response();
+    }
+    let _lock = kaien_orchestrator::deploy::lock_app(id).await;
     let app = match state.db.get_app(id) {
         Ok(Some(app)) => app,
         Ok(None) => return StatusCode::NOT_FOUND.into_response(),
@@ -316,6 +320,20 @@ pub async fn sync_app_routing(
     // resolved, leave both the database and proxy unchanged and fail closed.
     let serving_addr = match &app.status {
         AppStatus::Running { container_ids, .. } => {
+            if state
+                .proxy
+                .routes
+                .sleepers
+                .get()
+                .and_then(|g| g.get(&app.domain))
+                .is_some_and(|gate| !gate.is_ready())
+            {
+                return (
+                    StatusCode::CONFLICT,
+                    "Wake the application before changing routes",
+                )
+                    .into_response();
+            }
             match kaien_orchestrator::resolve_container_addr(container_ids, req.port, &state.docker)
                 .await
             {

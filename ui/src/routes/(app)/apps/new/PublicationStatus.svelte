@@ -40,7 +40,9 @@
 				<p>Review and publish this configured source once to start automatic updates.</p>
 			{:else if status.state === 'watching'}
 				<p>Kaien checks for a new publication on main about every minute. Pending proposals stay out.</p>
-			{:else if status.state === 'deploying'}
+			{:else if status.state === 'unchanged'}
+                <p>Only independent folders changed. The previous release is still serving.</p>
+            {:else if status.state === 'deploying'}
 				<p>A release is in progress. Check the result before starting another.</p>
 			{:else if status.state === 'review_required'}
 				<p>Review this revision before retrying. Later publications can still deploy automatically.</p>

@@ -49,6 +49,23 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
+    /// Inspect a local checkout offline, with optional per-app sizing assumptions
+    Analyze {
+        #[arg(default_value = ".")]
+        directory: std::path::PathBuf,
+        #[arg(long, requires_all=["host_mcpu","app_mib","app_mcpu"])]
+        host_mib: Option<u32>,
+        #[arg(long, requires = "host_mib")]
+        host_mcpu: Option<u32>,
+        #[arg(long, requires = "host_mib")]
+        app_mib: Option<u32>,
+        #[arg(long, requires = "host_mib")]
+        app_mcpu: Option<u32>,
+        #[arg(long, requires = "host_mib")]
+        monthly_cents: Option<u32>,
+        #[arg(long, requires = "host_mib")]
+        count: Option<u32>,
+    },
     /// Choose a local preference for CLI and TUI, or print it when piped
     View {
         #[arg(value_enum)]
@@ -60,6 +77,8 @@ enum Commands {
         #[arg(long, default_value = "/etc/kaien/kaien.toml")]
         config: PathBuf,
     },
+    /// Inspect, pause or resume deployment of published Dengel Git revisions (JSON)
+    Publication(project::Publication),
     /// Review or deploy from Dengel Git, GitHub, a configured source, Score or a directory
     Deploy(project::Deploy),
     /// Create, verify, promote and recover private previews
@@ -357,8 +376,38 @@ fn main() -> Result<()> {
 
 async fn run(cli: Cli) -> Result<()> {
     match cli.command {
+        Commands::Analyze {
+            directory,
+            host_mib,
+            host_mcpu,
+            app_mib,
+            app_mcpu,
+            monthly_cents,
+            count,
+        } => {
+            use kaien_build::source::analysis::{analyze, estimate};
+            let mut result = analyze(&directory)?;
+            if let (Some(host_mib), Some(host_mcpu), Some(app_mib), Some(app_mcpu)) =
+                (host_mib, host_mcpu, app_mib, app_mcpu)
+            {
+                let n = count
+                    .unwrap_or_else(|| result["apps"].as_array().map_or(0, |v| v.len() as u32));
+                result["capacity"] = estimate(
+                    &kaien_state::models::Capacity {
+                        host_mib,
+                        host_mcpu,
+                        app_mib,
+                        app_mcpu,
+                        monthly_cents,
+                    },
+                    n,
+                )?;
+            }
+            println!("{}", serde_json::to_string_pretty(&result)?);
+        }
         Commands::View { mode } => View::command(mode)?,
         Commands::ProjectStatus { id, config } => project::status(id, &config, cli.view).await?,
+        Commands::Publication(opts) => project::publication(opts).await?,
         Commands::Deploy(opts) => project::run(opts, cli.view).await?,
         Commands::Preview(opts) => preview::run(opts, cli.view).await?,
         Commands::Connect(connect::Connect::Status) => {
@@ -577,6 +626,7 @@ async fn start() -> Result<()> {
     let state = AppState::new(db, docker, proxy, acme, config);
     let config = &state.config;
 
+    kaien_orchestrator::sleep::install(config, &state.db, &state.docker, &state.proxy)?;
     kaien_api::auth::init_auth_sweeper();
     kaien_api::handlers::previews::recover_routes(&state)?;
     tokio::spawn(kaien_api::handlers::previews::watch(state.clone()));
