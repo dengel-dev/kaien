@@ -1,0 +1,114 @@
+{
+  "cleanup": {
+    "instance": "terminated",
+    "public_ipv4_released": true,
+    "tagged_volumes_remaining": 0,
+    "temporary_dns_records_remaining": 0,
+    "temporary_network_interfaces_remaining": 0,
+    "temporary_security_groups_remaining": 0
+  },
+  "date_utc": "2026-12-17T21:06:11Z",
+  "guest": {
+    "ami": "ami-06e65753e3fe48081",
+    "architecture": "x86_64",
+    "autoassigned_public_IP_matches_DNS": true,
+    "instance": "t3.small",
+    "launch": "2026-12-17T21:05:43+00:00",
+    "public_web_ports": [
+      80,
+      443
+    ],
+    "state": "running",
+    "termination_deletes_disks": true,
+    "zone": "eu-north-1a"
+  },
+  "logs": {
+    "after.log": [
+      "Filesystem       1B-blocks       Used   Available Use% Mounted on",
+      "/dev/nvme0n1p1 12442218496 1679319040 10151600128  15% /",
+      "               total        used        free      shared  buff/cache   available",
+      "Mem:            1941         339         776           0         982        1602",
+      "Swap:              0           0           0",
+      "nginx Up 25 seconds",
+      "kaien 0.10.0",
+      "/etc/systemd/system/kaien.service: OK",
+      "/usr/local/bin/kaien: OK",
+      "/usr/local/lib/kaien/kaien: OK"
+    ],
+    "preflight.log": [
+      "",
+      "status: done",
+      "Linux x86_64",
+      "Debian GNU/Linux 12 (bookworm)",
+      "12.15",
+      "amd64",
+      "2",
+      "               total        used        free      shared  buff/cache   available",
+      "Mem:            1941         208        1743           0         125        1732",
+      "Swap:              0           0           0",
+      "Filesystem       1B-blocks      Used   Available Use% Mounted on",
+      "/dev/nvme0n1p1 12442218496 869691392 10961227776   8% /",
+      "/usr/bin/curl",
+      "/usr/bin/sudo",
+      "clean-host",
+      "shutdown-scheduled"
+    ],
+    "timed.log": [
+      "  0.000s  $ uname -sm && test ! -e /etc/kaien/kaien.toml && test ! -e /usr/local/bin/kaien",
+      "  1.128s  Linux x86_64",
+      "  1.234s  $ curl -fsSL https://kaien.dev/install.sh | sudo bash",
+      " 23.226s  release.gpg: OK",
+      " 23.235s  gpgv: Good signature from \"Kaien Release Signing (Dengel)\"",
+      " 23.336s  gpgv: Good signature from \"Kaien Release Signing (Dengel)\"",
+      " 23.911s  kaien 0.10.0",
+      " 40.462s  PASS  Locally served admin HTTPS certificate and health",
+      " 40.463s  Dashboard: https://panel-xf3ba16968d.kaien.dev",
+      " 40.581s  $ sudo kaien deploy --repository dengel-dev/kaien-hello",
+      " 41.936s  Deploy hello at hello-xf3ba16968d.kaien.dev",
+      " 41.936s  commit e13971cd46cec295d2e8a337528f75e5b799858f",
+      " 41.937s  Deploy and apply listed service approvals? [y/N]",
+      " 48.101s  Checking public TLS and the sample response...",
+      " 60.482s  Live: https://hello-xf3ba16968d.kaien.dev/",
+      " 60.588s  $ curl -fsS https://hello-xf3ba16968d.kaien.dev/ | grep '<title>'",
+      " 61.168s  <title>Welcome to nginx!</title>",
+      "Verified externally after 61.43s"
+    ]
+  },
+  "readme_commit": "928903cfb08be6e9a17cbb3c6fc0e1bcd947a021",
+  "server": "Linux x86_64\nDebian GNU/Linux 12 (bookworm)\namd64\nactive\nnginx",
+  "sha256": {
+    "README.md": "aa2b6d99905ad5af4eb47c2008cbb4810103568336b9008623e5614d0fec05e4",
+    "direct.cast": "f7d9fe9d2201512e8fd651b41034a43cbddcc17fca75b739ff81d1f58eff9f7c",
+    "install.sh": "7ed30872cbeb1579e91d4311db5965be87f0a584831f04531e8e145a2860d1d2",
+    "record-quickstart.py": "4d52651defd1a2d7841ffcd337b252f57b967405775f6738f6a6775ccb73f767"
+  },
+  "tcp_relay": false,
+  "tests": [
+    {
+      "certificate_sha256": "d479289ca9b291ca9c0f9b8fd17da883347c72391f3f5bc4ea0c878f969285d4",
+      "direct_dns": true,
+      "guest_certificate_matches": true,
+      "host": "panel-xf3ba16968d.kaien.dev",
+      "issuer": "YE1",
+      "response_bytes": 1621,
+      "sha256": "a6d39d6423095b4711e5000342c0b16ca4603e8b967b5ef2a0e71067c50f84dc",
+      "status": 200,
+      "tls": "TLSv1.3",
+      "tls_verify_result": 0
+    },
+    {
+      "certificate_sha256": "770e66a105acb9c46fb5555ac276e446f942bb6d29cab48116ad061666072c0c",
+      "direct_dns": true,
+      "guest_certificate_matches": true,
+      "host": "hello-xf3ba16968d.kaien.dev",
+      "issuer": "YE2",
+      "response_bytes": 896,
+      "sha256": "201cd1bf3d32e7f5fd8aa22c6de5370852fe03fb654ee22d345dd82f16a246a0",
+      "status": 200,
+      "tls": "TLSv1.3",
+      "tls_verify_result": 0
+    }
+  ],
+  "timing_seconds": 61.43,
+  "version": "0.10.0"
+}

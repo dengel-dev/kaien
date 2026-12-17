@@ -64,7 +64,7 @@ class Bootstrap(unittest.TestCase):
             self.assertNotIn("\n", command)
             commands.append(" ".join(command.split()))
         logs = list((root / "docs/media").rglob("*.cast"))
-        self.assertEqual(len(logs), 6)
+        self.assertEqual(len(logs), 8)
         for log in logs:
             data = log.read_text()
             _, *events = [json.loads(row) for row in data.splitlines()]
@@ -85,18 +85,39 @@ class Bootstrap(unittest.TestCase):
             with self.subTest(system=os_name):
                 self.check_direct_run(root, path, os_name)
 
-    def check_direct_run(self, root, media, os_name):
+    def test_release_evidence(self):
+        root = HERE.parent
+        for arch in ("arm64", "x86_64"):
+            with self.subTest(architecture=arch):
+                media = root / "docs/media/0.10.0" / arch
+                self.check_direct_run(root, media, "Debian GNU/Linux 12", arch)
+                report = json.loads((media / "checks.json").read_text())
+                self.assertEqual(report["version"], "0.10.0")
+                self.assertFalse(report["tcp_relay"])
+                self.assertIn("kaien 0.10.0", (media / "direct.cast").read_text())
+                self.assertEqual(report["cleanup"]["instance"], "terminated")
+                for check in report["tests"]:
+                    self.assertRegex(check["certificate_sha256"], r"^[0-9a-f]{64}$")
+                if arch == "arm64":
+                    replay = (root / "docs/media/quickstart.svg").read_text()
+                    self.assertIn(f'dur="{round(report["timing_seconds"] * 1000)}ms"', replay)
+                    self.assertIn(report["tests"][1]["host"], replay)
+
+    def check_direct_run(self, root, media, os_name, arch="arm64"):
         report = json.loads((media / "checks.json").read_text())
         self.assertIn(os_name, report["server"])
         recording = (media / "direct.cast").read_bytes()
         self.assertEqual(hashlib.sha256(recording).hexdigest(), report["sha256"]["direct.cast"])
-        self.assertEqual(report["guest"]["architecture"], "arm64")
+        self.assertEqual(report["guest"]["architecture"], arch)
         self.assertTrue(report["guest"]["autoassigned_public_IP_matches_DNS"])
         elapsed = report["timing_seconds"]
         self.assertLess(json.loads(recording.splitlines()[-1])[0], elapsed)
         self.assertLess(elapsed, 300)
         self.assertEqual(report["logs"]["timed.log"][-1], f"Verified externally after {elapsed}s")
-        for doc in ("README.md", "docs/cold-start.md"):
+        docs = ["docs/cold-start.md"]
+        if report.get("version") == "0.10.0":
+            docs.append("README.md")
+        for doc in docs:
             text = (root / doc).read_text()
             self.assertIn(f"{elapsed} s", text)
             for name in ("direct.cast", "checks.json"):

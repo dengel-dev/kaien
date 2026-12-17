@@ -27,6 +27,17 @@ if args.app == args.admin or not re.fullmatch(r"https://[A-Za-z0-9._/-]+", args.
 if not re.fullmatch(r"[a-zA-Z0-9_.+-]+@[a-zA-Z0-9.-]+", args.email):
     parser.error("Expected an ACME contact email")
 
+# Check the README without ever executing arbitrary commands from Markdown.
+install = "curl -fsSL https://kaien.dev/install.sh | sudo bash"
+deploy = "sudo kaien deploy --repository dengel-dev/kaien-hello"
+verify = "curl -fsS https://hello.example.org/ | grep '<title>'"
+readme = (Path(__file__).resolve().parents[1] / "README.md").read_text()
+section = readme.split("## Quick start", 1)[1].split("[Watch at full size", 1)[0]
+blocks = re.findall(r"^```sh\n(.*?)\n```$", section, re.M | re.S)
+commands = [code.replace("\\\n", "").replace("|\n", "| ") for code in blocks]
+if [" ".join(cmd.split()) for cmd in commands] != [install, deploy, verify]:
+    parser.error("Review the changed README commands before recording")
+
 ssh = ["-F", args.ssh_config] if args.ssh_config else []
 events = []
 start = time.monotonic()
@@ -65,11 +76,11 @@ def run(command, steps):
 run("uname -sm && test ! -e /etc/kaien/kaien.toml && test ! -e /usr/local/bin/kaien",
     [(r"Linux (?:x86_64|aarch64)", None, True)])
 password = secrets.token_urlsafe(36)
-run(f"curl -fsSL {args.installer} | sudo bash", [
+run(install.replace("https://kaien.dev/install.sh", args.installer), [
     (r"release.gpg: OK", None, True),
     (r"gpgv: Good signature from [^\r\n]+", None, True),
     (r"gpgv: Good signature from [^\r\n]+", None, True),
-    (r"kaien 0\.9\.0", None, True),
+    (r"kaien 0\.10\.0\b", None, True),
     (r"Admin domain [^\r\n]+: ", args.admin, False),
     (r"ACME email [^\r\n]+: ", args.email, False),
     (r"staging\? \(y/N\): ", "N", False),
@@ -78,7 +89,7 @@ run(f"curl -fsSL {args.installer} | sudo bash", [
     ("PASS  Locally served admin HTTPS certificate and health", None, True),
     ("Dashboard: https://" + re.escape(args.admin), None, True),
 ])
-run("sudo kaien deploy --repository dengel-dev/kaien-hello", [
+run(deploy, [
     (r"Public app hostname [^\r\n]+: ", args.app, False),
     ("Deploy hello at " + re.escape(args.app), None, True),
     (r"commit e13971cd46cec295d2e8a337528f75e5b799858f", None, True),
@@ -87,10 +98,14 @@ run("sudo kaien deploy --repository dengel-dev/kaien-hello", [
     ("Live: https://" + re.escape(args.app) + "/", None, True),
 ])
 url = "https://" + args.app + "/"
-run(f"curl -fsS {url} | grep '<title>'", [("<title>Welcome to nginx!</title>", None, True)])
-body = subprocess.check_output(["curl", "-qfsS", "--noproxy", "*", "--max-time", "10", url])
+run(verify.replace("hello.example.org", args.app), [("<title>Welcome to nginx!</title>", None, True)])
+response = subprocess.check_output(["curl", "-qfsS", "--noproxy", "*", "--max-time", "10",
+                                    "--write-out", "\n%{http_code} %{ssl_verify_result}", url])
+body, status = response.rsplit(b"\n", 1)
+if status != b"200 0":
+    raise SystemExit("Expected HTTP 200 with a verified certificate")
 if b"<title>Welcome to nginx!</title>" not in body:
     raise SystemExit("Unexpected external response")
 print(f"Verified externally after {time.monotonic()-start:.2f}s")
-header = dict(version=2, width=100, height=21, title="Kaien 0.9.0 | Fresh VPS to HTTPS")
+header = dict(version=2, width=100, height=21, title="Kaien 0.10.0 | Fresh VPS to HTTPS")
 Path(args.out).write_text("".join(json.dumps(row) + "\n" for row in [header, *events]))

@@ -7,7 +7,7 @@
 
 Kaien is a single Linux binary that deploys Docker apps from Git, routes HTTPS traffic and serves a dashboard without requiring a Dengel account.
 
-<a href="https://kaien.dev/quickstart-debian-12-arm64.gif"><img align="right" width="316" src="docs/media/quickstart.svg" alt="Watch the full 58.83-second Debian 12 arm64 deployment at real speed"></a>
+<a href="https://kaien.dev/quickstart-0.10.0-debian-12-arm64.gif"><img align="right" width="316" src="docs/media/quickstart.svg" alt="Watch the full 58.29-second Debian 12 arm64 deployment at real speed"></a>
 
 ## Quick start
 
@@ -40,12 +40,12 @@ hello.example.org/ |
   grep '<title>'
 ```
 
-[Watch at full size (58.83 s)](https://kaien.dev/quickstart-debian-12-arm64.gif) | [Regenerate the recording](docs/recording.md)
+[Watch at full size (58.29 s)](https://kaien.dev/quickstart-0.10.0-debian-12-arm64.gif) | [Regenerate the recording](docs/recording.md)
 
-On two fresh arm64 VPSs, an external client verified the sample over HTTPS in under 90 seconds each. The [timed runs](docs/cold-start.md#direct-arm64-vps) used scripted answers. DNS pointed directly to each VPS before the clock started. Neither run used a TCP relay.
+On two fresh Debian 12 VPSs, an external client verified the sample over public HTTPS in about a minute with **Kaien 0.10.0**. [Timing started at the SSH preflight](docs/cold-start.md#kaien-0100). DNS already pointed directly to each VPS. The recorder answered the prompts automatically. Neither run used a TCP relay.
 
-- **Debian 12 in 58.83 seconds** ([terminal recording](docs/media/arm64-vps/debian-12/direct.cast), [HTTPS checks](docs/media/arm64-vps/debian-12/checks.json))
-- **Ubuntu 24.04 in 83.65 seconds** ([terminal recording](docs/media/arm64-vps/direct.cast), [HTTPS checks](docs/media/arm64-vps/checks.json))
+- **arm64 in 58.29 s** ([terminal recording](docs/media/0.10.0/arm64/direct.cast), [HTTPS checks](docs/media/0.10.0/arm64/checks.json))
+- **x86_64 in 61.43 s** ([terminal recording](docs/media/0.10.0/x86_64/direct.cast), [HTTPS checks](docs/media/0.10.0/x86_64/checks.json))
 
 The one-liner trusts the downloaded shell script as root. It installs prerequisites including Docker, pins the signing key, verifies both OpenPGP signatures and SHA-256, initializes Kaien and runs `doctor`. Rerunning checks managed files and keeps the existing configuration. The Bash launcher adds the hostname prompt and HTTPS check only to the exact interactive sample command. On a fresh controller it briefly restarts Kaien to load new certificates.
 

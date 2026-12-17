@@ -1,5 +1,37 @@
 # First HTTPS run log
 
+## Kaien 0.10.0
+
+On 17 December 2026, we ran the [live GitHub quick start](https://github.com/dengel-dev/kaien/blob/928903cfb08be6e9a17cbb3c6fc0e1bcd947a021/README.md#quick-start)
+once on each of two fresh Debian 12.15 EC2 instances in Stockholm. Both had
+two vCPUs, 2 GiB RAM, a 12 GiB disk, curl and sudo. Neither had Docker or Kaien.
+The installer fetched the signed Bookworm build for each CPU. Both deployments
+used [the same pinned nginx sample](https://github.com/dengel-dev/kaien-hello/blob/e13971cd46cec295d2e8a337528f75e5b799858f/score.yaml).
+
+| CPU and terminal log | Instance | Dashboard ready | Live URL printed | Public HTTPS confirmed | Used RAM after | Root disk used before / after (bytes) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| [arm64](media/0.10.0/arm64/direct.cast) | t4g.small | 42.59 s | 57.38 s | **[58.29 s](media/0.10.0/arm64/checks.json)** | 336 MiB | 913137664 / 1649901568 |
+| [x86_64](media/0.10.0/x86_64/direct.cast) | t3.small | 40.46 s | 60.48 s | **[61.43 s](media/0.10.0/x86_64/checks.json)** | 339 MiB | 869691392 / 1679319040 |
+
+The [recorder](../scripts/record-quickstart.py) checked the README commands,
+joined the wrapped shell lines and answered prompts immediately. Its clock
+started with the SSH preflight. It stopped after curl on the VPS printed
+the nginx title and an external client independently verified the public
+certificate, HTTP 200 and the same title. Provisioning, DNS propagation and
+human reading time are excluded. Both runs finished on the first attempt.
+
+Each dashboard and app had a DNS-only A record pointing to its own host's
+public IPv4 address. No TCP relay, DNS proxy, SSH forwarding or Dengel login
+was used. Follow-up checks confirmed that all four connections reached the
+expected IP and returned HTTP 200 over TLS 1.3. Each public certificate's
+SHA-256 fingerprint matched the certificate on that VPS. The logs include
+hashes for the README, installer, recorder, terminal capture and responses.
+We removed all four DNS records and verified termination of both guests,
+release of their public IPs and removal of the disks, interfaces and firewall
+group. The test hostnames in the recordings are retired.
+
+## Kaien 0.9.0
+
 17 December 2026. One fresh guest per row, with the public 0.9.0 downloads
 and the [same commands as the README](../README.md#quick-start). Timings
 start with the SSH preflight and end after a second machine checks the

@@ -9,7 +9,7 @@ import re
 from PIL import Image, ImageDraw, ImageFont
 
 MEDIA = Path(__file__).resolve().parents[1] / "docs/media"
-SOURCE = MEDIA / "arm64-vps/debian-12"
+SOURCE = MEDIA / "0.10.0/arm64"
 WIDTH = 1100
 HEIGHT = 600
 
