@@ -16,7 +16,7 @@ sudo git -C /srv/reviewed switch -c main
 sudo git -C /srv/reviewed rev-parse HEAD
 ```
 
-Expect `1488aea3b35c6ba3f6d35236a067f6faae5a3805`. Adjust an existing
+Expect `928903cfb08be6e9a17cbb3c6fc0e1bcd947a021`. Adjust an existing
 checkout only after reviewing its contents. Add to `/etc/kaien/kaien.toml`
 
 ```toml
@@ -91,7 +91,7 @@ checkout. Remove the entry with `codex mcp remove kaien` or
 
 ```json
 {
-  "expected_commit": "1488aea3b35c6ba3f6d35236a067f6faae5a3805",
+  "expected_commit": "928903cfb08be6e9a17cbb3c6fc0e1bcd947a021",
   "source": "garden"
 }
 ```
@@ -104,15 +104,15 @@ incomplete evidence or a blocked response. See [review and recovery](previews.md
 ## Session evidence
 
 On December 17, 2026, two live model sessions used the [stdio adapter](../scripts/preview-mcp.py)
-over SSH to Kaien 0.9.0 on one disposable Debian 12 arm64 VM with Docker
+over SSH to Kaien 0.10.0 on a disposable local Debian 12.15 arm64 VM with Docker
 20.10.24 and BuildKit 0.35.2. Each used its own agent token and called
 `kaien_preview_prepare` once. Both reported the full commit above and the
-same image digest, `sha256:5cff76095e4d4e01a4a3230910d21e2c29242f5ec5fa17b2044132e25c7fa810`.
+same image digest, `sha256:4a816db87b8bb2ee3a3aa26487d7cdd55d07b77d4d3b9f02465514d5143ec8ed`.
 
 | Client and evidence | Preview ID | Runtime | API revision | Worker job | Review |
 | --- | --- | --- | --- | --- | --- |
-| [Claude Code 2.1.340](media/agent-preview/claude.json) | `4e975a5d-9242-4951-ac26-760b3e2919a0` | passed | passed | passed | requested |
-| [Codex CLI 0.172.0](media/agent-preview/codex.json) | `047596e1-bd6d-412c-863e-947c9bbb680a` | passed | passed | passed | requested |
+| [Claude Code 2.1.340](media/agent-preview/claude.json) | `65d3ed6f-7d7c-4b54-91eb-c9b458a281ee` | passed | passed | passed | requested |
+| [Codex CLI 0.172.0](media/agent-preview/codex.json) | `701475e5-20d4-4e4b-b7c3-eb74016bf37b` | passed | passed | passed | requested |
 
 Kaien checked the running image, called `/version` and sent a synthetic
 job to `/jobs`. The clients reported the results. We compared each MCP
@@ -130,21 +130,22 @@ preview. After revocation and restart both tokens returned HTTP 401.
 
 ### Repeating the client runs
 
-The tests used session-only MCP settings with the same adapter, certificate
-and token file arguments as above. With the registered servers, give each
+We tested both registration commands in isolated client configurations.
+The live sessions used session-only MCP settings with the same adapter,
+certificate and token paths. With the registered servers, give each
 client the review prompt and JSON above in a fresh session. Ask for the
-preview ID and status too. Compare the returned digest with your own
+preview ID, status and verified job ID too. Compare the returned digest with your own
 running containers, since a rebuild can produce a different digest.
 
 - Claude Code ran in print mode with `--tools "" --permission-mode dontAsk
   --allowedTools mcp__kaien__kaien_preview_prepare` and a dedicated
   `--strict-mcp-config --mcp-config` file.
-- The first unattended `codex exec` exited **0** even though its MCP call
-  failed because the client could not prompt. No preview existed. Check
-  the tool result and receipt even if the command succeeds. In an
-  interactive session confirm just the prepare call. For the successful
-  unattended retry we restricted the server to this tool and allowed
-  that call for one invocation. With the server registered above, set
+- For Codex we restricted the server to the prepare tool and allowed
+  that call for one invocation. In an interactive session confirm only
+  that call. Check the tool result and receipt even if the command
+  exits successfully. In the [earlier 0.9.0 tests](https://github.com/dengel-dev/kaien/blob/quickstart-0.9.0-preview-sessions/docs/agent-example.md#session-evidence),
+  an unattended run exited **0** after its MCP call failed because
+  the client could not prompt. With the server registered above, set
   `review` to the prompt and JSON, then run the equivalent command.
 
 ```sh

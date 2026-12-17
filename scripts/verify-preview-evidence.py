@@ -1,5 +1,6 @@
 """Check the two archived private preview runs offline. Requires cryptography."""
 import json
+import re
 from pathlib import Path
 import unittest
 
@@ -7,16 +8,26 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 ROOT = Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "docs/media/agent-preview"
-COMMIT = "1488aea3b35c6ba3f6d35236a067f6faae5a3805"
-PUBLIC_KEY = "24185b8ff72baad263322d77ec1dac3e88d03d070861a6366a945692cbf66417"
+VERSION = "0.10.0"
+COMMIT = "928903cfb08be6e9a17cbb3c6fc0e1bcd947a021"
+PUBLIC_KEY = "e316919419cd7ca7ca788716709010d72e0ba2fa28538e170c87dda7240d6d36"
 
 
 class SessionEvidence(unittest.TestCase):
+    def test_walkthrough(self):
+        guide = (ROOT / "docs/agent-example.md").read_text()
+        self.assertIn(f"--branch v{VERSION} https://github.com/dengel-dev/kaien.git", guide)
+        self.assertIn(f"Expect `{COMMIT}`", guide)
+        blocks = re.findall(r"```json\n(.*?)\n```", guide, re.DOTALL)
+        self.assertEqual(len(blocks), 1)
+        self.assertEqual(json.loads(blocks[0]), {"source": "garden", "expected_commit": COMMIT})
+
     def test_sessions(self):
         requests = []
         guide = (ROOT / "docs/agent-example.md").read_text()
         for client in ("claude", "codex"):
             data = json.loads((EVIDENCE / f"{client}.json").read_text())
+            self.assertEqual(data["controller_version"], f"kaien {VERSION}")
             receipt = data["receipt"]
             payload = receipt["payload"]
             self.assertEqual(receipt["signing_key_id"], PUBLIC_KEY)
@@ -26,6 +37,8 @@ class SessionEvidence(unittest.TestCase):
                 bytes.fromhex(receipt["signature"]), message
             )
             self.check_session(client, data, payload)
+            session = data["session"]
+            self.assertIn(f"[{session['client']} {session['version']}](media/agent-preview/{client}.json)", guide)
             for key in ("commit", "image_digest", "id"):
                 self.assertIn(payload[key], guide)
             requests.append(payload)

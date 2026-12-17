@@ -58,7 +58,11 @@ Uninstall stops Kaien and removes its managed files. Docker, app containers, con
 
 ## Why I built this
 
-<!-- Nico will write this section by hand. -->
+I loved the experience of Vercel and Railway, but I wanted a self-hosted option that works well in the agentic era. I didn't like what was available, so I built Kaien.
+
+I've been using it in production since early 2026 and decided to open source it.
+
+You can use it via the web UI, CLI, TUI or MCP — or you can let your agents handle it.
 
 ## Status
 
@@ -105,7 +109,7 @@ In a separate [four-platform test](scripts/benchmarks/real/ovh-four/REPORT.md), 
 
 ## What does an agent verify?
 
-In the [private preview example](docs/agent-example.md), Claude Code and Codex each asked Kaien to build the same reviewed commit. Both sessions reported a matching runtime image, the expected API revision and a processed worker job. Each stopped at `requested` for a human reviewer. [Check both signed requests and the client reports](docs/agent-example.md#session-evidence).
+In the [private preview example](docs/agent-example.md), Claude Code and Codex each asked Kaien 0.10.0 to build the same reviewed commit. Both sessions reported a matching runtime image, the expected API revision and a processed worker job. Each stopped at `requested` for a human reviewer. [Check both signed requests and the client reports](docs/agent-example.md#session-evidence).
 
 ## Documentation
 

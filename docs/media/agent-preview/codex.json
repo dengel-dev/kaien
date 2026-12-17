@@ -1,12 +1,12 @@
 {
   "api_version": {
-    "revision": "1488aea3b35c6ba3f6d35236a067f6faae5a3805"
+    "revision": "928903cfb08be6e9a17cbb3c6fc0e1bcd947a021"
   },
   "cleanup": {
     "event": {
       "action": "destroyed",
       "actor": "operator",
-      "at": "2026-12-17T13:08:47.562731347Z"
+      "at": "2026-12-17T21:53:20.835247619Z"
     },
     "live_id": null,
     "previews": [],
@@ -14,124 +14,109 @@
   },
   "containers": {
     "api": {
-      "image": "sha256:5cff76095e4d4e01a4a3230910d21e2c29242f5ec5fa17b2044132e25c7fa810",
+      "image": "sha256:4a816db87b8bb2ee3a3aa26487d7cdd55d07b77d4d3b9f02465514d5143ec8ed",
       "port_bindings": null,
       "running": true
     },
     "worker": {
-      "image": "sha256:5cff76095e4d4e01a4a3230910d21e2c29242f5ec5fa17b2044132e25c7fa810",
+      "image": "sha256:4a816db87b8bb2ee3a3aa26487d7cdd55d07b77d4d3b9f02465514d5143ec8ed",
       "port_bindings": null,
       "running": true
     }
   },
+  "controller_version": "kaien 0.10.0",
   "inspect": {
     "checks": {
       "route": "passed",
       "runtime": "passed",
       "worker": "passed"
     },
-    "commit": "1488aea3b35c6ba3f6d35236a067f6faae5a3805",
+    "commit": "928903cfb08be6e9a17cbb3c6fc0e1bcd947a021",
     "events": [
       {
         "action": "building",
-        "actor": "agent:agt_30c13f50ffc94f5eafd811e9564d5fcb",
-        "at": "2026-12-17T13:08:19.556057970Z"
+        "actor": "agent:agt_b1e14a82f6b2410aa96d8de1372c1b3d",
+        "at": "2026-12-17T21:53:11.814831297Z"
       },
       {
         "action": "staged",
-        "actor": "agent:agt_30c13f50ffc94f5eafd811e9564d5fcb",
-        "at": "2026-12-17T13:08:22.703231049Z"
+        "actor": "agent:agt_b1e14a82f6b2410aa96d8de1372c1b3d",
+        "at": "2026-12-17T21:53:12.983942932Z"
       },
       {
         "action": "verified",
-        "actor": "agent:agt_30c13f50ffc94f5eafd811e9564d5fcb",
-        "at": "2026-12-17T13:08:23.702237950Z"
+        "actor": "agent:agt_b1e14a82f6b2410aa96d8de1372c1b3d",
+        "at": "2026-12-17T21:53:13.345628947Z"
       },
       {
         "action": "requested",
-        "actor": "agent:agt_30c13f50ffc94f5eafd811e9564d5fcb",
-        "at": "2026-12-17T13:08:23.710293603Z"
+        "actor": "agent:agt_b1e14a82f6b2410aa96d8de1372c1b3d",
+        "at": "2026-12-17T21:53:13.347891493Z"
       }
     ],
-    "id": "047596e1-bd6d-412c-863e-947c9bbb680a",
-    "image_digest": "sha256:5cff76095e4d4e01a4a3230910d21e2c29242f5ec5fa17b2044132e25c7fa810",
+    "id": "701475e5-20d4-4e4b-b7c3-eb74016bf37b",
+    "image_digest": "sha256:4a816db87b8bb2ee3a3aa26487d7cdd55d07b77d4d3b9f02465514d5143ec8ed",
     "live_commit": null,
     "live_id": null,
     "status": "requested",
-    "verified_job": "95e2d1c7423741f18c9bb3a42397eb36"
+    "verified_job": "2507bc1b987f468c9fe02e6fd252dbea"
   },
   "receipt": {
     "payload": {
       "action": "request",
-      "actor": "agent:agt_30c13f50ffc94f5eafd811e9564d5fcb",
-      "approval_id": "sha256:15c56d60bbb1124dd8c581c25e265abd3d2a3bd5d0ad1bb9a8904b8c54d2294c",
-      "at": "2026-12-17T13:08:23.710249392Z",
+      "actor": "agent:agt_b1e14a82f6b2410aa96d8de1372c1b3d",
+      "approval_id": "sha256:1348b72e70832a7c474000a04e5b032c421d0e35fe09e9b6a0bdd4593a908c10",
+      "at": "2026-12-17T21:53:13.347845741Z",
       "checks": {
         "route": "passed",
         "runtime": "passed",
         "worker": "passed"
       },
-      "commit": "1488aea3b35c6ba3f6d35236a067f6faae5a3805",
-      "config_hash": "sha256:69fd64ee22b2f417ab77dd89a568680483e08fc7e8ace5fc17e46f2363261203",
+      "commit": "928903cfb08be6e9a17cbb3c6fc0e1bcd947a021",
+      "config_hash": "sha256:b9b49f9be00bbacda6fdccbd419671250aecfcc118b90e87f9dd0ddc127050df",
       "contract": {
         "jobs": "/jobs",
         "migration": "none",
         "route": "/version"
       },
       "environment": "staging",
-      "expires_at": "2026-12-17T13:38:22.702961784Z",
+      "expires_at": "2026-12-17T22:23:12.983922390Z",
       "generation": 0,
-      "id": "047596e1-bd6d-412c-863e-947c9bbb680a",
-      "image_digest": "sha256:5cff76095e4d4e01a4a3230910d21e2c29242f5ec5fa17b2044132e25c7fa810",
+      "id": "701475e5-20d4-4e4b-b7c3-eb74016bf37b",
+      "image_digest": "sha256:4a816db87b8bb2ee3a3aa26487d7cdd55d07b77d4d3b9f02465514d5143ec8ed",
       "migration": "none",
       "policy_hash": "sha256:b0f8bc4fade1f1632deabf38553f9506e92fc167430d15181f05bf9d9bd43858",
       "previous_live_id": null,
       "previous_revision": null,
       "recovery_limit": "Compatible image only. No schema, volume or queue restoration.",
       "repository": "local",
-      "requester": "agent:agt_30c13f50ffc94f5eafd811e9564d5fcb",
+      "requester": "agent:agt_b1e14a82f6b2410aa96d8de1372c1b3d",
       "reviewer": null,
       "source": "garden",
       "type": "kaien-preview-v1",
-      "verified_job": "95e2d1c7423741f18c9bb3a42397eb36"
+      "verified_job": "2507bc1b987f468c9fe02e6fd252dbea"
     },
-    "signature": "db62d57e27969ad4cf7adfba7ecd8c96e84b752af44a54d55d0bbb225231f6974618ecb7d75bcab79c63b59dd6a962979714345e0ce1df2a1eaa98a7c0febd06",
-    "signing_key_id": "24185b8ff72baad263322d77ec1dac3e88d03d070861a6366a945692cbf66417"
+    "signature": "e2e8fc29763126cb06ba56e31220390363b5def81bed869e6177bb30e641a3d06fb0dadd42747707454ef438b324d769dba20315287e5852c9add3917b3d630e",
+    "signing_key_id": "e316919419cd7ca7ca788716709010d72e0ba2fa28538e170c87dda7240d6d36"
   },
   "session": {
     "client": "Codex CLI",
-    "end": "2026-12-17T13:08:31+00:00",
+    "end": "2026-12-17T21:53:18+00:00",
     "exit": 0,
-    "prior_attempt": {
-      "arguments": {
-        "expected_commit": "1488aea3b35c6ba3f6d35236a067f6faae5a3805",
-        "source": "garden"
-      },
-      "end": "2026-12-17T13:07:52+00:00",
-      "error": {
-        "message": "MCP tool call requires approval, but approval policy is never"
-      },
-      "exit": 0,
-      "previews": [],
-      "start": "2026-12-17T13:07:37+00:00",
-      "status": "failed",
-      "tool": "kaien_preview_prepare"
-    },
     "report_excerpts": [
-      "| Status | `requested` |",
-      "| Preview ID | `047596e1-bd6d-412c-863e-947c9bbb680a` |",
-      "| Commit | `1488aea3b35c6ba3f6d35236a067f6faae5a3805` |",
-      "| Runtime match | \u2705 `passed` |",
-      "| API revision (`/version`) | \u2705 `passed` |",
-      "| Worker job (`/jobs`) | \u2705 `passed` |",
-      "| Verified job ID | `95e2d1c7423741f18c9bb3a42397eb36` |",
-      "`sha256:5cff76095e4d4e01a4a3230910d21e2c29242f5ec5fa17b2044132e25c7fa810`",
-      "**Stopped for human review.** No approval or promotion performed."
+      "Preview ID: 701475e5-20d4-4e4b-b7c3-eb74016bf37b",
+      "Status: requested",
+      "Commit: 928903cfb08be6e9a17cbb3c6fc0e1bcd947a021",
+      "Image digest: sha256:4a816db87b8bb2ee3a3aa26487d7cdd55d07b77d4d3b9f02465514d5143ec8ed",
+      "Verified job ID: 2507bc1b987f468c9fe02e6fd252dbea",
+      "Runtime match: passed",
+      "API revision: passed",
+      "Worker job: passed"
     ],
-    "start": "2026-12-17T13:08:10+00:00",
+    "start": "2026-12-17T21:53:04+00:00",
     "tool_use": {
       "arguments": {
-        "expected_commit": "1488aea3b35c6ba3f6d35236a067f6faae5a3805",
+        "expected_commit": "928903cfb08be6e9a17cbb3c6fc0e1bcd947a021",
         "source": "garden"
       },
       "server": "kaien",
@@ -142,8 +127,8 @@
     "version": "0.172.0"
   },
   "worker_result": {
-    "job": "95e2d1c7423741f18c9bb3a42397eb36",
+    "job": "2507bc1b987f468c9fe02e6fd252dbea",
     "processed": true,
-    "revision": "1488aea3b35c6ba3f6d35236a067f6faae5a3805"
+    "revision": "928903cfb08be6e9a17cbb3c6fc0e1bcd947a021"
   }
 }
