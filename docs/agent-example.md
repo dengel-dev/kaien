@@ -96,27 +96,76 @@ checkout. Remove the entry with `codex mcp remove kaien` or
 }
 ```
 
-In the December 17 run the controller built the [example](../examples/preview/),
-checked the running image, called `/version` and sent a synthetic job to
-`/jobs`. These fields came back from MCP.
+Allow the client to call only `kaien_preview_prepare` for this review.
+Permission to run that tool lets it build and request review. A separate
+identity must review the signed evidence, baseline and expiry. Stop on
+incomplete evidence or a blocked response. See [review and recovery](previews.md).
 
-```json
-{
-  "checks": {
-    "route": "passed",
-    "runtime": "passed",
-    "worker": "passed"
-  },
-  "commit": "1488aea3b35c6ba3f6d35236a067f6faae5a3805",
-  "image_digest": "sha256:fc1d0d5a190b884a862a1425dd778e10eb89f827586bf9ab96519e3115431590",
-  "status": "requested"
-}
+## Session evidence
+
+On December 17, 2026, two live model sessions used the [stdio adapter](../scripts/preview-mcp.py)
+over SSH to Kaien 0.9.0 on one disposable Debian 12 arm64 VM with Docker
+20.10.24 and BuildKit 0.35.2. Each used its own agent token and called
+`kaien_preview_prepare` once. Both reported the full commit above and the
+same image digest, `sha256:5cff76095e4d4e01a4a3230910d21e2c29242f5ec5fa17b2044132e25c7fa810`.
+
+| Client and evidence | Preview ID | Runtime | API revision | Worker job | Review |
+| --- | --- | --- | --- | --- | --- |
+| [Claude Code 2.1.340](media/agent-preview/claude.json) | `4e975a5d-9242-4951-ac26-760b3e2919a0` | passed | passed | passed | requested |
+| [Codex CLI 0.172.0](media/agent-preview/codex.json) | `047596e1-bd6d-412c-863e-947c9bbb680a` | passed | passed | passed | requested |
+
+Kaien checked the running image, called `/version` and sent a synthetic
+job to `/jobs`. The clients reported the results. We compared each MCP
+result with `sudo kaien preview inspect ID` and inspected both running
+containers. They used the signed image digest and published no host ports.
+Inside the [example](../examples/preview/) containers we read the API's
+`/version` and the worker's `/result/<verified_job>` directly. Both returned
+the reviewed SHA and the worker returned `processed: true` for each distinct job.
+
+Kaien can reuse a pending request. We ran `sudo kaien preview destroy ID --yes`
+after each inspection and checked that `sudo kaien preview list` was empty
+before continuing. BuildKit could reuse layers. Neither request had a
+reviewer or a live staging release. Nobody approved or promoted either
+preview. After revocation and restart both tokens returned HTTP 401.
+
+### Repeating the client runs
+
+The tests used session-only MCP settings with the same adapter, certificate
+and token file arguments as above. With the registered servers, give each
+client the review prompt and JSON above in a fresh session. Ask for the
+preview ID and status too. Compare the returned digest with your own
+running containers, since a rebuild can produce a different digest.
+
+- Claude Code ran in print mode with `--tools "" --permission-mode dontAsk
+  --allowedTools mcp__kaien__kaien_preview_prepare` and a dedicated
+  `--strict-mcp-config --mcp-config` file.
+- The first unattended `codex exec` exited **0** even though its MCP call
+  failed because the client could not prompt. No preview existed. Check
+  the tool result and receipt even if the command succeeds. In an
+  interactive session confirm just the prepare call. For the successful
+  unattended retry we restricted the server to this tool and allowed
+  that call for one invocation. With the server registered above, set
+  `review` to the prompt and JSON, then run the equivalent command.
+
+```sh
+codex exec --ephemeral --sandbox read-only --disable shell_tool \
+  -c 'mcp_servers.kaien.enabled_tools=["kaien_preview_prepare"]' \
+  -c 'mcp_servers.kaien.tools.kaien_preview_prepare.approval_mode="approve"' \
+  "${review:?Set review to the prompt and JSON above}"
 ```
 
-Images can differ on rebuild. Compare against your own request. A second
-identity reviews the signed evidence, baseline and expiry. A blocked or
-incomplete response cannot advance. See [review and recovery](previews.md).
+### Verify the saved evidence
 
-Claude Code 2.1.340 reported Connected. Codex CLI 0.172.0 listed 45 tools,
-including `kaien_preview_prepare`, through its app server. We invoked the
-tool directly through the adapter. Neither client ran a paid model session.
+From the repository root with Python 3.11+ and the Python `cryptography`
+package installed, run the [offline verifier](../scripts/verify-preview-evidence.py).
+
+```sh
+python3 scripts/verify-preview-evidence.py
+```
+
+Each JSON file contains selected client events and final answer excerpts,
+the complete signed request from MCP, operator observations and cleanup
+results. Tokens, account details and raw session logs are excluded. The
+Ed25519 signatures cover the controller payloads only. The client excerpts
+and operator checks are unsigned observations. The verifier checks their
+consistency with the historical requests. These previews have been discarded.

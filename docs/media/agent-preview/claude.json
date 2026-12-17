@@ -1,0 +1,132 @@
+{
+  "api_version": {
+    "revision": "1488aea3b35c6ba3f6d35236a067f6faae5a3805"
+  },
+  "cleanup": {
+    "event": {
+      "action": "destroyed",
+      "actor": "operator",
+      "at": "2026-12-17T13:07:37.257497875Z"
+    },
+    "live_id": null,
+    "previews": [],
+    "revoked_token_http_status": 401
+  },
+  "containers": {
+    "api": {
+      "image": "sha256:5cff76095e4d4e01a4a3230910d21e2c29242f5ec5fa17b2044132e25c7fa810",
+      "port_bindings": null,
+      "running": true
+    },
+    "worker": {
+      "image": "sha256:5cff76095e4d4e01a4a3230910d21e2c29242f5ec5fa17b2044132e25c7fa810",
+      "port_bindings": null,
+      "running": true
+    }
+  },
+  "inspect": {
+    "checks": {
+      "route": "passed",
+      "runtime": "passed",
+      "worker": "passed"
+    },
+    "commit": "1488aea3b35c6ba3f6d35236a067f6faae5a3805",
+    "events": [
+      {
+        "action": "building",
+        "actor": "agent:agt_e777c265b14a4d12a17a15601f710d8b",
+        "at": "2026-12-17T13:07:02.684471781Z"
+      },
+      {
+        "action": "staged",
+        "actor": "agent:agt_e777c265b14a4d12a17a15601f710d8b",
+        "at": "2026-12-17T13:07:07.954574415Z"
+      },
+      {
+        "action": "verified",
+        "actor": "agent:agt_e777c265b14a4d12a17a15601f710d8b",
+        "at": "2026-12-17T13:07:08.714408347Z"
+      },
+      {
+        "action": "requested",
+        "actor": "agent:agt_e777c265b14a4d12a17a15601f710d8b",
+        "at": "2026-12-17T13:07:08.722753207Z"
+      }
+    ],
+    "id": "4e975a5d-9242-4951-ac26-760b3e2919a0",
+    "image_digest": "sha256:5cff76095e4d4e01a4a3230910d21e2c29242f5ec5fa17b2044132e25c7fa810",
+    "live_commit": null,
+    "live_id": null,
+    "status": "requested",
+    "verified_job": "ec9d4582cdc64d0984f8e37107b988e8"
+  },
+  "receipt": {
+    "payload": {
+      "action": "request",
+      "actor": "agent:agt_e777c265b14a4d12a17a15601f710d8b",
+      "approval_id": "sha256:6f976f70b1cef5a3223b2b8805950ef0456c52992a85b0cf52e3823d2ad6a367",
+      "at": "2026-12-17T13:07:08.722705873Z",
+      "checks": {
+        "route": "passed",
+        "runtime": "passed",
+        "worker": "passed"
+      },
+      "commit": "1488aea3b35c6ba3f6d35236a067f6faae5a3805",
+      "config_hash": "sha256:69fd64ee22b2f417ab77dd89a568680483e08fc7e8ace5fc17e46f2363261203",
+      "contract": {
+        "jobs": "/jobs",
+        "migration": "none",
+        "route": "/version"
+      },
+      "environment": "staging",
+      "expires_at": "2026-12-17T13:37:07.954419745Z",
+      "generation": 0,
+      "id": "4e975a5d-9242-4951-ac26-760b3e2919a0",
+      "image_digest": "sha256:5cff76095e4d4e01a4a3230910d21e2c29242f5ec5fa17b2044132e25c7fa810",
+      "migration": "none",
+      "policy_hash": "sha256:b0f8bc4fade1f1632deabf38553f9506e92fc167430d15181f05bf9d9bd43858",
+      "previous_live_id": null,
+      "previous_revision": null,
+      "recovery_limit": "Compatible image only. No schema, volume or queue restoration.",
+      "repository": "local",
+      "requester": "agent:agt_e777c265b14a4d12a17a15601f710d8b",
+      "reviewer": null,
+      "source": "garden",
+      "type": "kaien-preview-v1",
+      "verified_job": "ec9d4582cdc64d0984f8e37107b988e8"
+    },
+    "signature": "2684ff757eb2251c25818d9dfdb89a6af8f175d8b735d8e9391f5c31a92f90444a3232a43fbdc2b5037e588e91319ceac83d0db89378ef039952aa7da150f60d",
+    "signing_key_id": "24185b8ff72baad263322d77ec1dac3e88d03d070861a6366a945692cbf66417"
+  },
+  "session": {
+    "client": "Claude Code",
+    "end": "2026-12-17T13:07:19+00:00",
+    "exit": 0,
+    "model": "claude-opus-5-5",
+    "report_excerpts": [
+      "- **Status:** `requested`",
+      "- **Preview ID:** `4e975a5d-9242-4951-ac26-760b3e2919a0`",
+      "- **Commit returned:** `1488aea3b35c6ba3f6d35236a067f6faae5a3805`. This exactly matches your expected SHA, so the branch did not move.",
+      "| Image digest | `sha256:5cff76095e4d4e01a4a3230910d21e2c29242f5ec5fa17b2044132e25c7fa810` |",
+      "| Runtime match | `runtime: passed` |",
+      "| API revision check | `route: passed` (checks the `/version` route) |",
+      "| Worker job result | `worker: passed`, verified job `ec9d4582cdc64d0984f8e37107b988e8` (checks the `/jobs` route) |",
+      "Stopping here. I have not approved or promoted anything."
+    ],
+    "start": "2026-12-17T13:06:59+00:00",
+    "tool_use": {
+      "input": {
+        "expected_commit": "1488aea3b35c6ba3f6d35236a067f6faae5a3805",
+        "source": "garden"
+      },
+      "name": "mcp__kaien__kaien_preview_prepare",
+      "type": "tool_use"
+    },
+    "version": "2.1.340"
+  },
+  "worker_result": {
+    "job": "ec9d4582cdc64d0984f8e37107b988e8",
+    "processed": true,
+    "revision": "1488aea3b35c6ba3f6d35236a067f6faae5a3805"
+  }
+}

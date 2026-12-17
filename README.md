@@ -89,7 +89,7 @@ In a separate [four-platform test](scripts/benchmarks/real/ovh-four/REPORT.md), 
 
 ## What does an agent verify?
 
-In the [worked example for Claude Code and Codex](docs/agent-example.md), the agent asks Kaien to build one reviewed commit in a private preview. Kaien checks the running image, calls the API to verify its revision and sends the worker a synthetic job. All three checks passed. The signed staging request remained `requested` for human review and production traffic stayed put.
+In the [private preview example](docs/agent-example.md), Claude Code and Codex each asked Kaien to build the same reviewed commit. Both sessions reported a matching runtime image, the expected API revision and a processed worker job. Each stopped at `requested` for a human reviewer. [Check both signed requests and the client reports](docs/agent-example.md#session-evidence).
 
 ## Documentation
 
