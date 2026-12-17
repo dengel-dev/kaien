@@ -1,4 +1,9 @@
-# Kaien
+<h1>
+  <picture>
+    <source media="(max-width: 600px)" srcset="docs/media/kaien-compact.svg">
+    <img alt="Kaien" width="100%" src="docs/media/kaien-header.svg">
+  </picture>
+</h1>
 
 Kaien is a single Linux binary that deploys Docker apps from Git, routes HTTPS traffic and serves a dashboard without requiring a Dengel account.
 
