@@ -46,7 +46,7 @@ class Bootstrap(unittest.TestCase):
         commands = re.findall(r"```sh\n([^\n]+)\n```", readme.split("[Manual verified", 1)[0])
         self.assertEqual(len(commands), 3)
         logs = list((root / "docs/media").rglob("*.cast"))
-        self.assertEqual(len(logs), 5)
+        self.assertEqual(len(logs), 6)
         for log in logs:
             data = log.read_text()
             _, *events = [json.loads(row) for row in data.splitlines()]
@@ -63,7 +63,13 @@ class Bootstrap(unittest.TestCase):
     def test_direct_arm64_evidence(self):
         root = HERE.parent
         media = root / "docs/media/arm64-vps"
+        for path, os_name in ((media, "Ubuntu 24.04"), (media / "debian-12", "Debian GNU/Linux 12")):
+            with self.subTest(system=os_name):
+                self.check_direct_run(root, path, os_name)
+
+    def check_direct_run(self, root, media, os_name):
         report = json.loads((media / "checks.json").read_text())
+        self.assertIn(os_name, report["server"])
         recording = (media / "direct.cast").read_bytes()
         self.assertEqual(hashlib.sha256(recording).hexdigest(), report["sha256"]["direct.cast"])
         self.assertEqual(report["guest"]["architecture"], "arm64")
@@ -73,8 +79,13 @@ class Bootstrap(unittest.TestCase):
         self.assertLess(elapsed, 300)
         self.assertEqual(report["logs"]["timed.log"][-1], f"Verified externally after {elapsed}s")
         for doc in ("README.md", "docs/cold-start.md"):
-            self.assertIn(f"{elapsed} s", (root / doc).read_text())
+            text = (root / doc).read_text()
+            self.assertIn(f"{elapsed} s", text)
+            for name in ("direct.cast", "checks.json"):
+                self.assertIn(f"]({(media / name).relative_to((root / doc).parent)})", text)
         self.assertEqual(len(report["tests"]), 2)
+        live = json.loads(recording.splitlines()[-3])[2]
+        self.assertIn(f"Live: https://{report['tests'][1]['host']}/", live)
         for check in report["tests"]:
             self.assertTrue(check["direct_dns"])
             self.assertTrue(check["guest_certificate_matches"])

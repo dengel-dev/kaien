@@ -7,38 +7,49 @@ publicly trusted certificate and the nginx page title. DNS and the empty
 machine were ready before the timer. The [recorder](../scripts/record-quickstart.py)
 answered the prompts immediately. No Dengel login or registry credentials
 were supplied. Human reading time, provisioning and DNS propagation are
-excluded. Each row represents one run. All five finished within five minutes.
+excluded. Each row represents one run. All six finished within five minutes.
 
 | Guest and terminal log | Network | Dashboard ready | Public HTTPS confirmed | Used RAM after | Root disk used before / after (bytes) |
 | --- | --- | ---: | ---: | ---: | ---: |
 | [Ubuntu 24.04 x86_64](media/quickstart.cast) | Direct VPS | 69.72 s | 83.21 s | 401 MiB | 2007719936 / 2575618048 |
 | [Debian 12 x86_64](media/debian-x86_64.cast) | Direct VPS | 96.05 s | 111.76 s | 323 MiB | 978399232 / 1556680704 |
 | [Ubuntu 24.04.5 arm64](media/arm64-vps/direct.cast) | Direct VPS | 67.77 s | **83.65 s** | 500 MiB | 2119270400 / 2870386688 |
+| [Debian 12.15 arm64](media/arm64-vps/debian-12/direct.cast) | Direct VPS | 45.28 s | **58.83 s** | 327 MiB | 913137664 / 1649008640 |
 | [Ubuntu 24.04 arm64](media/ubuntu-arm64.cast) | TCP relay | 45.17 s | 60.43 s | 318 MiB | 1854873600 / 2598412288 |
 | [Debian 12 arm64](media/debian-arm64.cast) | TCP relay | 71.37 s | 88.49 s | 245 MiB | 762789888 / 1500348416 |
 
 ## Direct arm64 VPS
 
-We ran the [published README](https://github.com/dengel-dev/kaien/blob/bfc8454fa253826b7506481fda7b65eabe888eb5/README.md#quick-start)
-on a fresh AWS Graviton EC2 `t4g.small` in Stockholm. Ubuntu 24.04.5 reported
-`Linux aarch64`. The host had curl and sudo. The installer added Docker and
-Kaien 0.9.0. Both DNS A records pointed to the instance's public IPv4
+Each run used a fresh AWS Graviton EC2 `t4g.small` in Stockholm. Both hosts
+reported `Linux aarch64` and had curl and sudo. The installer added Docker
+and Kaien 0.9.0. Both DNS A records pointed to the instance's public IPv4
 address with DNS proxying disabled. No TCP relay or SSH forwarding was used.
 
-The [terminal recording](media/arm64-vps/direct.cast) starts at 07:56:28 UTC.
-Kaien printed the live URL at 82.248 s. Curl on the VPS returned
-`<title>Welcome to nginx!</title>` at 83.398 s. A second machine verified
-the public certificate and page title at **83.65 s**. That was about two
-minutes after AWS recorded instance launch at 07:55:52 UTC.
+For each run, the verification log includes the external result after the
+final terminal event. Follow-up requests to the dashboard and sample returned
+HTTP 200 over TLS 1.3. The client checked the destination IP and matched
+both certificate fingerprints against the files on the VPS. Each log includes
+SHA-256 digests of the tested README, the recorder (saved as `record.py`)
+and `direct.cast`. We removed both instances, disks, public IPv4 addresses,
+security groups and temporary DNS records after verification.
 
-The [verification log](media/arm64-vps/checks.json) includes the external
-result after the final cast event. Follow-up requests to the dashboard and
-sample both returned HTTP 200 over TLS 1.3. The client checked the destination
-IP and matched both certificate fingerprints against the files on the VPS.
-The log also records the SHA-256 digests of the tested README, the
-[recorder](https://github.com/dengel-dev/kaien/blob/bfc8454fa253826b7506481fda7b65eabe888eb5/scripts/record-quickstart.py)
-(saved as `record.py`) and `direct.cast`. The guest, disk, public IPv4,
-security group and temporary DNS records have been removed.
+### Debian 12.15
+
+[README tested](https://github.com/dengel-dev/kaien/blob/f4877dc61509de34cf748a2db7aac7c4377696e3/README.md#quick-start) | [Recorder](https://github.com/dengel-dev/kaien/blob/f4877dc61509de34cf748a2db7aac7c4377696e3/scripts/record-quickstart.py) | [Terminal recording](media/arm64-vps/debian-12/direct.cast) | [Verification log](media/arm64-vps/debian-12/checks.json)
+
+AWS recorded instance launch at 09:09:32 UTC. The clock started at
+09:10:01 UTC. Kaien printed the live URL at 57.949 s. Curl on the VPS
+returned `<title>Welcome to nginx!</title>` at 58.610 s. A second machine
+verified the public certificate and page title at **58.83 s**.
+
+### Ubuntu 24.04.5
+
+[README tested](https://github.com/dengel-dev/kaien/blob/bfc8454fa253826b7506481fda7b65eabe888eb5/README.md#quick-start) | [Recorder](https://github.com/dengel-dev/kaien/blob/bfc8454fa253826b7506481fda7b65eabe888eb5/scripts/record-quickstart.py) | [Terminal recording](media/arm64-vps/direct.cast) | [Verification log](media/arm64-vps/checks.json)
+
+AWS recorded instance launch at 07:55:52 UTC. The clock started at
+07:56:28 UTC. Kaien printed the live URL at 82.248 s. Curl on the VPS
+returned `<title>Welcome to nginx!</title>` at 83.398 s. A second machine
+verified the public certificate and page title at **83.65 s**.
 
 ## Other test environments
 
@@ -85,7 +96,7 @@ exclude peak usage during installation. The smallest configuration added
    a multi-platform nginx image so no source builder is needed.
 5. **Architecture.** An emulated ARM guest on an x86 VPS timed out during
    package installation after 252.6 seconds. That attempt never reached
-   verification. The native arm64 VPS and both relayed VMs completed the same steps.
+   verification. Both native arm64 VPSs and both relayed VMs completed the same steps.
 
 ## If you get stuck
 

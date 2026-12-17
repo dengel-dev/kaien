@@ -28,7 +28,10 @@ curl -fsS https://hello.example.org/ | grep '<title>'
 
 [Manual verified install](docs/installation.md#manual-verified-install) | [Inspect the installer](scripts/get-kaien.sh) | [Replay or regenerate the recording](docs/recording.md)
 
-On a fresh Ubuntu 24.04 arm64 VPS, an external client verified the sample over HTTPS in **83.65 seconds**. Both DNS names pointed directly to the VPS. The [timed run](docs/cold-start.md#direct-arm64-vps) started with DNS ready and used scripted answers. [Terminal recording](docs/media/arm64-vps/direct.cast) | [HTTPS checks](docs/media/arm64-vps/checks.json)
+On two fresh arm64 VPSs, an external client verified the sample over HTTPS in under 90 seconds each. The [timed runs](docs/cold-start.md#direct-arm64-vps) used scripted answers. DNS pointed directly to each VPS before the clock started. Neither run used a TCP relay.
+
+- **Debian 12 in 58.83 seconds** ([terminal recording](docs/media/arm64-vps/debian-12/direct.cast), [HTTPS checks](docs/media/arm64-vps/debian-12/checks.json))
+- **Ubuntu 24.04 in 83.65 seconds** ([terminal recording](docs/media/arm64-vps/direct.cast), [HTTPS checks](docs/media/arm64-vps/checks.json))
 
 The one-liner trusts the downloaded shell script as root. It installs prerequisites including Docker, pins the signing key, verifies both OpenPGP signatures and SHA-256, initializes Kaien and runs `doctor`. Rerunning checks managed files and keeps the existing configuration. The Bash launcher adds the hostname prompt and HTTPS check only to the exact interactive sample command. On a fresh controller it briefly restarts Kaien to load new certificates.
 
