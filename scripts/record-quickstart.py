@@ -81,7 +81,7 @@ run(f"curl -fsSL {args.installer} | sudo bash", [
 run("sudo kaien deploy --repository dengel-dev/kaien-hello", [
     (r"Public app hostname [^\r\n]+: ", args.app, False),
     ("Deploy hello at " + re.escape(args.app), None, True),
-    (r"commit 439e6e0f7ef92b8578bee8385d71c43292bf83d4", None, True),
+    (r"commit e13971cd46cec295d2e8a337528f75e5b799858f", None, True),
     (r"Deploy and apply listed service approvals\? \[y/N\]", "y", True),
     ("Checking public TLS and the sample response...", None, True),
     ("Live: https://" + re.escape(args.app) + "/", None, True),
