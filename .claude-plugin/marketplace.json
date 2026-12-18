@@ -1,0 +1,17 @@
+{
+  "metadata": {
+    "description": "Deployment skills for self-hosted Kaien servers."
+  },
+  "name": "dengel-plugins",
+  "owner": {
+    "name": "Dengel"
+  },
+  "plugins": [
+    {
+      "description": "Plan deployments, verify private previews and investigate rollbacks on self-hosted Kaien servers.",
+      "name": "kaien",
+      "source": "./plugins/claude",
+      "version": "0.10.0"
+    }
+  ]
+}

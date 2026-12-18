@@ -1,0 +1,48 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "author": {
+    "name": "Dengel",
+    "url": "https://kaien.dev"
+  },
+  "description": "Plan deployments, verify private previews and investigate rollbacks on self-hosted Kaien servers.",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "brandColor": "#C9F227",
+        "capabilities": [
+          "Plan deployments",
+          "Verify private previews",
+          "Investigate releases"
+        ],
+        "category": "Developer Tools",
+        "composerIcon": "./assets/icon.png",
+        "defaultPrompt": [
+          "Plan a Kaien deployment offline for this repository.",
+          "Check my private preview against the reviewed commit.",
+          "Investigate the last release without making changes."
+        ],
+        "developerName": "Dengel",
+        "displayName": "Kaien",
+        "logo": "./assets/icon.png",
+        "longDescription": "Review an app checkout, plan a deployment and check a private preview against a Git commit. Live operations use your existing Kaien CLI or MCP connection. Without one, the skill can propose a plan from local files.",
+        "privacyPolicyURL": "https://dengel.dev/legal/privacy",
+        "shortDescription": "Plan deployments and verify private previews",
+        "supportURL": "https://github.com/dengel-dev/kaien/issues",
+        "termsOfServiceURL": "https://dengel.dev/legal/terms",
+        "websiteURL": "https://kaien.dev"
+      }
+    }
+  },
+  "homepage": "https://kaien.dev",
+  "keywords": [
+    "kaien",
+    "deployment",
+    "self-hosting",
+    "docker",
+    "previews"
+  ],
+  "license": "AGPL-3.0-only",
+  "name": "kaien",
+  "repository": "https://github.com/dengel-dev/kaien",
+  "version": "0.10.0"
+}

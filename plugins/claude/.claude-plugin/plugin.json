@@ -1,0 +1,24 @@
+{
+  "author": {
+    "name": "Dengel",
+    "url": "https://kaien.dev"
+  },
+  "description": "Plan deployments, verify private previews and investigate rollbacks on self-hosted Kaien servers.",
+  "displayName": "Kaien",
+  "documentationUrl": "https://github.com/dengel-dev/kaien/blob/main/docs/agents.md",
+  "homepage": "https://kaien.dev",
+  "icon": "./assets/icon.png",
+  "keywords": [
+    "kaien",
+    "deployment",
+    "self-hosting",
+    "docker",
+    "previews"
+  ],
+  "license": "AGPL-3.0-only",
+  "name": "kaien",
+  "privacyPolicyUrl": "https://dengel.dev/legal/privacy",
+  "repository": "https://github.com/dengel-dev/kaien",
+  "supportUrl": "https://github.com/dengel-dev/kaien/issues",
+  "version": "0.10.0"
+}

@@ -1,0 +1,20 @@
+{
+  "interface": {
+    "displayName": "Dengel"
+  },
+  "name": "dengel-plugins",
+  "plugins": [
+    {
+      "category": "Developer Tools",
+      "name": "kaien",
+      "policy": {
+        "authentication": "ON_INSTALL",
+        "installation": "AVAILABLE"
+      },
+      "source": {
+        "path": "./plugins/codex",
+        "source": "local"
+      }
+    }
+  ]
+}
