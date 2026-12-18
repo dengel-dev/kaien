@@ -33,4 +33,14 @@ registries. Keep credentials outside the checkout. Review the target and
 changes before authorizing a preview, deployment or rollback. Rolling back an
 image does not undo a database migration.
 
-[Source](https://git.dengel.dev/dengel/kaien) | [Support](https://github.com/dengel-dev/kaien/issues) | [License](LICENSE)
+## Testing and troubleshooting
+
+No account or live service is needed to test the skill. In a scratch
+project, put `FROM nginx:alpine` and `EXPOSE 80` on separate lines in a
+Dockerfile. Ask for an offline review with no commands or network calls.
+Expect port 80, questions about the domain and health check, and no claim
+of a live deployment. If the skill is missing, check `codex plugin list`
+and restart the session. If the controller is unreachable, keep the plan
+local and check your connection before retrying.
+
+[Privacy](https://github.com/dengel-dev/kaien/blob/kaien-plugins/PRIVACY.md) | [Source](https://git.dengel.dev/dengel/kaien) | [Support](https://github.com/dengel-dev/kaien/issues) | [License](LICENSE)

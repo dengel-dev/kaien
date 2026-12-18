@@ -25,10 +25,10 @@
         "displayName": "Kaien",
         "logo": "./assets/icon.png",
         "longDescription": "Review an app checkout, plan a deployment and check a private preview against a Git commit. Live operations use your existing Kaien CLI or MCP connection. Without one, the skill can propose a plan from local files.",
-        "privacyPolicyURL": "https://dengel.dev/legal/privacy",
+        "privacyPolicyURL": "https://github.com/dengel-dev/kaien/blob/kaien-plugins/PRIVACY.md",
         "shortDescription": "Plan deployments and verify private previews",
         "supportURL": "https://github.com/dengel-dev/kaien/issues",
-        "termsOfServiceURL": "https://dengel.dev/legal/terms",
+        "termsOfServiceURL": "https://github.com/dengel-dev/kaien/blob/kaien-plugins/LICENSE",
         "websiteURL": "https://kaien.dev"
       }
     }
