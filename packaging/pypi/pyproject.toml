@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kaien-mcp"
+version = "0.10.0"
+description = "Connect a local MCP client to the private Kaien deployment server over a pinned TLS tunnel"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
+authors = [{name = "Kaien contributors"}]
+keywords = ["mcp", "kaien", "deployments", "self-hosted"]
+
+[project.scripts]
+kaien-mcp = "kaien_mcp:main"
+
+[project.urls]
+Homepage = "https://kaien.dev/"
+Source = "https://git.dengel.dev/dengel/kaien"
+Issues = "https://github.com/dengel-dev/kaien/issues"
+Documentation = "https://github.com/dengel-dev/kaien/blob/main/docs/agent-example.md"
+
+[tool.setuptools]
+py-modules = ["kaien_mcp"]

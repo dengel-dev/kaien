@@ -143,7 +143,7 @@ class Adapter(unittest.TestCase):
                     patch("ssl.SSLContext") as tls, patch("ssl.PEM_cert_to_DER_cert", return_value=b"pin"):
                 token.chmod(0o644)
                 with self.assertRaisesRegex(SystemExit, "private token file"):
-                    runpy.run_path(str(ADAPTER))
+                    runpy.run_path(str(ADAPTER), run_name="__main__")
                 https.assert_not_called()
                 token.chmod(0o600)
                 cert.write_text("fixture")
@@ -151,7 +151,7 @@ class Adapter(unittest.TestCase):
                 conn = https.return_value
                 conn.sock.getpeercert.return_value = b"wrong"
                 with self.assertRaisesRegex(SystemExit, "certificate"):
-                    runpy.run_path(str(ADAPTER))
+                    runpy.run_path(str(ADAPTER), run_name="__main__")
                 conn.request.assert_not_called()
                 conn.sock.getpeercert.return_value = b"pin"
                 response = conn.getresponse.return_value
@@ -159,7 +159,7 @@ class Adapter(unittest.TestCase):
                 response.headers.get_content_type.return_value = "text/event-stream"
                 response.__iter__.return_value = [b"event: endpoint\n", b"data: https://other.invalid/\n", b"\n"]
                 with self.assertRaisesRegex(SystemExit, "session endpoint"):
-                    runpy.run_path(str(ADAPTER))
+                    runpy.run_path(str(ADAPTER), run_name="__main__")
                 self.assertEqual(conn.request.call_count, 1)
                 self.assertEqual(conn.request.call_args.args, ("GET", "/mcp/sse"))
 

@@ -1,0 +1,19 @@
+{
+  "name": "kaien-mcp",
+  "version": "0.10.0",
+  "description": "Connect MCP clients to Kaien over an authenticated, certificate-pinned SSH tunnel",
+  "license": "AGPL-3.0-only",
+  "homepage": "https://kaien.dev/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://git.dengel.dev/dengel/kaien.git",
+    "directory": "packaging/npm"
+  },
+  "bugs": {"url": "https://github.com/dengel-dev/kaien/issues"},
+  "mcpName": "io.github.dengel-dev/kaien",
+  "bin": {"kaien-mcp": "kaien-mcp.mjs"},
+  "files": ["kaien-mcp.mjs", "README.md", "LICENSE"],
+  "engines": {"node": ">=22.9.0"},
+  "os": ["linux", "darwin"],
+  "keywords": ["kaien", "mcp", "deployment", "self-hosted"]
+}
