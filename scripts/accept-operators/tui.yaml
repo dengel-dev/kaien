@@ -1,0 +1,10 @@
+apiVersion: score.dev/v1b1
+metadata:
+  name: tui-accept
+containers:
+  web:
+    image: nginx:alpine
+service:
+  ports:
+    http:
+      port: 80

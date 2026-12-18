@@ -70,6 +70,7 @@ You can use it via the web UI, CLI, TUI or MCP — or you can let your agents ha
 
 See [what changed in 0.10.0](CHANGELOG.md#0100), [plan a deployment](docs/planning.md), [set up a preview agent](docs/agents.md) or [upgrade from 0.9.0](docs/installation.md#controller-backups-and-upgrading-from-090).
 
+- **[Web UI and TUI tests](docs/operator-tests.md)** deployed separate nginx apps on a local Debian 12 arm64 VM. Both interfaces verified their signed receipts. Each HTTPS probe returned 200 and reached only the intended container. [Web evidence](docs/media/0.10.0/operators/web.json) · [TUI evidence](docs/media/0.10.0/operators/tui.json)
 - **Smallest tested VM** was 1 GiB RAM and 4 GiB disk on arm64 Debian 12. The OS, Docker and sample used 245 MiB RAM and 1.40 GiB disk after deployment. Smaller configurations remain untested. Allow extra space for image builds, logs and rollback.
 - **Network** requires public TCP 80 for ACME and 443 for HTTPS, SSH access for the operator and outbound DNS and HTTPS. Keep the admin API (3900) and MCP (7800) on loopback. Remove stale IPv6 records.
 - **Limits** include no automatic fleet scheduling or failover. Source builds require a separate [BuildKit worker](docs/railpack.md). The sample uses a prebuilt image.

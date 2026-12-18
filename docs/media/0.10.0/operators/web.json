@@ -1,0 +1,34 @@
+{
+  "cli_verification": {
+    "attests": "this instance asserts it performed this deployment; the signing key is held on this host",
+    "receipt_id": "9bee3c20-d5a1-4e49-86b6-103801dc2b8d",
+    "signing_key_id": "2c12e0c2b989eb7a6efdddd1d8cd59f677aa8da367e0d3b9ec378e8116565ca7",
+    "verified": true
+  },
+  "container": "8d18493591aa866aa370162e63478c8b9f9b2affe4216cfc896bdf36ef993c29",
+  "http": 200,
+  "observed_image": "sha256:b7c9a0f7fce23a61a64f2a9b1934547a9aa5226ab7e00fc9f2382a245b3ed007",
+  "receipt": {
+    "app_id": "1198b150-2620-43c3-ab73-edf98bb8cf5d",
+    "app_name": "web-accept",
+    "commit": null,
+    "deployed_at": "2026-12-18T07:01:20.556077498Z",
+    "domain": "web-accept.localhost",
+    "id": "9bee3c20-d5a1-4e49-86b6-103801dc2b8d",
+    "image_digest": "sha256:b7c9a0f7fce23a61a64f2a9b1934547a9aa5226ab7e00fc9f2382a245b3ed007",
+    "image_ref": "nginx:alpine",
+    "previous_image_digest": null,
+    "signature": "78b88e87609d63929397d0b7672e337a7ca87df7e16d6e9ea57350a5f966bef962e1e577ab23ca490a1cc2ef8abfe24959f005eb1aaf117f25e64b9c71c4b20a",
+    "signing_key_id": "2c12e0c2b989eb7a6efdddd1d8cd59f677aa8da367e0d3b9ec378e8116565ca7",
+    "source": "project:image",
+    "trigger": {
+      "type": "Manual",
+      "user": "kaien deploy"
+    }
+  },
+  "request": "\"GET /?probe=56f57cfd54a2e31b4fa2cdad HTTP/1.1\" 200 896",
+  "status": "Success",
+  "title": "Welcome to nginx!",
+  "tls_spki": "sha256//Z2CwwtiRpPPiKt/aCbddsHmS/WhYLl4jbV5kGpBewo4=",
+  "url": "https://web-accept.localhost/?probe=56f57cfd54a2e31b4fa2cdad"
+}

@@ -1,0 +1,4 @@
+#!/bin/bash
+set -eu
+: "${KAIEN_TEST_VM:?}"
+exec ssh -F "$HOME/.lima/$KAIEN_TEST_VM/ssh.config" "lima-$KAIEN_TEST_VM" "$@"

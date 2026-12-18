@@ -1,0 +1,39 @@
+Tab / F2     Guided    Developer
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ┌ Receipts ──────────────────────────────────────────────────────────────────────────────────┐
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀    Kaien       │Use v with a receipt ID to check its signature.                                             │
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀    v0.10.0     │                                                                                            │
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                │tui-accept   2026-12-18T07:01:28.858033242Z                                                 │
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                │a02ae73f-5a8b-4714-b2fb-9b3aa7711703                                                        │
+                                      │                                                                                            │
+┌ Apps (2) ──────────────────────────┐│                                                                                            │
+│> tui-accept  Running               ││                                                                                            │
+│  web-accept  Running               ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+└────────────────────────────────────┘└────────────────────────────────────────────────────────────────────────────────────────────┘
+1 App  2 Deployments  3 Receipts  4 Env  5 Logs  6 Config  w Score
+7 Fleet 8 Services 9 Routes 0 System D Project P Previews r Refresh q Quit
+v Verify receipt signature
+Verified receipt a02ae73f-5a8b-4714-b2fb-9b3aa7711703

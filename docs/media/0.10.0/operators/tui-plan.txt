@@ -1,0 +1,37 @@
+Tab / F2     Guided    Developer
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ┌ Ready to publish? ─────────────────────────────────────────────────────────────────────────┐
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀    Kaien       │                                                                                            │
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀    v0.10.0     │ Publish tui-accept at tui-accept.localhost                                                 │
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                │ Future changes need your approval.                                                         │
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                │                                                                                            │
+                                      │ Build   image    Port   80                                                                 │
+┌ Controller sources ────────────────┐│ Health  Port check                                                                         │
+│                                    ││ Image   nginx:alpine                                                                       │
+│                                    ││ No service changes requested.                                                              │
+│                                    ││ Cost unknown. Check your provider.                                                         │
+│                                    ││                                                                                            │
+│                                    ││ Your settings                                                                              │
+│                                    ││ Local Score file                                                                           │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+└────────────────────────────────────┘└────────────────────────────────────────────────────────────────────────────────────────────┘
+  a Publish    e Edit   Esc Close
+Expires in 599s   Cost unknown

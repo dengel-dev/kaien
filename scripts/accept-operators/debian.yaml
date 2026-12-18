@@ -1,0 +1,25 @@
+images:
+- location: "https://cloud.debian.org/images/cloud/bookworm/20260923-2610/debian-12-genericcloud-arm64-20260923-2610.qcow2"
+  arch: "aarch64"
+  digest: "sha512:89a752d5c7d8e88bee39a57d88d496cca574f7d1e8df5df7a169825435f99feb11ed13ab27ec7bee96fe1584be4ff9479358fbca6cc859efa109f4aba18724c8"
+containerd:
+  system: false
+  user: false
+mounts: []
+portForwards:
+- guestPortRange: [1,65535]
+  ignore: true
+cpus: 2
+memory: 3GiB
+disk: 12GiB
+ssh:
+  overVsock: false
+provision:
+- mode: system
+  script: |
+    #!/bin/bash
+    set -eu
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update -qy
+    apt-get install -y --no-install-recommends docker.io curl openssl git ca-certificates tmux
+    systemctl enable --now docker

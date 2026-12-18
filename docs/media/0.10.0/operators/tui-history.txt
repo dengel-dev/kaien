@@ -1,0 +1,38 @@
+Tab / F2     Guided    Developer
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ┌ Deployments ───────────────────────────────────────────────────────────────────────────────┐
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀    Kaien       │Use r to refresh. See Developer for details.                                                │
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀    v0.10.0     │                                                                                            │
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                │Deployment   Success                                                                        │
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                │2026-12-18T07:01:27.417812741Z                                                              │
+                                      │a02ae73f-5a8b-4714-b2fb-9b3aa7711703                                                        │
+┌ Apps (2) ──────────────────────────┐│                                                                                            │
+│> tui-accept  Running               ││                                                                                            │
+│  web-accept  Running               ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+└────────────────────────────────────┘└────────────────────────────────────────────────────────────────────────────────────────────┘
+1 App  2 Deployments  3 Receipts  4 Env  5 Logs  6 Config  w Score
+7 Fleet 8 Services 9 Routes 0 System D Project P Previews r Refresh q Quit
+a Add  d Deploy  b Roll back  t Restart  s Stop  x Delete

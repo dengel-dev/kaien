@@ -1,0 +1,34 @@
+{
+  "cli_verification": {
+    "attests": "this instance asserts it performed this deployment; the signing key is held on this host",
+    "receipt_id": "a02ae73f-5a8b-4714-b2fb-9b3aa7711703",
+    "signing_key_id": "2c12e0c2b989eb7a6efdddd1d8cd59f677aa8da367e0d3b9ec378e8116565ca7",
+    "verified": true
+  },
+  "container": "30c583082c2cd087dd23d46cf0e202787ef39300d19567b20aaf0658cd32fc0d",
+  "http": 200,
+  "observed_image": "sha256:b7c9a0f7fce23a61a64f2a9b1934547a9aa5226ab7e00fc9f2382a245b3ed007",
+  "receipt": {
+    "app_id": "df09c833-afe8-4de6-93ca-307254b047c0",
+    "app_name": "tui-accept",
+    "commit": null,
+    "deployed_at": "2026-12-18T07:01:28.858033242Z",
+    "domain": "tui-accept.localhost",
+    "id": "a02ae73f-5a8b-4714-b2fb-9b3aa7711703",
+    "image_digest": "sha256:b7c9a0f7fce23a61a64f2a9b1934547a9aa5226ab7e00fc9f2382a245b3ed007",
+    "image_ref": "nginx:alpine",
+    "previous_image_digest": null,
+    "signature": "ee1223b1099b9aeebbaf6541031114c8f80d475f25c1c5b7d265bfe8cf7a7a8883fff0ca7be42f025d7834f75006093972818bdcb522ec33ee03344fb530870c",
+    "signing_key_id": "2c12e0c2b989eb7a6efdddd1d8cd59f677aa8da367e0d3b9ec378e8116565ca7",
+    "source": "project:image",
+    "trigger": {
+      "type": "Manual",
+      "user": "kaien deploy"
+    }
+  },
+  "request": "\"GET /?probe=6ddbe69e158f5060d92e2302 HTTP/1.1\" 200 896",
+  "status": "Success",
+  "title": "Welcome to nginx!",
+  "tls_spki": "sha256//Z2CwwtiRpPPiKt/aCbddsHmS/WhYLl4jbV5kGpBewo4=",
+  "url": "https://tui-accept.localhost/?probe=6ddbe69e158f5060d92e2302"
+}

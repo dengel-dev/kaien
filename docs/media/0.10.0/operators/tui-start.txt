@@ -1,0 +1,38 @@
+Tab / F2     Guided    Developer
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ┌ App details ───────────────────────────────────────────────────────────────────────────────┐
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀    Kaien       │web-accept    Running                                                                       │
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀    v0.10.0     │                                                                                            │
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                │Website    web-accept.localhost                                                             │
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                │Port       80                                                                               │
+                                      │Health     Port check                                                                       │
+┌ Apps (1) ──────────────────────────┐│                                                                                            │
+│> web-accept  Running               ││D  Review a project or update                                                               │
+│                                    ││2  Deployment history                                                                       │
+│                                    ││3  Signed receipts                                                                          │
+│                                    ││5  Live logs                                                                                │
+│                                    ││                                                                                            │
+│                                    ││b  Review rollback                                                                          │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+└────────────────────────────────────┘└────────────────────────────────────────────────────────────────────────────────────────────┘
+  D  Publish your app     b  Review rollback
+1 App  2 Deployments  3 Receipts  4 Env  5 Logs  6 Config  w Score
+7 Fleet 8 Services 9 Routes 0 System D Project P Previews r Refresh q Quit

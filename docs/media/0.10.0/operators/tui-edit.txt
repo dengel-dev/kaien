@@ -1,0 +1,36 @@
+Tab / F2     Guided    Developer
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                ┌ Publish your app ──────────────────────────────────────────────────────────────────────────┐
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀    Kaien       │                                                                                            │
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀    v0.10.0     │   j Dengel Git       g GitHub                                                              │
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                │ s Saved source   f Local Score file                                                        │
+  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                │ Future changes need your approval.                                                         │
+                                      │                                                                                            │
+┌ Controller sources ────────────────┐│ Kaien will detect how to run your app.                                                     │
+│                                    ││                                                                                            │
+│                                    ││ Your settings                                                                              │
+│                                    ││ Local Score file                                                                           │
+│                                    ││                                                                                            │
+│                                    ││ Use Developer to see all settings.                                                         │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+│                                    ││                                                                                            │
+└────────────────────────────────────┘└────────────────────────────────────────────────────────────────────────────────────────────┘
+  Enter Review changes    Esc Close
