@@ -1,7 +1,7 @@
 <h1>
   <picture>
-    <source media="(max-width: 600px)" srcset="docs/media/kaien-compact.svg">
-    <img alt="Kaien" width="100%" src="docs/media/kaien-header.svg">
+    <source media="(max-width: 600px)" srcset="docs/media/kaien-social-compact.svg">
+    <img alt="Kaien: Self-hosted deployments. Private previews for coding agents." width="100%" src="docs/media/kaien-social.svg">
   </picture>
 </h1>
 
