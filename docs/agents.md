@@ -1,14 +1,54 @@
-# Operating kaien with agents
+# Operating Kaien with agents
 
-kaien is designed to be driven by an agent over MCP rather than by editing files
-on the box or opening an SSH session. Provisioning, deploying and configuring an
-app are all tools; the control plane is the MCP surface.
+## Install the Kaien skill
+
+The [Kaien skill](../skills/kaien/SKILL.md) teaches a coding agent how to
+plan locally, prepare a private preview, deploy a reviewed revision and
+check a rollback. It contains instructions only. You can inspect a checkout
+with the Kaien CLI alone. Controller operations need an authorized CLI or
+a [Kaien MCP connection](agent-example.md#connect-from-a-workstation).
+
+From the root of a trusted Kaien checkout on Linux or macOS, install one
+copy for your user. The second command stops if the name is already taken.
+
+```sh
+mkdir -p "$HOME/.agents/skills"
+mkdir "$HOME/.agents/skills/kaien" &&
+  cp -R skills/kaien/. "$HOME/.agents/skills/kaien/"
+```
+
+For Claude Code, link that same copy once. If you already have a Claude
+skill named `kaien`, inspect it before changing anything.
+
+```sh
+mkdir -p "$HOME/.claude/skills"
+dest="$HOME/.claude/skills/kaien"
+test ! -e "$dest" && test ! -L "$dest" &&
+  ln -s "$HOME/.agents/skills/kaien" "$dest"
+```
+
+Start a new session in your app repository. Try a read-only request first.
+
+| Client | Example |
+|---|---|
+| [Codex](https://developers.openai.com/codex/skills/) | `$kaien Plan this app offline. List missing inputs and stop.` |
+| [Claude Code](https://code.claude.com/docs/en/skills) | `/kaien Check kaien.yaml against the Dockerfile. Do not deploy.` |
+| [Pi](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/skills.md) | `/skill:kaien Find the web and worker directories. Plan only.` |
+| [Gemini CLI](https://geminicli.com/docs/cli/skills/) | `Use the kaien skill to review this project's ports offline.` |
+
+[GitHub Copilot](https://docs.github.com/en/copilot/concepts/agents/about-agent-skills)
+and [OpenCode](https://opencode.ai/docs/skills/) also document support for
+`~/.agents/skills`. For another Agent Skills client, copy the complete
+`skills/kaien` directory into its skills directory. The five individual
+guides in `agent-skills/` are optional reading.
 
 ## Start with a private preview
 
-Copy this into an agent already connected to an isolated staging controller.
+With an isolated staging controller connected, replace both placeholders.
 
-> Set up Kaien for this project. Read https://kaien.dev/get-started.md and prepare a private preview of the reviewed commit. Stop for human review.
+> Use the Kaien skill to prepare a private preview for source ALIAS at
+> REVIEWED_SHA. Compare the runtime image, API revision and worker result.
+> Return the signed request for human review. Do not switch traffic.
 
 See the [offline preview skill](../agent-skills/kaien-preview.md).
 Grant only `preview_inspect`, `preview_create`, `preview_verify` and
