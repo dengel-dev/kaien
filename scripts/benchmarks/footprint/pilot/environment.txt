@@ -1,0 +1,22 @@
+kaien 0.10.0
+Linux 6.1.0-53-cloud-arm64 aarch64 GNU/Linux
+PRETTY_NAME="Debian GNU/Linux 12 (bookworm)"
+NAME="Debian GNU/Linux"
+VERSION_ID="12"
+VERSION="12 (bookworm)"
+VERSION_CODENAME=bookworm
+ID=debian
+HOME_URL="https://www.debian.org/"
+SUPPORT_URL="https://www.debian.org/support"
+BUG_REPORT_URL="https://bugs.debian.org/"
+1
+20.10.24+dfsg1
+3a5b94a097a9b077291224f3862b5ab060752ffd62363bc9e1e7d9dee70a6c17  kaien-0.10.0-linux-aarch64-bookworm.tar.gz
+e88da59f0398480db4eda77e4289bdb16c3016d5079144903e1fd6a52e702314  kaien
+MemTotal:        1003212 kB
+MemFree:           76272 kB
+MemAvailable:     804676 kB
+Filesystem     1K-blocks    Used Available Use% Mounted on
+/dev/vda1        5986388 1366196   4327304  24% /
+Filesystem     1K-blocks    Used Available Use% Mounted on
+/dev/vda1        5986388 1438660   4254840  26% /

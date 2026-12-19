@@ -1,0 +1,96 @@
+{
+  "controller-idle": {
+    "containerd_pss_mib": {
+      "max": 41.09,
+      "median": 41.09,
+      "min": 41.09
+    },
+    "controller_cgroup_mib": {
+      "max": 9.35,
+      "median": 9.31,
+      "min": 9.26
+    },
+    "controller_pss_mib": {
+      "max": 28.46,
+      "median": 28.45,
+      "min": 28.42
+    },
+    "controller_rss_mib": {
+      "max": 29.97,
+      "median": 29.97,
+      "min": 29.94
+    },
+    "controller_trial_medians_pss_mib": [
+      28.42,
+      28.45,
+      28.46
+    ],
+    "docker_pss_mib": {
+      "max": 70.6,
+      "median": 70.6,
+      "min": 70.6
+    },
+    "guest_used_mib": {
+      "max": 229.96,
+      "median": 229.85,
+      "min": 225.24
+    },
+    "samples": 90
+  },
+  "docker-only": {
+    "containerd_pss_mib": {
+      "max": 42.21,
+      "median": 42.21,
+      "min": 42.2
+    },
+    "docker_pss_mib": {
+      "max": 78.86,
+      "median": 78.41,
+      "min": 78.41
+    },
+    "guest_used_mib": {
+      "max": 228.68,
+      "median": 228.14,
+      "min": 228.05
+    },
+    "samples": 90
+  },
+  "one-app-idle": {
+    "containerd_pss_mib": {
+      "max": 64.41,
+      "median": 58.62,
+      "min": 58.41
+    },
+    "controller_cgroup_mib": {
+      "max": 12.03,
+      "median": 11.99,
+      "min": 11.96
+    },
+    "controller_pss_mib": {
+      "max": 33.68,
+      "median": 33.68,
+      "min": 33.61
+    },
+    "controller_rss_mib": {
+      "max": 35.2,
+      "median": 35.2,
+      "min": 35.13
+    },
+    "controller_trial_medians_pss_mib": [
+      33.61,
+      33.68,
+      33.68
+    ],
+    "docker_pss_mib": {
+      "max": 71.97,
+      "median": 71.97,
+      "min": 71.97
+    },
+    "guest_used_mib": {
+      "max": 250.48,
+      "median": 242.58,
+      "min": 237.45
+    },
+    "samples": 90
+  }
+}

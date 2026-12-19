@@ -1,0 +1,2 @@
+<title>Welcome to nginx!</title>
+<title>Welcome to nginx!</title>

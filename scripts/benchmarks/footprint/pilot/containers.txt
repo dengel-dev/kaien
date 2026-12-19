@@ -1,0 +1,1 @@
+nginx:alpine kaien-footprint-a001b8b8-5871-4f3f-85e6-9325dbb490da

@@ -68,15 +68,20 @@ You can use it via the web UI, CLI, TUI or MCP — or you can let your agents ha
 
 [0.10.0](https://github.com/dengel-dev/kaien/releases/tag/v0.10.0) ships signed Linux x86_64 and arm64 binaries under [AGPL-3.0](LICENSE). Self-hosting works independently of Dengel. The optional [Dengel connection](docs/fleet.md) lets a registered node accept signed commands.
 
+[Explore the interactive demo](https://kaien.dev/demo) using fictional data and a browser-only release simulation.
+
 See [what changed in 0.10.0](CHANGELOG.md#0100), [plan a deployment](docs/planning.md), [set up a preview agent](docs/agents.md) or [upgrade from 0.9.0](docs/installation.md#controller-backups-and-upgrading-from-090).
 
 - **[Web UI and TUI tests](docs/operator-tests.md)** deployed separate nginx apps on a local Debian 12 arm64 VM. Both interfaces verified their signed receipts. Each HTTPS probe returned 200 and reached only the intended container. [Web evidence](docs/media/0.10.0/operators/web.json) · [TUI evidence](docs/media/0.10.0/operators/tui.json)
+- **Idle controller footprint** measured 26.43 MiB PSS and 27.95 MiB RSS on a fresh native arm64 Debian 12 VM with 1 vCPU and 1 GiB RAM. A pilot measured 28.45 MiB PSS. The complete guest with one idle nginx app used 248.37 MiB. [Method, limits and raw evidence](docs/footprint.md).
 - **Smallest tested VM** was 1 GiB RAM and 4 GiB disk on arm64 Debian 12. The OS, Docker and sample used 245 MiB RAM and 1.40 GiB disk after deployment. Smaller configurations remain untested. Allow extra space for image builds, logs and rollback.
 - **Network** requires public TCP 80 for ACME and 443 for HTTPS, SSH access for the operator and outbound DNS and HTTPS. Keep the admin API (3900) and MCP (7800) on loopback. Remove stale IPv6 records.
 - **Limits** include no automatic fleet scheduling or failover. Source builds require a separate [BuildKit worker](docs/railpack.md). The sample uses a prebuilt image.
 - **Reliability** tests caught missed scheduled starts even when every started request succeeded. The original 0.9 candidate missed 160 in warmup and 116 and 236 in two timed soaks. Patched reruns missed zero in the measured windows. [Failure analysis and reruns](docs/proxy-soak-09.md).
 
 ## Choosing a deployment tool
+
+See [detailed product comparisons](https://kaien.dev/compare), including [Kamal](https://kaien.dev/compare/kamal) and [Levelrail](https://kaien.dev/compare/levelrail).
 
 | Project | How you deploy | Where work runs |
 | --- | --- | --- |
