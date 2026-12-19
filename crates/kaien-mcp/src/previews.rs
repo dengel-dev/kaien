@@ -4,9 +4,11 @@ use super::{Server, Tool};
 use kaien_api::handlers::{previews, projects::queue::Actor};
 use serde_json::{json, Map, Value};
 
-const OPERATIONS: [(&str, &str, &[&str]); 11] = [
+const OPERATIONS: [(&str, &str, &[&str]); 13] = [
     ("list", "List configured private preview sources and previews visible to this identity. Requires preview_inspect.", &[]),
     ("create", "Build or reuse a private expiring preview from a configured source alias. Web sources require expected_commit and are read-only. No public traffic changes. Requires preview_create.", &["source"]),
+    ("migration_plan","Review the exact Vercel source and its redacted migration plan. Requires preview_inspect.",&["source","expected_commit"]),
+    ("migration_create","Build the reviewed Vercel migration preview after explicit confirmation. Requires preview_inspect, preview_create and set_env.",&["source","expected_commit","plan_hash","confirm"]),
     ("prepare", "Build or reuse a private preview of the exact reviewed Git commit. Verify route, worker and runtime, then request independent review. Inspect status and checks. A replay may return an existing request or approval. Never approves, promotes or changes traffic. Requires preview_inspect, preview_create, preview_verify and promotion_request.", &["source", "expected_commit"]),
     ("inspect", "Read a preview, its evidence, current staging release and recovery limits without rechecking. Requires preview_inspect.", &["id"]),
     ("open", "Read an authenticated sample response from the private preview. Do not share access credentials. Requires preview_inspect.", &["id"]),
@@ -28,6 +30,7 @@ pub(super) fn tools() -> Vec<Tool> {
                 let schema = match *key {
                     "source" => json!({"type":"string","minLength":1,"description":"Configured alias from kaien_preview_list"}),
                     "expected_commit" => json!({"type":"string","minLength":40,"maxLength":40,"pattern":"^[0-9a-f]{40}$","description":"Full lowercase Git commit reviewed for this alias. Never substitute a branch or use a short hash."}),
+                    "plan_hash" => json!({"type":"string","pattern":"^sha256:[a-f0-9]{64}$"}),
                     "approval_id" => json!({"type":"string","pattern":"^sha256:[a-f0-9]{64}$","description":"Exact approval_id for this request. Never recompute or replace it."}),
                     "expected_live" => json!({"type":"string","format":"uuid","description":"Current staging live_id from kaien_preview_inspect"}),
                     "confirm" => json!({"type":"boolean","const":true}),
@@ -53,7 +56,7 @@ fn command(action: &str, mut arguments: Map<String, Value>) -> Result<Value, Str
     {
         return Err("Expected exactly the documented preview arguments and confirmations".into());
     }
-    if (action == "prepare" || pinned_create)
+    if (matches!(action, "prepare" | "migration_plan" | "migration_create") || pinned_create)
         && !arguments["expected_commit"].as_str().is_some_and(|sha| {
             sha.len() == 40
                 && sha
@@ -272,7 +275,10 @@ mod tests {
             assert!(props.get("actor").is_none());
             assert!(props.get("action").is_none());
             let action = tool.name.strip_prefix("kaien_preview_").unwrap();
-            let confirmed = matches!(action, "approve" | "promote" | "rollback" | "destroy");
+            let confirmed = matches!(
+                action,
+                "approve" | "promote" | "rollback" | "destroy" | "migration_create"
+            );
             assert_eq!(props["confirm"]["const"] == true, confirmed);
             assert_eq!(
                 props.get("approval_id").is_some(),
@@ -280,7 +286,10 @@ mod tests {
             );
             assert_eq!(
                 props.get("expected_commit").is_some(),
-                matches!(action, "create" | "prepare")
+                matches!(
+                    action,
+                    "create" | "prepare" | "migration_plan" | "migration_create"
+                )
             );
             assert_eq!(
                 tool.input_schema["required"]
@@ -288,7 +297,7 @@ mod tests {
                     .unwrap()
                     .iter()
                     .any(|key| key == "expected_commit"),
-                action == "prepare"
+                matches!(action, "prepare" | "migration_plan" | "migration_create")
             );
             assert_eq!(props.get("expected_live").is_some(), action == "rollback");
         }

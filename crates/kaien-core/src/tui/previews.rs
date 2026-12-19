@@ -1,6 +1,6 @@
 //! The preview panel keeps a single selected item and consent across views.
 use crate::{
-    brand,
+    brand, migration,
     operator::Operator,
     preview::{check_commit, describe, field, uuid_field, Action, Gate},
 };
@@ -21,7 +21,16 @@ use tokio::task::JoinHandle;
 enum Preparation {
     Choose,
     Commit(String),
-    Review { commit: String, typed: String },
+    Review {
+        commit: String,
+        typed: String,
+    },
+    Migration {
+        source: String,
+        commit: String,
+        plan: Value,
+        typed: String,
+    },
 }
 
 #[derive(Default)]
@@ -33,6 +42,7 @@ pub(super) struct Panel {
     preparation: Option<Preparation>,
     confirmation: Option<(Action, String)>,
     pending: Option<(Action, JoinHandle<Result<Value>>)>,
+    migration_job: Option<(String, String, bool, JoinHandle<Result<Value>>)>,
     error: String,
     scroll: u16,
     page: u16,
@@ -43,6 +53,15 @@ impl Drop for Panel {
     fn drop(&mut self) {
         // Let submitted mutations finish when navigating back. A disconnect
         // does not establish whether the controller executed the request.
+        if self
+            .migration_job
+            .as_ref()
+            .is_some_and(|(_, _, create, _)| !create)
+        {
+            if let Some((_, _, _, task)) = self.migration_job.take() {
+                task.abort();
+            }
+        }
         if let Some((Action::List | Action::Inspect { .. } | Action::Open { .. }, task)) =
             self.pending.take()
         {
@@ -67,7 +86,76 @@ impl Panel {
         ));
     }
 
+    fn migration_send(
+        &mut self,
+        api: &Operator,
+        source: String,
+        commit: String,
+        create: bool,
+        request: Value,
+    ) {
+        let client = api.clone();
+        let task = tokio::spawn(async move {
+            let response = if create {
+                Operator::send(
+                    client
+                        .request(reqwest::Method::POST, "/previews")
+                        .json(&request)
+                        .timeout(std::time::Duration::from_secs(900)),
+                )
+                .await?
+            } else {
+                client.post("/previews", request).await?
+            };
+            Ok(response.json().await?)
+        });
+        self.migration_job = Some((source, commit, create, task));
+    }
+
     pub async fn tick(&mut self, api: &Operator) {
+        if self
+            .migration_job
+            .as_ref()
+            .is_some_and(|(_, _, _, task)| task.is_finished())
+        {
+            let (source, commit, create, task) = self.migration_job.take().unwrap();
+            let result = task
+                .await
+                .context("Migration interrupted. Inspect before retrying.")
+                .and_then(|r| r);
+            self.scroll = 0;
+            self.error.clear();
+            match result {
+                Ok(plan) if !create => {
+                    // Validate the binding before offering consent. Even blocked plans
+                    // remain visible so the operator can inspect their findings.
+                    let valid = migration::create_request(&source, &commit, &plan, true).is_ok();
+                    self.preparation = Some(Preparation::Migration {
+                        source,
+                        commit,
+                        plan,
+                        typed: String::new(),
+                    });
+                    if !valid {
+                        self.error = "Migration plan is blocked or invalid. Esc to cancel.".into();
+                    }
+                }
+                Ok(result) => match migration::check_result(&source, &commit, &result) {
+                    Ok(()) => self.receive(
+                        &Action::Create {
+                            source,
+                            commit: Some(commit),
+                        },
+                        result,
+                    ),
+                    Err(error) => self.error = error.to_string(),
+                },
+                Err(error) => {
+                    self.error = format!("{error}. Review the migration again before retrying.")
+                }
+            }
+            return;
+        }
         if !self
             .pending
             .as_ref()
@@ -215,10 +303,46 @@ impl Panel {
                 }
                 KeyCode::Enter => {
                     check_commit(commit)?;
-                    self.preparation = Some(Preparation::Review {
-                        commit: std::mem::take(commit),
-                        typed: String::new(),
-                    });
+                    if let Some(source) = self
+                        .choosing
+                        .and_then(|i| self.sources.get(i))
+                        .filter(|s| s["vercel"] == true)
+                    {
+                        let name = source["name"]
+                            .as_str()
+                            .context("Missing source name.")?
+                            .to_owned();
+                        let sha = commit.clone();
+                        let request = migration::plan_request(&name, &sha)?;
+                        self.choosing = None;
+                        self.preparation = None;
+                        self.migration_send(api, name, sha, false, request);
+                    } else {
+                        self.preparation = Some(Preparation::Review {
+                            commit: std::mem::take(commit),
+                            typed: String::new(),
+                        });
+                    }
+                }
+                _ => {}
+            },
+            Some(Preparation::Migration {
+                source,
+                commit,
+                plan,
+                typed,
+            }) => match key {
+                KeyCode::Char(c) if c.is_ascii_alphabetic() && typed.len() < 12 => typed.push(c),
+                KeyCode::Backspace => {
+                    typed.pop();
+                }
+                KeyCode::Enter => {
+                    anyhow::ensure!(typed == "yes", "Type yes to create or Esc to cancel.");
+                    let request = migration::create_request(source, commit, plan, true)?;
+                    let (source, commit) = (source.clone(), commit.clone());
+                    self.preparation = None;
+                    self.choosing = None;
+                    self.migration_send(api, source, commit, true, request);
                 }
                 _ => {}
             },
@@ -274,13 +398,15 @@ impl Panel {
             }
             _ => {}
         }
-        if self.pending.is_some() {
+        if self.pending.is_some() || self.migration_job.is_some() {
             return Ok(matches!(key, KeyCode::Esc | KeyCode::Char('q')));
         }
         self.error.clear();
         if matches!(
             self.preparation,
-            Some(Preparation::Commit(_) | Preparation::Review { .. })
+            Some(
+                Preparation::Commit(_) | Preparation::Review { .. } | Preparation::Migration { .. }
+            )
         ) {
             self.prepare_key(key, api)?;
             return Ok(false);
@@ -315,7 +441,11 @@ impl Panel {
                     self.choosing = None;
                     self.preparation = None;
                 }
-                KeyCode::Enter if self.preparation.is_some() || self.sources[i]["web"] == true => {
+                KeyCode::Enter
+                    if self.preparation.is_some()
+                        || self.sources[i]["web"] == true
+                        || self.sources[i]["vercel"] == true =>
+                {
                     self.preparation = Some(Preparation::Commit(String::new()));
                 }
                 KeyCode::Enter => {
@@ -364,10 +494,19 @@ impl Panel {
     }
 
     fn content(&self, guided: bool) -> String {
-        let mut text = if let Some(index) = self.choosing {
+        let mut text = if let Some(Preparation::Migration {
+            source,
+            commit,
+            plan,
+            ..
+        }) = &self.preparation
+        {
+            format!("Review Vercel migration\nSource  {source}\nCommit  {commit}\n{plan:#}\nCreate a private preview only. No traffic change.")
+        } else if let Some(index) = self.choosing {
             let source = &self.sources[index];
             if let Some(step) = &self.preparation {
                 let instruction = match step {
+                    Preparation::Migration { .. } => unreachable!(),
                     Preparation::Choose => "Choose the source of the reviewed commit.".to_owned(),
                     Preparation::Commit(_) => {
                         "Enter the 40 lowercase hexadecimal characters of the reviewed Git commit."
@@ -525,8 +664,27 @@ impl Panel {
                 Line::styled(format!("Waiting for {}...", op.name()), accent),
                 Line::raw("Esc closes. Inspect before retrying."),
             ]
+        } else if self.migration_job.is_some() {
+            vec![
+                Line::styled("Waiting for migration controller...", accent),
+                Line::raw("Esc closes. Inspect before retrying."),
+            ]
         } else if let Some(step) = &self.preparation {
             match step {
+                Preparation::Migration {
+                    source,
+                    commit,
+                    plan,
+                    ..
+                } if migration::create_request(source, commit, plan, true).is_err() => vec![
+                    Line::styled("Plan blocked or invalid", muted),
+                    Line::raw("Esc Cancel"),
+                ],
+                Preparation::Migration { typed, .. } => vec![
+                    Line::styled("Type yes to create private preview", accent),
+                    Line::raw(format!("> {typed}")),
+                    Line::raw("Enter Confirm   Esc Cancel"),
+                ],
                 Preparation::Choose => vec![
                     Line::styled("Up/Down Choose   Enter Set commit", accent),
                     Line::raw("Esc Cancel"),
@@ -592,6 +750,214 @@ mod tests {
     use super::*;
     use serde_json::json;
     use uuid::Uuid;
+
+    #[tokio::test]
+    async fn migration_requires_valid_bound_plan_and_consent() -> Result<()> {
+        use kaien_api::test_support::TestHarness;
+        let fixture = TestHarness::with_config(|_| {});
+        let api = Operator::with_config(&fixture.state.config)?;
+        let commit = "a".repeat(40);
+        let plan = json!({"status":"ready","source":"site","commit":commit,
+            "plan_hash":format!("sha256:{}", "b".repeat(64)), "findings":["review"]});
+        let mut panel = Panel::default();
+        for invalid in [false, true] {
+            let mut candidate = plan.clone();
+            if invalid {
+                candidate["commit"] = json!("c".repeat(40));
+            }
+            panel.preparation = Some(Preparation::Migration {
+                source: "site".into(),
+                commit: commit.clone(),
+                plan: candidate,
+                typed: String::new(),
+            });
+            assert!(panel.content(true).contains("review"));
+            assert!(panel.handle(KeyCode::Enter, &api).is_err());
+            for c in "yes".chars() {
+                panel.handle(KeyCode::Char(c), &api)?;
+            }
+            if invalid {
+                assert!(panel.handle(KeyCode::Enter, &api).is_err());
+                assert!(panel.migration_job.is_none());
+            }
+            panel.handle(KeyCode::Esc, &api)?;
+            assert!(panel.preparation.is_none() && panel.migration_job.is_none());
+        }
+        let request = migration::create_request("site", &commit, &plan, true)?;
+        assert_eq!(request["expected_commit"], commit);
+        assert_eq!(request["plan_hash"], plan["plan_hash"]);
+        panel.preparation = Some(Preparation::Migration {
+            source: "site".into(),
+            commit: commit.clone(),
+            plan,
+            typed: "yes".into(),
+        });
+        panel.handle(KeyCode::Enter, &api)?;
+        let (source, sha, create, task) = panel.migration_job.take().unwrap();
+        task.abort();
+        assert_eq!((source, sha, create), ("site".into(), commit, true));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn vercel_selection_only_queues_review_and_rejects_bad_plans() -> Result<()> {
+        use kaien_api::test_support::TestHarness;
+        let fixture = TestHarness::with_config(|_| {});
+        let api = Operator::with_config(&fixture.state.config)?;
+        let commit = "a".repeat(40);
+        for key in ['c', 'g'] {
+            let mut panel = Panel::default();
+            panel.sources = vec![json!({"name":"site","web":true,"vercel":true})];
+            panel.handle(KeyCode::Char(key), &api)?;
+            panel.handle(KeyCode::Enter, &api)?;
+            for c in commit.chars() {
+                panel.handle(KeyCode::Char(c), &api)?;
+            }
+            panel.handle(KeyCode::Enter, &api)?;
+            let (source, sha, create, task) = panel.migration_job.take().unwrap();
+            task.abort();
+            assert_eq!(
+                (source, sha, create),
+                ("site".into(), commit.clone(), false)
+            );
+            assert!(panel.pending.is_none() && panel.preparation.is_none());
+        }
+        for plan in [
+            json!({"status":"blocked","source":"site","commit":commit}),
+            json!({"status":"ready","source":"site","commit":commit,"plan_hash":"bad"}),
+            json!({"status":"ready","source":"other","commit":commit,"plan_hash":format!("sha256:{}", "b".repeat(64))}),
+            Value::Null,
+        ] {
+            let mut panel = Panel::default();
+            panel.preparation = Some(Preparation::Migration {
+                source: "site".into(),
+                commit: commit.clone(),
+                plan,
+                typed: "yes".into(),
+            });
+            assert!(panel.handle(KeyCode::Enter, &api).is_err());
+            assert!(panel.migration_job.is_none());
+            panel.handle(KeyCode::Esc, &api)?;
+            assert!(panel.preparation.is_none());
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn authenticated_migration_rejects_changed_inputs() -> Result<()> {
+        use kaien_api::test_support::TestHarness;
+        use std::{os::unix::fs::PermissionsExt, process::Command, time::Duration};
+
+        let source = tempfile::tempdir()?;
+        let inputs = tempfile::tempdir()?;
+        std::fs::write(
+            source.path().join("package.json"),
+            r#"{"dependencies":{"next":"1"},"scripts":{"build":"next build"}}"#,
+        )?;
+        std::fs::write(source.path().join("page.jsx"), "process.env.GREETING")?;
+        let git = |args: &[&str]| -> Result<String> {
+            let output = Command::new("git")
+                .current_dir(source.path())
+                .args(args)
+                .output()?;
+            anyhow::ensure!(output.status.success(), "Fixture Git command failed");
+            Ok(String::from_utf8(output.stdout)?.trim().to_owned())
+        };
+        git(&["init", "-b", "main"])?;
+        git(&["add", "package.json", "page.jsx"])?;
+        git(&[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+            "-m",
+            "fixture",
+        ])?;
+        let commit = git(&["rev-parse", "HEAD"])?;
+        let file = inputs.path().join("preview.env");
+        std::fs::write(&file, "GREETING=first-secret\n")?;
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600))?;
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let port = listener.local_addr()?.port();
+        let fixture = TestHarness::with_config(|config| {
+            config.admin_port = port;
+            config.preview_web = Some(kaien_state::models::WebPreviewListener {
+                domain: "preview.test".into(),
+                bind: ([127, 0, 0, 1], 0).into(),
+                certificate: Default::default(),
+                key: Default::default(),
+            });
+            let source = serde_json::from_value(json!({
+                "repository":source.path(), "migration":"none", "preview_first":false,
+                "web_port":8080, "vercel":true, "preview_env_file":file
+            }))
+            .unwrap();
+            config.preview_sources.insert("site".into(), source);
+        });
+        let router = fixture.admin_router();
+        let server = tokio::spawn(async move {
+            axum::serve(
+                listener,
+                router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+            )
+            .await
+            .unwrap();
+        });
+        struct ServerGuard(tokio::task::JoinHandle<()>);
+        impl Drop for ServerGuard {
+            fn drop(&mut self) {
+                self.0.abort();
+            }
+        }
+        let _server = ServerGuard(server);
+        let api = Operator::with_config(&fixture.state.config)?;
+        let mut panel = Panel::open(&api);
+        async fn settle(panel: &mut Panel, api: &Operator) -> Result<()> {
+            tokio::time::timeout(Duration::from_secs(30), async {
+                while panel.pending.is_some() || panel.migration_job.is_some() {
+                    panel.tick(api).await;
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await?;
+            Ok(())
+        }
+        settle(&mut panel, &api).await?;
+        anyhow::ensure!(panel.error.is_empty(), "{}", panel.error);
+        panel.handle(KeyCode::Char('c'), &api)?;
+        panel.handle(KeyCode::Enter, &api)?;
+        for c in commit.chars() {
+            panel.handle(KeyCode::Char(c), &api)?;
+        }
+        panel.handle(KeyCode::Enter, &api)?;
+        settle(&mut panel, &api).await?;
+        anyhow::ensure!(panel.error.is_empty(), "{}", panel.error);
+        assert!(
+            matches!(&panel.preparation, Some(Preparation::Migration { plan, .. })
+            if plan["status"] == "ready" && plan["source"] == "site" && plan["commit"] == commit)
+        );
+        assert!(panel.content(true).contains("GREETING"));
+        assert!(!panel.content(true).contains("first-secret"));
+        std::fs::write(&file, "GREETING=second-secret\n")?;
+        for c in "yes".chars() {
+            panel.handle(KeyCode::Char(c), &api)?;
+        }
+        panel.handle(KeyCode::Enter, &api)?;
+        settle(&mut panel, &api).await?;
+        assert!(
+            panel
+                .error
+                .contains("Migration plan changed or is blocked. Review again."),
+            "{}",
+            panel.error
+        );
+        let listing = Action::List.execute(&api, false).await?;
+        assert_eq!(listing["previews"], json!([]));
+        assert!(panel.items.is_empty());
+        Ok(())
+    }
 
     #[test]
     fn refresh_tracks_the_same_preview_when_order_changes() {

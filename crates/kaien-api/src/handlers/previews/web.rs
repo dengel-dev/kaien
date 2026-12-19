@@ -244,12 +244,49 @@ fetch(location.pathname,{method:"POST",body:ticket,redirect:"error"})
         return Err(StatusCode::UNAUTHORIZED);
     }
     let p = current(s, id).map_err(|_| StatusCode::NOT_FOUND)?;
-    let ip = resolve(s, &p).await.map_err(|_| StatusCode::BAD_GATEWAY)?;
-    let addr = SocketAddr::new(ip.into(), p.web_port.ok_or(StatusCode::NOT_FOUND)?);
-    let response = forward(addr, r.method(), r.uri())
-        .await
-        .map_err(|_| StatusCode::BAD_GATEWAY)?;
+    let decision = p
+        .routing
+        .as_ref()
+        .map(|plan| plan.evaluate(r.uri().path()))
+        .transpose()
+        .map_err(|_| StatusCode::BAD_REQUEST)?;
+    let mut response = if let Some(decision) = decision {
+        let path = match r.uri().query() {
+            Some(query) => format!("{}?{query}", decision.path),
+            None => decision.path,
+        };
+        let response = if let Some(code) = decision.redirect_status {
+            let status = StatusCode::from_u16(code).map_err(|_| StatusCode::BAD_GATEWAY)?;
+            let location =
+                axum::http::HeaderValue::from_str(&path).map_err(|_| StatusCode::BAD_REQUEST)?;
+            (status, [(header::LOCATION, location)]).into_response()
+        } else {
+            let uri: Uri = path.parse().map_err(|_| StatusCode::BAD_REQUEST)?;
+            let ip = resolve(s, &p).await.map_err(|_| StatusCode::BAD_GATEWAY)?;
+            let addr = SocketAddr::new(ip.into(), p.web_port.ok_or(StatusCode::NOT_FOUND)?);
+            forward(addr, r.method(), &uri)
+                .await
+                .map_err(|_| StatusCode::BAD_GATEWAY)?
+        };
+        let mut response = response;
+        for (name, value) in decision.headers {
+            let name = axum::http::HeaderName::from_bytes(name.as_bytes())
+                .map_err(|_| StatusCode::BAD_GATEWAY)?;
+            let value =
+                axum::http::HeaderValue::from_str(&value).map_err(|_| StatusCode::BAD_GATEWAY)?;
+            response.headers_mut().insert(name, value);
+        }
+        response
+    } else {
+        let ip = resolve(s, &p).await.map_err(|_| StatusCode::BAD_GATEWAY)?;
+        let addr = SocketAddr::new(ip.into(), p.web_port.ok_or(StatusCode::NOT_FOUND)?);
+        forward(addr, r.method(), r.uri())
+            .await
+            .map_err(|_| StatusCode::BAD_GATEWAY)?
+    };
     current(s, id).map_err(|_| StatusCode::NOT_FOUND)?;
+    // The outer listener applies its security headers to every response.
+    response.headers_mut().remove(header::SET_COOKIE);
     Ok(response)
 }
 
@@ -310,6 +347,63 @@ mod tests {
         db.items.get_mut(&id).unwrap().web_port = Some(app_port);
         db.save(&h.state).unwrap();
         (h, id)
+    }
+
+    #[tokio::test]
+    async fn translated_routes_require_session_and_preserve_query() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let upstream = Router::new()
+            .fallback(|r: Request| async move { (StatusCode::OK, r.uri().to_string()) });
+        let task = tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
+        let (h, id) = fixture(8443, port);
+        let s = &h.state;
+        let mut db = Ledger::read(s).unwrap();
+        db.items.get_mut(&id).unwrap().routing = Some(serde_json::from_value(json!({
+            "rules":[
+                {"kind":"redirects","rule":{"source":"/old","destination":"/new","permanent":false}},
+                {"kind":"rewrites","rule":{"source":"/welcome","destination":"/"}},
+                {"kind":"headers","rule":{"source":"/welcome","headers":[{"key":"X-Robots-Tag","value":"noindex"}]}}
+            ],"clean_urls":false,"trailing_slash":null
+        })).unwrap());
+        db.save(s).unwrap();
+        let login = auth::create_internal_session();
+        use sha2::{Digest, Sha256};
+        let actor = Sha256::digest(login.as_bytes()).into();
+        let token = s.preview_sessions.issue(id, actor, false).unwrap();
+        let request = |path: &str, authenticated: bool| {
+            let mut request =
+                axum::http::Request::get(path).header("host", authority(s, id).unwrap());
+            if authenticated {
+                request = request.header("cookie", format!("{COOKIE}={token}"));
+            }
+            dispatch(
+                s.clone(),
+                request.body(Body::empty()).unwrap(),
+                async |_, _| Ok(std::net::Ipv4Addr::LOCALHOST),
+            )
+        };
+        assert_eq!(
+            request("/old?q=one", false).await.status(),
+            StatusCode::UNAUTHORIZED
+        );
+        let redirect = request("/old?q=one", true).await;
+        assert_eq!(redirect.status(), StatusCode::TEMPORARY_REDIRECT);
+        assert_eq!(redirect.headers()[header::LOCATION], "/new?q=one");
+        let rewritten = request("/welcome?q=one", true).await;
+        assert_eq!(rewritten.headers()["x-robots-tag"], "noindex");
+        assert_eq!(
+            axum::body::to_bytes(rewritten.into_body(), 1024)
+                .await
+                .unwrap(),
+            "/?q=one"
+        );
+        assert_eq!(
+            request("/%2e%2e/private", true).await.status(),
+            StatusCode::BAD_REQUEST
+        );
+        auth::logout(&login);
+        task.abort();
     }
 
     #[tokio::test]
@@ -441,6 +535,16 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires Python Playwright and Chromium"]
     async fn browser_preview() {
+        run_browser(false).await;
+    }
+
+    #[tokio::test]
+    #[ignore = "requires Python Playwright and Chromium"]
+    async fn browser_migration() {
+        run_browser(true).await;
+    }
+
+    async fn run_browser(migration: bool) {
         use axum_server::tls_rustls::RustlsConfig;
         use std::{io::Write, process::Stdio};
         let app = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -452,10 +556,60 @@ mod tests {
         let tls = listener();
         let admin = listener();
         let admin_port = admin.local_addr().unwrap().port();
-        let (h, id) = fixture(
+        let (mut h, id) = fixture(
             tls.local_addr().unwrap().port(),
             app.local_addr().unwrap().port(),
         );
+        let source = tempfile::tempdir().unwrap();
+        let inputs = tempfile::tempdir().unwrap();
+        let input_file = inputs.path().join("preview.env");
+        let mut commit = String::new();
+        if migration {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::write(
+                source.path().join("package.json"),
+                r#"{"dependencies":{"next":"1"},"scripts":{"build":"next build"}}"#,
+            )
+            .unwrap();
+            std::fs::write(source.path().join("page.jsx"), "process.env.GREETING").unwrap();
+            let git = |args: &[&str]| {
+                let result = std::process::Command::new("git")
+                    .current_dir(source.path())
+                    .args(args)
+                    .output()
+                    .unwrap();
+                assert!(result.status.success());
+                String::from_utf8(result.stdout).unwrap().trim().to_owned()
+            };
+            git(&["init", "-b", "main"]);
+            git(&["add", "package.json", "page.jsx"]);
+            git(&[
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.invalid",
+                "commit",
+                "-m",
+                "fixture",
+            ]);
+            commit = git(&["rev-parse", "HEAD"]);
+            std::fs::write(&input_file, "GREETING=first\n").unwrap();
+            std::fs::set_permissions(&input_file, std::fs::Permissions::from_mode(0o600)).unwrap();
+            let cfg = std::sync::Arc::make_mut(&mut h.state.config);
+            let garden = cfg.preview_sources.get_mut("garden").unwrap();
+            garden.repository = source.path().to_str().unwrap().into();
+            garden.vercel = true;
+            garden.preview_env_file = Some(input_file.clone());
+            let mut blocked = garden.clone();
+            blocked.preview_env_file = None;
+            cfg.preview_sources.insert("blocked".into(), blocked);
+            let mut db = Ledger::read(&h.state).unwrap();
+            let item = db.items.get_mut(&id).unwrap();
+            item.commit = commit.clone();
+            item.repository = "local".into();
+            item.policy_hash = digest(&h.state.config.preview_sources["garden"]).unwrap();
+            db.save(&h.state).unwrap();
+        }
         let host = authority(&h.state, id).unwrap();
         let cert =
             rcgen::generate_simple_self_signed(vec!["kaien.test".into(), "*.preview.test".into()])
@@ -492,10 +646,16 @@ mod tests {
         tokio::spawn(admin_server.serve(admin_router.into_make_service()));
         tokio::spawn(preview_server.serve(ingress.into_make_service()));
         let login = auth::create_internal_session();
-        let input = json!({"host":host,"admin":admin_port,"login":login,"id":id}).to_string();
+        let input = json!({"host":host,"admin":admin_port,"login":login,"id":id,
+            "commit":commit,"input_file":input_file})
+        .to_string();
         let result = tokio::task::spawn_blocking(move || {
             let mut child = std::process::Command::new("python3")
-                .arg("../../scripts/test-web-preview.py")
+                .arg(if migration {
+                    "../../scripts/test-vercel-browser.py"
+                } else {
+                    "../../scripts/test-web-preview.py"
+                })
                 .stdin(Stdio::piped())
                 .spawn()
                 .unwrap();

@@ -8,6 +8,7 @@
 	import Evidence from './Evidence.svelte';
 	import {
 		approvedRoute, availability, command, failure, formatted, isPreview, matchesPreparation, preparation, reviewedCommit, short, stages,
+		migrationPlanRequest, migrationCreateRequest, type MigrationPlan,
 		type Inventory, type Operation, type Preview
 	} from './preview.ts';
 
@@ -38,6 +39,8 @@
 	let error = '';
 	let refreshRequired = false;
 	let linkNotice = '';
+	let migrationPlan: MigrationPlan | undefined;
+	let migrationBusy = false;
 	let now = Date.now();
 	$: source = inventory.sources.find(row => row.name === selected);
 	$: if (source?.web) prepare = false;
@@ -46,7 +49,7 @@
 	$: target = inventory.previews.find(row => row.id === item?.rollback_id && row.source === item?.source);
 	$: livePath = item && approvedRoute(item, true);
 	$: samplePath = item && approvedRoute(item);
-	$: locked = !!busy || loading;
+	$: locked = !!busy || loading || migrationBusy;
 	$: needsReview = item?.status === 'approved' || item?.status === 'requested';
 
 	onMount(() => {
@@ -86,7 +89,45 @@
 		void tick().then(() => document.getElementById(id)?.focus());
 	}
 
+	async function reviewMigration() {
+		if (!source || locked) return;
+		migrationPlan = undefined;
+		error = '';
+		migrationBusy = true;
+		try {
+			const result: MigrationPlan = await api.post(endpoint, migrationPlanRequest(source, commit));
+			if (result.source !== source.name || result.commit !== commit) throw new Error();
+			migrationPlan = result;
+		} catch (cause) {
+			error = failure(cause);
+		} finally {
+			migrationBusy = false;
+		}
+	}
+
+	async function createMigration() {
+		if (!source || !migrationPlan || locked) return;
+		migrationBusy = true;
+		error = '';
+		try {
+			const request = migrationCreateRequest(source, commit, migrationPlan, true);
+			const result: Preview = await api.post(endpoint, request);
+			if (!isPreview(result) || !result.web || result.source !== source.name || result.commit !== commit) throw new Error();
+			migrationPlan = undefined;
+			commit = '';
+			item = result;
+			inventory.previews = [result, ...inventory.previews.filter(row => row.id !== result.id)];
+			replaceState('/previews?id=' + result.id, {});
+		} catch (cause) {
+			migrationPlan = undefined;
+			error = failure(cause);
+		} finally {
+			migrationBusy = false;
+		}
+	}
+
 	function selectSource(alias: string) {
+		migrationPlan = undefined;
 		selected = alias;
 		commit = '';
 		error = '';
@@ -234,7 +275,7 @@
 						{/if}
 						{#if prepare || source.web}
 							<label class="choice" for="commit">Reviewed Git commit</label>
-							<input class="input sha" id="commit" disabled={locked} bind:value={commit}
+							<input class="input sha" id="commit" disabled={locked} bind:value={commit} on:input={() => migrationPlan = undefined}
 								aria-invalid={!!commit && !validCommit} aria-describedby="commit-help"
 								placeholder="Paste the full commit SHA" spellcheck="false" autocapitalize="off" autocomplete="off" />
 							<small id="commit-help" class:invalid={commit && !validCommit}>
@@ -245,7 +286,7 @@
 								{/if}
 							</small>
 							{#if $developer && validCommit}
-								<pre>kaien preview {source.web ? 'create' : 'prepare'} {source.name} --commit {commit}</pre>
+								{#if source.vercel}<pre>kaien migrate vercel --preview --source {source.name} --commit {commit}</pre>{:else}<pre>kaien preview {source.web ? 'create' : 'prepare'} {source.name} --commit {commit}</pre>{/if}
 							{/if}
 						{/if}
 					{/if}
@@ -273,7 +314,26 @@
 					<div><dt>Lifetime</dt><dd>Controller limit</dd></div>
 					<div><dt>Cost</dt><dd>Price unavailable</dd></div>
 				</dl>
-				{#if prepare}
+				{#if source?.vercel && migrationPlan}
+					<div class="note">
+						<h3>Vercel migration plan</h3>
+						<p>Status · {migrationPlan.status}</p>
+						{#if migrationPlan.framework}<p>Framework · {migrationPlan.framework}</p>{/if}
+						{#if migrationPlan.build}<p>Build · {migrationPlan.build}</p>{/if}
+						{#if Array.isArray(migrationPlan.variables)}<p>Variables · {migrationPlan.variables.filter(v => typeof v === 'string').join(', ') || 'None'}</p>{/if}
+						{#if Array.isArray(migrationPlan.missing_inputs)}<p>Missing inputs · {migrationPlan.missing_inputs.filter(v => typeof v === 'string').join(', ') || 'None'}</p>{/if}
+						{#if migrationPlan.builder}<p>Builder · {migrationPlan.builder} · {migrationPlan.project_root}</p>{/if}
+                        {#if Array.isArray(migrationPlan.findings)}
+                            <ul>{#each migrationPlan.findings as finding}
+                                <li>{finding.status} · {finding.file} · {finding.detail}</li>
+                            {/each}</ul>
+                        {/if}
+                        {#if migrationPlan.translation}<details><summary>Routing translation</summary><pre>{JSON.stringify(migrationPlan.translation,null,2)}</pre></details>{/if}
+					</div>
+					<button class="action" disabled={locked || migrationPlan.status !== 'ready'} on:click={createMigration}>Confirm and create preview</button>
+				{:else if source?.vercel}
+					<button class="action" disabled={locked || !validCommit} on:click={reviewMigration}>Review Vercel migration</button>
+				{:else if prepare}
 					<button class="action" disabled={locked || !source || !validCommit} on:click={() => run('prepare')}>{busy ? 'Preparing review…' : labels.prepare}</button>
 					{#if busy}<p class="limit" role="status">Preparing the exact revision. This can take several minutes.</p>{/if}
 				{:else}

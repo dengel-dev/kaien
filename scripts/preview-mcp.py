@@ -16,7 +16,7 @@ def main():
         print("Usage: kaien-mcp /absolute/path/default.crt /absolute/path/agent.token")
         return
     if sys.argv[1:] == ["--version"]:
-        print("kaien-mcp 0.11.0")
+        print("kaien-mcp 0.12.0")
         return
     if len(sys.argv) != 3:
         sys.exit("Usage: kaien-mcp /absolute/path/default.crt /absolute/path/agent.token")

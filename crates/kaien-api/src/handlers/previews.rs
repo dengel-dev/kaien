@@ -1,5 +1,6 @@
 //! Private staging is a separate, authenticated traffic target. No public
 //! app, service binding or production deployment authority is inherited.
+mod migration;
 mod model;
 mod review_comments;
 mod runtime;
@@ -33,6 +34,16 @@ use uuid::Uuid;
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 enum Action {
     List {},
+    MigrationPlan {
+        source: String,
+        expected_commit: String,
+    },
+    MigrationCreate {
+        source: String,
+        expected_commit: String,
+        plan_hash: String,
+        confirm: bool,
+    },
     Create {
         source: String,
         #[serde(default)]
@@ -157,6 +168,17 @@ fn source(s: &AppState, name: &str) -> Result<(PreviewSource, GitSource, Value)>
         );
         ensure!(cfg.migration == "none", "Web previews must be stateless");
     }
+    ensure!(
+        !cfg.vercel
+            || (cfg.web_port.is_some()
+                && !cfg.preview_first
+                && cfg.github_webhook_secret_file.is_none()),
+        "Vercel migrations require a manually reviewed web source"
+    );
+    ensure!(
+        cfg.vercel || cfg.preview_env_file.is_none(),
+        "Preview inputs require a Vercel migration source"
+    );
     let git = GitSource {
         impact: None,
         repository: cfg.repository.clone(),
@@ -184,7 +206,7 @@ fn active(p: &Item, t: &Target) -> bool {
 fn render(s: &AppState, a: &Actor, db: &Ledger) -> Value {
     let sources:Vec<_>=s.config.preview_sources.keys().chain(db.targets.keys().filter(|name| configured_source(s,name).is_some_and(|(_,number)|number.is_some()))).filter_map(|name|{
         let (cfg,_,identity)=source(s,name).ok()?;
-        Some(json!({"name":name,"repository":identity["repository"],"branch":cfg.branch,"preview_first":cfg.preview_first,"web":cfg.web_port.is_some()}))
+        Some(json!({"name":name,"repository":identity["repository"],"branch":cfg.branch,"preview_first":cfg.preview_first,"web":cfg.web_port.is_some(),"vercel":cfg.vercel}))
     }).collect();
     let previews: Vec<_> = db
         .items
@@ -205,6 +227,7 @@ async fn stage(
     alias: &str,
     automatic: bool,
     expected: Option<&str>,
+    reviewed_plan: Option<&str>,
 ) -> Result<Value> {
     let (cfg, git, _) = source(s, alias)?;
     let checkout = resolve_source(s, alias, git.clone())
@@ -233,6 +256,20 @@ async fn stage(
             "Source revision changed. Review the current commit"
         );
     }
+    ensure!(
+        cfg.vercel == reviewed_plan.is_some(),
+        "Review a Vercel migration before building this source"
+    );
+    let planned_migration = if let Some(hash) = reviewed_plan {
+        let planned = migration::plan(s, &cfg, checkout.root.path(), &commit, alias)?;
+        ensure!(
+            planned.view["status"] == "ready" && planned.view["plan_hash"] == hash,
+            "Migration plan changed or is blocked. Review again."
+        );
+        Some(planned)
+    } else {
+        None
+    };
     let policy_hash = digest(&cfg)?;
     let fingerprint = digest(&(&policy_hash, &commit))?;
     let mut db = Ledger::read(s)?;
@@ -242,7 +279,11 @@ async fn stage(
         return Ok(Value::Null);
     }
     if let Some(p) = db.items.values().find(|p| {
-        p.source == alias && p.commit == commit && p.policy_hash == policy_hash && active(p, &t)
+        p.source == alias
+            && p.commit == commit
+            && p.policy_hash == policy_hash
+            && active(p, &t)
+            && p.migration_plan_hash.as_deref() == reviewed_plan
     }) {
         ensure!(visible(p, a), "Candidate is owned by a different reviewer");
         return Ok(p.view(&db));
@@ -290,7 +331,13 @@ async fn stage(
     } else {
         identity(a)?
     };
+    let env = planned_migration
+        .as_ref()
+        .map(|m| m.env.clone())
+        .unwrap_or_default();
     let mut p = Item {
+        routing: planned_migration.and_then(|m| m.routing),
+        migration_plan_hash: reviewed_plan.map(str::to_owned),
         web_port: cfg.web_port,
         id,
         source: alias.to_owned(),
@@ -332,7 +379,7 @@ async fn stage(
                 id,
             )
             .await?;
-        runtime::start(&s.docker, &p).await
+        runtime::start(&s.docker, &p, &env).await
     }
     .await;
     let target = db.targets.entry(alias.into()).or_default();
@@ -621,6 +668,20 @@ async fn mutate(s: &AppState, a: &Actor, r: Action) -> Result<Value> {
     let who = identity(a)?;
     let _guard = s.preview_lock.lock().await;
     let (id, cap) = match &r {
+        Action::MigrationCreate {
+            source,
+            expected_commit,
+            plan_hash,
+            confirm,
+        } => {
+            ensure!(*confirm, "Explicit migration confirmation required");
+            require(a, PreviewInspect)?;
+            require(a, PreviewCreate)?;
+            if matches!(a, Actor::Agent(_)) {
+                require(a, SetEnv)?;
+            }
+            return stage(s, a, source, false, Some(expected_commit), Some(plan_hash)).await;
+        }
         Action::Prepare {
             source,
             expected_commit,
@@ -644,7 +705,7 @@ async fn mutate(s: &AppState, a: &Actor, r: Action) -> Result<Value> {
                 source_is_promotable(s, source)?,
                 "Browser previews cannot request promotion"
             );
-            let staged = stage(s, a, source, false, Some(expected_commit)).await?;
+            let staged = stage(s, a, source, false, Some(expected_commit), None).await?;
             let id = serde_json::from_value(staged["id"].clone()).context("Missing preview ID")?;
             return prepare_review(s, a, id, source, expected_commit).await;
         }
@@ -662,7 +723,7 @@ async fn mutate(s: &AppState, a: &Actor, r: Action) -> Result<Value> {
                     "Web previews require a reviewed Git commit"
                 );
             }
-            return stage(s, a, source, false, expected_commit.as_deref()).await;
+            return stage(s, a, source, false, expected_commit.as_deref(), None).await;
         }
         Action::Verify { id } => (*id, PreviewVerify),
         Action::Request { id } => (*id, PromotionRequest),
@@ -797,6 +858,10 @@ pub async fn execute(s: &AppState, a: &Actor, args: Value) -> Result<Value> {
     let r: Action =
         serde_json::from_value(args).map_err(|_| anyhow!("Invalid preview arguments"))?;
     match r {
+        Action::MigrationPlan {
+            source,
+            expected_commit,
+        } => migration::review(s, a, &source, &expected_commit).await,
         Action::List {} => {
             require(a, Capability::PreviewInspect)?;
             Ok(render(s, a, &Ledger::read(s)?))
@@ -824,6 +889,7 @@ pub async fn execute(s: &AppState, a: &Actor, args: Value) -> Result<Value> {
             let action = match r {
                 Action::Prepare { .. } => "prepare",
                 Action::Create { .. } => "create",
+                Action::MigrationCreate { .. } => "migration_create",
                 Action::Verify { .. } => "verify",
                 Action::Request { .. } => "request",
                 Action::Approve { .. } => "approve",
@@ -994,7 +1060,10 @@ pub async fn watch(s: AppState) {
                     }
                 } else if cfg.preview_first {
                     let _guard = s.preview_lock.lock().await;
-                    if stage(&s, &Actor::Cli, &name, true, None).await.is_err() {
+                    if stage(&s, &Actor::Cli, &name, true, None, None)
+                        .await
+                        .is_err()
+                    {
                         tracing::warn!(source = name, "Preview stage deferred");
                     }
                 }
@@ -1189,7 +1258,7 @@ async fn process_github_event(s: &AppState, name: &str) -> Result<()> {
             }
         }
     } else {
-        stage(s, &Actor::Cli, name, true, Some(&event.commit)).await?;
+        stage(s, &Actor::Cli, name, true, Some(&event.commit), None).await?;
         db = Ledger::read(s)?;
     }
     if let Some(event) = db

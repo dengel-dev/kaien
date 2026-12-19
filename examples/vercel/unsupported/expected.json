@@ -1,0 +1,6 @@
+{
+  "blocked": [
+    "crons",
+    "@vercel/blob"
+  ]
+}

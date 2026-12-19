@@ -1,0 +1,28 @@
+{
+  "framework": "vite",
+  "output": "dist",
+  "native": {
+    "/": [
+      200,
+      "preview-vite"
+    ],
+    "/verified.txt": [
+      200,
+      "asset-vite"
+    ]
+  },
+  "translated": {
+    "/old": [
+      307,
+      "/"
+    ],
+    "/welcome": [
+      200,
+      "preview-vite"
+    ],
+    "/": [
+      "X-Robots-Tag",
+      "noindex"
+    ]
+  }
+}

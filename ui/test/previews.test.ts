@@ -163,3 +163,15 @@ test('browser previews use route and runtime checks only and never offer promoti
     assert.equal(availability(web, now + 3600000).open, false);
     assert.equal(availability({ ...web, status: 'blocked' }, now).open, false);
 });
+
+test('migration creation requires a confirmed ready plan for the selected revision', async () => {
+    const { migrationPlanRequest, migrationCreateRequest } = await import('../src/routes/(app)/previews/preview.ts');
+    const source = { name: 'site', repository: 'https://github.com/example/site.git', branch: 'main', preview_first: false, web: true, vercel: true };
+    const commit = 'a'.repeat(40);
+    const plan = { status: 'ready', source: 'site', commit, plan_hash: 'sha256:' + 'b'.repeat(64) };
+    assert.deepEqual(migrationPlanRequest(source, commit), { action: 'migration_plan', source: 'site', expected_commit: commit });
+    assert.throws(() => migrationCreateRequest(source, commit, plan, false));
+    assert.throws(() => migrationCreateRequest(source, commit, { ...plan, status: 'blocked' }, true));
+    assert.throws(() => migrationCreateRequest(source, 'c'.repeat(40), plan, true));
+    assert.equal(migrationCreateRequest(source, commit, plan, true).plan_hash, plan.plan_hash);
+});

@@ -29,6 +29,7 @@ price quote. Check costs before confirming.
 | Follow [Dengel Git publications or GitHub pushes](git-projects.md#configure-a-source-once) | `deploy --source NAME` | **D**, then **s** | Select configured source | `kaien_project_plan` with `source` |
 | [Prepare an exact review](previews.md#prepare-a-reviewed-commit) | `preview prepare ALIAS --commit SHA` | **P**, **g** | Previews, Prepare for review | `kaien_preview_prepare` |
 | [Private staging](previews.md) | `preview` | **P** | Previews | `kaien_preview_*` |
+| [Review Vercel migration](../examples/vercel/README.md#create-a-reviewed-private-preview) | `migrate vercel --preview --source ALIAS --commit SHA` | **P**, **c** or **g**, select the Vercel source | Previews, Review Vercel migration | `kaien_preview_migration_plan`, `kaien_preview_migration_create` |
 | Deploy [from Git](git-projects.md) | `deploy --repository` | **D**, **j** or **g** | Dengel Git or GitHub | `kaien_project_plan` with `provider` and `repository` |
 | Inspect the [Dengel connection](fleet.md) | `connect status` | **7**, **c** for receipts | Settings | `kaien_connection_status` |
 | Preview [Score](score.md) | `deploy . --plan` | **w**, local file | New App, Preview score.yaml | `kaien_score_preview` |

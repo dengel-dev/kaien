@@ -1,0 +1,28 @@
+{
+  "framework": "astro",
+  "output": "dist",
+  "native": {
+    "/": [
+      200,
+      "preview-astro"
+    ],
+    "/verified.txt": [
+      200,
+      "asset-astro"
+    ]
+  },
+  "translated": {
+    "/old": [
+      307,
+      "/"
+    ],
+    "/welcome": [
+      200,
+      "preview-astro"
+    ],
+    "/": [
+      "X-Robots-Tag",
+      "noindex"
+    ]
+  }
+}

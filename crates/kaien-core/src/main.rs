@@ -7,6 +7,7 @@ mod doctor;
 mod fd_table;
 mod init;
 mod mcp_tls;
+mod migration;
 mod operator;
 mod preview;
 mod project;
@@ -48,7 +49,36 @@ struct Cli {
 }
 
 #[derive(Subcommand)]
+enum Migration {
+    /// Inspect a Vercel project locally without running scripts or contacting a provider
+    Vercel {
+        #[arg(default_value = ".")]
+        directory: PathBuf,
+        /// Report compatibility only
+        #[arg(long, required_unless_present = "preview", conflicts_with = "preview")]
+        analyze: bool,
+        /// Plan and create a private preview on the controller
+        #[arg(long, required_unless_present = "analyze", conflicts_with = "analyze")]
+        preview: bool,
+        #[arg(long, requires = "preview")]
+        source: Option<String>,
+        #[arg(long, requires = "preview")]
+        commit: Option<String>,
+        #[arg(long, requires = "preview")]
+        yes: bool,
+        #[arg(long, requires = "preview")]
+        config: Option<PathBuf>,
+        /// Emit the versioned report as JSON
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
 enum Commands {
+    /// Check a project before migrating to Kaien
+    #[command(subcommand)]
+    Migrate(Migration),
     /// Inspect a local checkout offline, with optional per-app sizing assumptions
     Analyze {
         #[arg(default_value = ".")]
@@ -376,6 +406,29 @@ fn main() -> Result<()> {
 
 async fn run(cli: Cli) -> Result<()> {
     match cli.command {
+        Commands::Migrate(Migration::Vercel {
+            directory,
+            json,
+            preview,
+            source,
+            commit,
+            yes,
+            config,
+            ..
+        }) => {
+            if preview {
+                migration::run(source.as_deref(), commit.as_deref(), yes, config.as_deref())
+                    .await?;
+                return Ok(());
+            }
+            use kaien_build::source::analysis::vercel;
+            let report = vercel::analyze(&directory)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&report)?);
+            } else {
+                print!("{}", report);
+            }
+        }
         Commands::Analyze {
             directory,
             host_mib,

@@ -17,6 +17,8 @@ pub(super) fn configured() -> TestHarness {
         cfg.preview_sources.insert(
             "garden".into(),
             PreviewSource {
+                vercel: false,
+                preview_env_file: None,
                 github_read_token_file: None,
                 github_review_token_file: None,
                 github_review_origin: None,
@@ -35,6 +37,8 @@ pub(super) fn configured() -> TestHarness {
 pub(super) fn seed(s: &AppState) -> Item {
     let id = Uuid::new_v4();
     let item = Item {
+        routing: None,
+        migration_plan_hash: None,
         id,
         web_port: None,
         source: "garden".into(),
@@ -335,6 +339,8 @@ async fn local_reviewed_export_rejects_moved_commit_before_build() {
                 github_review_origin: None,
                 github_webhook_secret_file: None,
                 web_port: Some(8080),
+                vercel: false,
+                preview_env_file: None,
                 ttl_seconds: 300,
                 preview_first: false,
                 migration: "none".into(),

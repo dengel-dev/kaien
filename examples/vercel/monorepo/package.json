@@ -1,0 +1,7 @@
+{
+  "name": "preview-workspace",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ]
+}

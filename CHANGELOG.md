@@ -2,6 +2,17 @@
 
 Notable changes to kaien. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning is [SemVer](https://semver.org/).
 
+## [0.12.0]
+
+- Analyze a local Vercel project offline and report recognized source layouts,
+  build commands, environment variable names and items requiring review.
+- Support source migration for the tested framework examples within the
+  documented configuration subset. Review unsupported integrations and
+  custom settings before starting a private preview.
+- Include reproducible Next.js, SvelteKit, Astro, Vite and Nuxt examples.
+- Review and explicitly confirm an exact Vercel migration plan in the TUI as
+  well as the CLI, Web panel and MCP.
+
 ## [0.11.0]
 
 - Open trusted stateless web previews on isolated HTTPS origins with

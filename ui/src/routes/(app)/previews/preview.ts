@@ -15,7 +15,7 @@ export const stages = {
 export const checks = { route: 'Serving route', worker: 'Worker round-trip', runtime: 'Runtime identity' };
 export type Check = keyof typeof checks;
 export type Status = keyof typeof stages;
-export type Source = { web?: boolean; name: string; repository: string; branch: string; preview_first: boolean };
+export type Source = { web?: boolean; vercel?: boolean; name: string; repository: string; branch: string; preview_first: boolean };
 type Event = { action: string; actor: string; at: string };
 type Receipt = {
 	payload: Event & {
@@ -180,4 +180,35 @@ export function failure(cause: unknown) {
 		} catch { /* Use generic copy for network and proxy failures. */ }
 	}
 	return 'The controller could not confirm this action. Refresh before trying again.';
+}
+
+
+export type MigrationPlan = {
+	status: string;
+	source: string;
+	commit: string;
+	plan_hash: string;
+	framework?: string;
+	build?: string;
+	variables?: string[];
+	missing_inputs?: string[];
+	translation?: unknown;
+    findings?: { status:string; file:string; detail:string }[];
+    builder?:string;
+    project_root?:string;
+};
+
+export function migrationPlanRequest(source: Source, commit: string) {
+	if (!source.web || !source.vercel) throw new Error('Choose a Vercel migration source.');
+	preparation(source, commit);
+	return { action: 'migration_plan', source: source.name, expected_commit: commit } as const;
+}
+
+export function migrationCreateRequest(source: Source, commit: string, plan: MigrationPlan, confirmed: boolean) {
+	migrationPlanRequest(source, commit);
+	if (!confirmed || plan.status !== 'ready' || plan.source !== source.name ||
+		plan.commit !== commit || !/^sha256:[a-f0-9]{64}$/.test(plan.plan_hash)) {
+		throw new Error('Review a ready plan for this exact commit before confirming.');
+	}
+	return { action: 'migration_create', source: source.name, expected_commit: commit, plan_hash: plan.plan_hash, confirm: true } as const;
 }

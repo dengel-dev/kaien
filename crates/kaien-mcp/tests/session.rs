@@ -200,7 +200,7 @@ async fn sse_session_checks_identity_discovery_and_tool_dispatch() {
             9 => assert_eq!(response["error"]["code"], -32002),
             2 => {
                 let tools = result["tools"].as_array().unwrap();
-                assert_eq!(tools.len(), 45);
+                assert_eq!(tools.len(), 47);
                 let prepare = tools
                     .iter()
                     .find(|t| t["name"] == "kaien_preview_prepare")

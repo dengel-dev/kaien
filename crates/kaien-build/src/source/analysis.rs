@@ -7,11 +7,14 @@ use rustix::fs::{open, openat, statat, AtFlags, Dir, FileType, Mode, OFlags};
 use serde_json::{json, Value};
 use std::{collections::BTreeSet, fs::File, io::Read, os::unix::fs::MetadataExt, path::Path};
 
+pub mod vercel;
+
 const MAX_FILE_BYTES: u64 = 128 << 10;
 const MAX_SCAN_BYTES: u64 = 8 << 20;
 
 #[derive(Default)]
 struct Scan {
+    migration: Option<vercel::Project>,
     entries: usize,
     bytes: u64,
     partial: bool,
@@ -138,6 +141,7 @@ impl Scan {
                     score = true;
                     None
                 }
+                "vercel.json" if self.migration.is_some() => None,
                 "package.json" => Some("Node.js"),
                 "Cargo.toml" => Some("Rust"),
                 "pyproject.toml" | "requirements.txt" | "Pipfile" => Some("Python"),
@@ -147,7 +151,19 @@ impl Scan {
                 "Procfile" => None,
                 _ if matches!(
                     name.rsplit('.').next(),
-                    Some("ts" | "js" | "tsx" | "mjs" | "rs" | "go" | "py")
+                    Some(
+                        "ts" | "js"
+                            | "tsx"
+                            | "jsx"
+                            | "mjs"
+                            | "cjs"
+                            | "vue"
+                            | "svelte"
+                            | "astro"
+                            | "rs"
+                            | "go"
+                            | "py"
+                    )
                 ) =>
                 {
                     None
@@ -180,7 +196,12 @@ impl Scan {
                 self.partial = true;
                 continue;
             };
-            hints(data, &mut vars, &mut services);
+            if let Some(project) = &mut self.migration {
+                project.observe(&path, data);
+            }
+            if name != "vercel.json" {
+                hints(data, &mut vars, &mut services);
+            }
             if name == "package.json" {
                 if let Ok(pkg) = serde_json::from_str::<Value>(data) {
                     if pkg["dependencies"]["next"].is_string()
@@ -193,6 +214,9 @@ impl Scan {
                 } else {
                     self.partial = true
                 }
+            }
+            if vars.len() >= 64 && self.migration.is_some() {
+                self.partial = true;
             }
             if name == "Dockerfile" {
                 for line in data.lines() {

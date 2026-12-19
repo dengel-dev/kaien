@@ -80,6 +80,10 @@ pub(super) struct Target {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(super) struct Item {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routing: Option<kaien_build::source::analysis::vercel::RoutingPlan>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub migration_plan_hash: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub web_port: Option<u16>,
     pub id: Uuid,
     pub source: String,
@@ -234,7 +238,7 @@ impl Item {
         json!({"web":self.web_port.is_some(),"id":self.id,"source":self.source,"environment":"staging","repository":self.repository,
             "commit":self.commit,"image_digest":self.image_digest,"config_hash":self.config_hash,
             "migration":self.migration,"status":self.status,"checks":self.checks,"expires_at":self.expires_at,
-            "url":format!("/api/previews/{}/open",self.id),"log_ref":format!("/api/previews/{}/events",self.id),
+            "review_url":format!("/previews?id={}",self.id),"url":format!("/api/previews/{}/open",self.id),"log_ref":format!("/api/previews/{}/events",self.id),
             "approval_id":self.approval_id,"live_id":t.live,"live_commit":live.map(|i|&i.commit),
             "live_url":format!("/api/previews/live/{}",self.source),"rollback_id":t.previous,
             "rollback_reason":reason,"receipt":self.receipt,"events":self.events,"verified_job":self.verified_job})

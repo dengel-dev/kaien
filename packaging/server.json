@@ -3,7 +3,7 @@
   "name": "io.github.dengel-dev/kaien",
   "title": "Kaien",
   "description": "Operate Docker deployments and check private previews through your own Kaien controller.",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "websiteUrl": "https://kaien.dev/",
   "repository": {
     "url": "https://github.com/dengel-dev/kaien",
@@ -13,7 +13,7 @@
     {
       "registryType": "pypi",
       "identifier": "kaien-mcp",
-      "version": "0.11.0",
+      "version": "0.12.0",
       "transport": {"type": "stdio"},
       "packageArguments": [
         {"type": "positional", "valueHint": "certificate_path", "description": "Absolute path to the controller's public MCP listener certificate. Forward 127.0.0.1:17800 to controller loopback port 7800 first.", "format": "filepath", "isRequired": true},

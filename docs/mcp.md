@@ -56,6 +56,8 @@ dashboard certificate alone will not authenticate this listener.
 | `kaien_preview_inspect` | preview_inspect | Read a preview, its evidence, staging baseline and recovery limits |
 | `kaien_preview_open` | preview_inspect | Fetch a private response sample under this identity |
 | `kaien_preview_create` | preview_create | Build or reuse an expiring preview from a configured source alias; web sources require expected_commit |
+| `kaien_preview_migration_plan` | preview_inspect | Review an exact Vercel source and its redacted migration plan |
+| `kaien_preview_migration_create` | preview_inspect + preview_create + set_env | Confirm the reviewed plan hash and create a read-only Vercel preview |
 | `kaien_preview_prepare` | preview_inspect + preview_create + preview_verify + promotion_request | Prepare an exact Git commit for independent review, leaving traffic unchanged |
 | `kaien_preview_verify` | preview_verify | Run the three checks and invalidate any pending request or approval |
 | `kaien_preview_request` | promotion_request | Request staging promotion for the tested image |

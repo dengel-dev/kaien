@@ -1,0 +1,35 @@
+{
+  "framework": "next",
+  "output": ".next",
+  "native": {
+    "/": [
+      200,
+      "preview-next"
+    ],
+    "/verified.txt": [
+      200,
+      "asset-next"
+    ],
+    "/hello/kaien": [
+      200,
+      "kaien"
+    ]
+  },
+  "translated": {
+    "/old": [
+      307,
+      "/"
+    ],
+    "/welcome": [
+      200,
+      "preview-next"
+    ],
+    "/": [
+      "X-Robots-Tag",
+      "noindex"
+    ]
+  },
+  "preview_env": {
+    "GREETING": "winter"
+  }
+}

@@ -647,6 +647,10 @@ pub struct WebPreviewListener {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PreviewSource {
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub vercel: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_env_file: Option<PathBuf>,
     /// Optional GitHub webhook signing secret, stored outside the checkout.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub github_webhook_secret_file: Option<PathBuf>,
@@ -673,6 +677,10 @@ pub struct PreviewSource {
     pub ttl_seconds: u64,
     /// Operator assertion, separate from the workload's declaration.
     pub migration: String,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 fn preview_ttl() -> u64 {

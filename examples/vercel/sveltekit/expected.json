@@ -1,0 +1,28 @@
+{
+  "framework": "sveltekit",
+  "output": "build",
+  "native": {
+    "/": [
+      200,
+      "preview-sveltekit"
+    ],
+    "/verified.txt": [
+      200,
+      "asset-sveltekit"
+    ]
+  },
+  "translated": {
+    "/old": [
+      307,
+      "/"
+    ],
+    "/welcome": [
+      200,
+      "preview-sveltekit"
+    ],
+    "/": [
+      "X-Robots-Tag",
+      "noindex"
+    ]
+  }
+}

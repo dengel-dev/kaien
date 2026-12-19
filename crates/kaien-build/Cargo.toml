@@ -21,5 +21,6 @@ hex = { workspace = true }
 ignore = "0.4"
 kaien-state = { path = "../kaien-state" }
 tempfile = "3"
+serde = { workspace = true }
 serde_json = { workspace = true }
 rustix = { workspace = true }

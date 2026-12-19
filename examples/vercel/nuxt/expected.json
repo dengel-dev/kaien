@@ -1,0 +1,28 @@
+{
+  "framework": "nuxt",
+  "output": ".output",
+  "native": {
+    "/": [
+      200,
+      "preview-nuxt"
+    ],
+    "/verified.txt": [
+      200,
+      "asset-nuxt"
+    ]
+  },
+  "translated": {
+    "/old": [
+      307,
+      "/"
+    ],
+    "/welcome": [
+      200,
+      "preview-nuxt"
+    ],
+    "/": [
+      "X-Robots-Tag",
+      "noindex"
+    ]
+  }
+}

@@ -15,6 +15,27 @@ Use `kaien project-status JOB_ID --view developer` for the full result
 of a controller project job. Use the same `--config` when needed.
 After a restart, inspect the app deployment history and receipts.
 
+## Preview a Vercel project
+
+Use a configured trusted preview source and its full reviewed Git commit.
+
+```sh
+kaien migrate vercel --preview --source website --commit "$REVIEWED_SHA" --config /etc/kaien/kaien.toml
+```
+
+The controller returns a migration plan for review before creation. A blocked
+plan stops the command. Confirm with `yes` at the prompt, or pass `--yes`
+for a reviewed plan in automation. The resulting JSON includes the private
+preview identity and review URL. Keep the controller config outside the
+checkout. The command leaves the source checkout unchanged.
+
+## Review a Vercel project
+
+Run `kaien migrate vercel --analyze DIRECTORY` for an offline review or add
+`--json` for the versioned report. Select a single app root. Check the partial
+flag and the blocked and manual findings before planning a migration. See the
+[framework examples](../examples/vercel/README.md) for reproduction steps.
+
 ## Local projects
 
 `kaien deploy [DIRECTORY]` defaults to the current directory. It reads

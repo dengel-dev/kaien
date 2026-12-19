@@ -13,7 +13,7 @@ fn name(id: Uuid) -> String {
 }
 const LABEL: &str = "kaien.preview";
 
-pub(super) async fn start(d: &Docker, p: &Item) -> Result<()> {
+pub(super) async fn start(d: &Docker, p: &Item, env: &[String]) -> Result<()> {
     let net = name(p.id);
     let labels = std::collections::HashMap::from([(LABEL.to_string(), p.id.to_string())]);
     let image = d.inspect_image(&p.image_digest).await?;
@@ -45,7 +45,9 @@ pub(super) async fn start(d: &Docker, p: &Item) -> Result<()> {
             user: Some("65534:65534".into()),
             labels: Some(labels.clone()),
             env: Some(if let Some(port) = p.web_port {
-                vec![format!("PORT={port}"), "HOST=0.0.0.0".into()]
+                let mut vars = vec![format!("PORT={port}"), "HOST=0.0.0.0".into()];
+                vars.extend_from_slice(env);
+                vars
             } else {
                 vec![
                     format!("KAIEN_ROLE={role}"),
@@ -54,8 +56,16 @@ pub(super) async fn start(d: &Docker, p: &Item) -> Result<()> {
             }),
             host_config: Some(HostConfig {
                 network_mode: Some(net.clone()),
-                memory: Some(134217728),
-                memory_swap: Some(134217728),
+                memory: Some(if p.routing.is_some() {
+                    536870912
+                } else {
+                    134217728
+                }),
+                memory_swap: Some(if p.routing.is_some() {
+                    536870912
+                } else {
+                    134217728
+                }),
                 nano_cpus: Some(500_000_000),
                 pids_limit: Some(64),
                 readonly_rootfs: Some(true),
