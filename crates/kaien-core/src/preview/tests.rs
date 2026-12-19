@@ -19,6 +19,14 @@ fn commands_bind_the_controller_contract_without_presentation_state() -> Result<
         cli(&["create", "site", "--config", "sample.toml"])?.payload(false)?,
         json!({"action":"create","source":"site"})
     );
+    let sha = "a".repeat(40);
+    assert_eq!(
+        cli(&["create", "site", "--commit", &sha])?.payload(false)?,
+        json!({"action":"create","source":"site","expected_commit":sha})
+    );
+    assert!(cli(&["create", "site", "--commit", "main"])?
+        .payload(false)
+        .is_err());
     for action in ["inspect", "open", "verify", "request"] {
         let op = cli(&[action, &id])?;
         assert_eq!(op.payload(false)?, json!({"action":action,"id":id}));
@@ -154,6 +162,7 @@ async fn operator_preview_commands_reach_authenticated_handlers_and_reject_an_in
     for action in [
         Action::List,
         Action::Create {
+            commit: None,
             source: "missing".into(),
         },
         Action::Prepare {

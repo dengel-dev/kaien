@@ -20,6 +20,7 @@ pub fn admin_router(state: AppState) -> Router {
         .route("/api/previews",get(previews::list).post(previews::post))
         .route("/api/previews/live/:source",get(previews::live))
         .route("/api/previews/:id/events",get(previews::events))
+        .route("/api/previews/:id/browse",post(previews::web::launch))
         .route("/api/previews/:id/open",get(previews::open))
         .route("/api/projects/connection",get(projects::connection::show))
         .route("/api/projects/publication/:name",get(projects::queue::publication::show).post(projects::queue::publication::update))
@@ -86,6 +87,7 @@ pub fn admin_router(state: AppState) -> Router {
         .route("/api/servers/:id/metrics/history", get(servers::get_server_metrics))
         // ── Webhooks ───────────────────────────────────────────────────────
         .route("/webhooks/projects/:name",post(projects::queue::push::receive))
+        .route("/webhooks/previews/github/:name", post(previews::github_event))
         .route("/webhooks/github", post(webhooks::github_webhook))
         .route("/webhooks/gitea", post(webhooks::gitea_webhook))
         .route("/webhooks/gitlab", post(webhooks::gitlab_webhook))

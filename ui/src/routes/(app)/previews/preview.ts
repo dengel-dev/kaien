@@ -15,7 +15,7 @@ export const stages = {
 export const checks = { route: 'Serving route', worker: 'Worker round-trip', runtime: 'Runtime identity' };
 export type Check = keyof typeof checks;
 export type Status = keyof typeof stages;
-export type Source = { name: string; repository: string; branch: string; preview_first: boolean };
+export type Source = { web?: boolean; name: string; repository: string; branch: string; preview_first: boolean };
 type Event = { action: string; actor: string; at: string };
 type Receipt = {
 	payload: Event & {
@@ -38,6 +38,7 @@ type Receipt = {
 	signature: string;
 };
 export type Preview = {
+	web?: boolean;
 	id: string;
 	source: string;
 	environment: string;
@@ -95,8 +96,8 @@ export function approvedRoute(item: Preview, live = false) {
 	return item.live_url === path ? path : undefined;
 }
 
-export function outcomes(item: Pick<Preview, 'checks'>) {
-	return (Object.keys(checks) as Check[]).map(key => {
+export function outcomes(item: Pick<Preview, 'checks' | 'web'>) {
+	return (Object.keys(checks) as Check[]).filter(key => !item.web || key !== 'worker').map(key => {
 		const verdict = item.checks?.[key];
 		return { key, label: checks[key], verdict: verdict === 'passed' || verdict === 'failed' || verdict === 'inconclusive' ? verdict : 'Not run' };
 	});
@@ -109,7 +110,7 @@ export function availability(item: Preview, now: number) {
 	const expired = !retained && (item.status === 'expired' || !(Date.parse(item.expires_at) > now));
 	const active = candidate && !retained && !expired;
 	const passed = outcomes(item).every(c => c.verdict === 'passed');
-	const safe = item.migration === 'none' || item.migration === 'compatible';
+	const safe = !item.web && (item.migration === 'none' || item.migration === 'compatible');
 	const reviewed = active && passed && safe && digest.test(item.config_hash);
 	const proof = item.receipt?.payload;
 	// Avoid offering a stale action. The controller checks the signed payload
@@ -124,8 +125,8 @@ export function availability(item: Preview, now: number) {
 	return {
 		expired, retained, live, passed, safe,
 		inspect: true,
-		open: !expired && !['destroyed', 'building', 'expired'].includes(item.status),
-		verify: active,
+		open: !expired && (!item.web || item.status === 'ready') && !['destroyed', 'building', 'expired'].includes(item.status),
+		verify: active && !item.web,
 		request: reviewed && item.status === 'ready',
 		approve: bound && item.status === 'requested',
 		promote: bound && item.status === 'approved',

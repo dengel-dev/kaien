@@ -174,6 +174,21 @@ mod tests {
             assert!(tip(broken.as_bytes()).is_err());
         }
     }
+
+    #[test]
+    fn unpublished_proposal_cannot_be_selected_as_public_main() {
+        let payload = format!("{} refs/dengel/proposals/1\n", "a".repeat(40));
+        let proposal = format!("{:04x}{payload}0000", payload.len() + 4);
+        assert!(tip(proposal.as_bytes()).is_err());
+
+        let main = format!("{} refs/heads/main\n", "b".repeat(40));
+        let both = format!(
+            "{:04x}{payload}{:04x}{main}0000",
+            payload.len() + 4,
+            main.len() + 4
+        );
+        assert_eq!(tip(both.as_bytes()).unwrap().to_string(), "b".repeat(40));
+    }
     #[test]
     fn git_may_omit_the_newline_on_a_shallow_boundary() {
         let oid = git2::Oid::from_str(&"a".repeat(40)).unwrap();

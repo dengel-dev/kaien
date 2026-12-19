@@ -30,19 +30,26 @@ mod tests {
         const KEY: &str = "KAIEN_TEST_FD_CAPACITY";
         if let Ok(limit) = std::env::var(KEY) {
             let count = || fs::read_dir("/proc/self/fd").unwrap().count();
+            let capacity = || {
+                let status = fs::read_to_string("/proc/self/status").unwrap();
+                status
+                    .lines()
+                    .find_map(|s| s.strip_prefix("FDSize:"))
+                    .unwrap()
+                    .trim()
+                    .parse::<usize>()
+                    .unwrap()
+            };
             let before = count();
+            let inherited_capacity = capacity();
             reserve();
             reserve();
             assert_eq!(count(), before);
-            let status = fs::read_to_string("/proc/self/status").unwrap();
-            let size: usize = status
-                .lines()
-                .find_map(|s| s.strip_prefix("FDSize:"))
-                .unwrap()
-                .trim()
-                .parse()
-                .unwrap();
-            assert_eq!(size, limit.parse::<usize>().unwrap());
+            // Lowering the soft limit does not shrink an inherited Linux table.
+            assert_eq!(
+                capacity(),
+                inherited_capacity.max(limit.parse::<usize>().unwrap())
+            );
             return;
         }
         for limit in ["1024", "256", "64"] {

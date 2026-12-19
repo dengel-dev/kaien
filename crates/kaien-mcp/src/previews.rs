@@ -6,7 +6,7 @@ use serde_json::{json, Map, Value};
 
 const OPERATIONS: [(&str, &str, &[&str]); 11] = [
     ("list", "List configured private preview sources and previews visible to this identity. Requires preview_inspect.", &[]),
-    ("create", "Build or reuse a private expiring preview from a configured source alias. No public traffic changes. Requires preview_create.", &["source"]),
+    ("create", "Build or reuse a private expiring preview from a configured source alias. Web sources require expected_commit and are read-only. No public traffic changes. Requires preview_create.", &["source"]),
     ("prepare", "Build or reuse a private preview of the exact reviewed Git commit. Verify route, worker and runtime, then request independent review. Inspect status and checks. A replay may return an existing request or approval. Never approves, promotes or changes traffic. Requires preview_inspect, preview_create, preview_verify and promotion_request.", &["source", "expected_commit"]),
     ("inspect", "Read a preview, its evidence, current staging release and recovery limits without rechecking. Requires preview_inspect.", &["id"]),
     ("open", "Read an authenticated sample response from the private preview. Do not share access credentials. Requires preview_inspect.", &["id"]),
@@ -23,7 +23,8 @@ pub(super) fn tools() -> Vec<Tool> {
         .iter()
         .map(|&(action, description, required)| {
             let mut fields = Map::new();
-            for key in required {
+            let web_commit=(action=="create").then_some("expected_commit");
+            for key in required.iter().chain(web_commit.iter()) {
                 let schema = match *key {
                     "source" => json!({"type":"string","minLength":1,"description":"Configured alias from kaien_preview_list"}),
                     "expected_commit" => json!({"type":"string","minLength":40,"maxLength":40,"pattern":"^[0-9a-f]{40}$","description":"Full lowercase Git commit reviewed for this alias. Never substitute a branch or use a short hash."}),
@@ -45,13 +46,14 @@ fn command(action: &str, mut arguments: Map<String, Value>) -> Result<Value, Str
     let Some((_, _, keys)) = OPERATIONS.iter().find(|(name, _, _)| *name == action) else {
         return Err("Unknown preview operation".into());
     };
-    if keys.len() != arguments.len()
+    let pinned_create = action == "create" && arguments.contains_key("expected_commit");
+    if keys.len() + usize::from(pinned_create) != arguments.len()
         || !keys.iter().all(|key| arguments.contains_key(*key))
         || (keys.contains(&"confirm") && arguments["confirm"] != true)
     {
         return Err("Expected exactly the documented preview arguments and confirmations".into());
     }
-    if action == "prepare"
+    if (action == "prepare" || pinned_create)
         && !arguments["expected_commit"].as_str().is_some_and(|sha| {
             sha.len() == 40
                 && sha
@@ -112,6 +114,10 @@ mod tests {
     fn prepare_forwards_only_a_reviewed_source_and_exact_commit() {
         let hash = "a012345678".repeat(4);
         let args = json!({"source":"demo","expected_commit":hash});
+        let create = |v: Value| command("create", v.as_object().unwrap().clone());
+        assert_eq!(create(args.clone()).unwrap()["expected_commit"], hash);
+        assert!(create(json!({"source":"demo","expected_commit":"main"})).is_err());
+        assert!(create(json!({"source":"demo","actor":"guest"})).is_err());
         let prepare = |v: Value| command("prepare", v.as_object().unwrap().clone());
         assert_eq!(
             prepare(args.clone()).unwrap(),
@@ -272,7 +278,18 @@ mod tests {
                 props.get("approval_id").is_some(),
                 matches!(action, "approve" | "promote")
             );
-            assert_eq!(props.get("expected_commit").is_some(), action == "prepare");
+            assert_eq!(
+                props.get("expected_commit").is_some(),
+                matches!(action, "create" | "prepare")
+            );
+            assert_eq!(
+                tool.input_schema["required"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|key| key == "expected_commit"),
+                action == "prepare"
+            );
             assert_eq!(props.get("expected_live").is_some(), action == "rollback");
         }
     }

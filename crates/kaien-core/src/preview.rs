@@ -43,7 +43,11 @@ pub(crate) enum Action {
     /// List configured preview sources and visible previews
     List,
     /// Build or reuse a private preview for a configured source alias
-    Create { source: String },
+    Create {
+        source: String,
+        #[arg(long)]
+        commit: Option<String>,
+    },
     /// Build and verify an exact commit and request review without promoting
     Prepare {
         /// Configured source alias from preview list
@@ -170,7 +174,7 @@ impl Action {
             body["id"] = json!(id);
         }
         match self {
-            Self::Create { source } | Self::Prepare { source, .. } => {
+            Self::Create { source, .. } | Self::Prepare { source, .. } => {
                 ensure!(
                     (1..=63).contains(&source.len())
                         && source
@@ -179,7 +183,12 @@ impl Action {
                     "Use a configured preview source from kaien preview list"
                 );
                 body["source"] = json!(source);
-                if let Self::Prepare { commit, .. } = self {
+                if let Self::Prepare { commit, .. }
+                | Self::Create {
+                    commit: Some(commit),
+                    ..
+                } = self
+                {
                     check_commit(commit)?;
                     body["expected_commit"] = json!(commit);
                 }
@@ -260,8 +269,9 @@ impl Action {
                 "Unexpected preview ID. Inspect again."
             );
             match self {
-                Self::Create { source } => ensure!(
-                    body["source"] == *source,
+                Self::Create { source, commit } => ensure!(
+                    body["source"] == *source
+                        && commit.as_ref().is_none_or(|sha| body["commit"] == *sha),
                     "Unexpected preview source. Inspect again."
                 ),
                 Self::Prepare { source, commit } => check_preparation(&body, source, commit)?,

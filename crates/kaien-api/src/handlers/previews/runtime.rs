@@ -1,4 +1,4 @@
-//! Two isolated processes for the private staging contract. No host ports,
+//! One web app or an API and worker pair. No host ports,
 //! binds, production variables, shell commands or caller-controlled URLs.
 use super::*;
 use bollard::{
@@ -32,7 +32,11 @@ pub(super) async fn start(d: &Docker, p: &Item) -> Result<()> {
         ..Default::default()
     })
     .await?;
-    for role in ["worker", "api"] {
+    for &role in if p.web_port.is_some() {
+        &["web"][..]
+    } else {
+        &["worker", "api"][..]
+    } {
         let options = CreateContainerOptionsBuilder::default()
             .name(&format!("{net}-{role}"))
             .build();
@@ -40,10 +44,14 @@ pub(super) async fn start(d: &Docker, p: &Item) -> Result<()> {
             image: Some(p.image_digest.clone()),
             user: Some("65534:65534".into()),
             labels: Some(labels.clone()),
-            env: Some(vec![
-                format!("KAIEN_ROLE={role}"),
-                format!("KAIEN_WORKER=http://{net}-worker:8081"),
-            ]),
+            env: Some(if let Some(port) = p.web_port {
+                vec![format!("PORT={port}"), "HOST=0.0.0.0".into()]
+            } else {
+                vec![
+                    format!("KAIEN_ROLE={role}"),
+                    format!("KAIEN_WORKER=http://{net}-worker:8081"),
+                ]
+            }),
             host_config: Some(HostConfig {
                 network_mode: Some(net.clone()),
                 memory: Some(134217728),
@@ -79,7 +87,11 @@ fn absent(e: &bollard::errors::Error) -> bool {
 
 pub(super) async fn cleanup(d: &Docker, p: &Item) -> Result<()> {
     let net = name(p.id);
-    for role in ["api", "worker"] {
+    for &role in if p.web_port.is_some() {
+        &["web"][..]
+    } else {
+        &["api", "worker"][..]
+    } {
         match d.inspect_container(&format!("{net}-{role}"), None).await {
             Ok(c) => {
                 ensure!(
@@ -131,7 +143,7 @@ pub(super) async fn cleanup(d: &Docker, p: &Item) -> Result<()> {
     Ok(())
 }
 
-async fn address(d: &Docker, p: &Item, role: &str) -> Result<Ipv4Addr> {
+pub(super) async fn address(d: &Docker, p: &Item, role: &str) -> Result<Ipv4Addr> {
     let net = name(p.id);
     let c = d.inspect_container(&format!("{net}-{role}"), None).await?;
     ensure!(
@@ -178,6 +190,15 @@ async fn get(url: String) -> Result<Option<Value>> {
 }
 
 pub(super) async fn sample(d: &Docker, p: &Item) -> Result<Value> {
+    if let Some(port) = p.web_port {
+        let ip = address(d, p, "web").await?;
+        let response = web::client()?
+            .get(format!("http://{ip}:{port}/"))
+            .send()
+            .await?;
+        ensure!(response.status() == 200, "Web root not ready");
+        return Ok(json!({"revision":p.commit,"web":true}));
+    }
     let api = address(d, p, "api").await?;
     let result = get(format!("http://{api}:8080{}", p.contract.route))
         .await?

@@ -2,6 +2,15 @@
 
 Notable changes to kaien. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning is [SemVer](https://semver.org/).
 
+## [0.11.0]
+
+- Open trusted stateless web previews on isolated HTTPS origins with
+  short-lived, authenticated browser access.
+- Process signed GitHub pull request notifications for configured branches.
+  Watch published Dengel Git revisions with preview-first enabled.
+- Keep web previews read-only and separate from staging promotion. Document
+  the browser setup and disposable Linux qualification procedure.
+
 ## [0.10.0]
 
 - Set up a preview agent with limited permissions. Approval and execution

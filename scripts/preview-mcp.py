@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bridge stdio to Kaien 0.10's SSE transport through a loopback SSH tunnel."""
+"""Bridge stdio to Kaien's SSE transport through a loopback SSH tunnel."""
 from http.client import HTTPSConnection
 import json
 import os
@@ -16,7 +16,7 @@ def main():
         print("Usage: kaien-mcp /absolute/path/default.crt /absolute/path/agent.token")
         return
     if sys.argv[1:] == ["--version"]:
-        print("kaien-mcp 0.10.0")
+        print("kaien-mcp 0.11.0")
         return
     if len(sys.argv) != 3:
         sys.exit("Usage: kaien-mcp /absolute/path/default.crt /absolute/path/agent.token")

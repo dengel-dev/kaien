@@ -244,6 +244,15 @@ pub async fn auth_middleware(
     }
 }
 
+/// A browser preview grant dies with the login that issued it.
+pub(crate) fn session_active(identity: [u8; 32]) -> bool {
+    use sha2::{Digest, Sha256};
+    SESSIONS.iter().any(|session| {
+        session.expires_at > Utc::now()
+            && <[u8; 32]>::from(Sha256::digest(session.key().as_bytes())) == identity
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

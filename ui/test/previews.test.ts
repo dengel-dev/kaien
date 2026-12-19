@@ -153,3 +153,13 @@ test('a blocked preparation shows failed checks without release authority', () =
 		assert.throws(() => command(blocked, op, true, now));
 	}
 });
+
+test('browser previews use route and runtime checks only and never offer promotion', () => {
+    const web = { ...checked, web: true };
+    const actions = availability(web, now);
+    assert.deepEqual(outcomes(web).map(o => o.key), ['route','runtime']);
+    assert.ok(actions.open && actions.passed && actions.destroy);
+    assert.ok(!actions.verify && !actions.request && !actions.promote && !actions.approve);
+    assert.equal(availability(web, now + 3600000).open, false);
+    assert.equal(availability({ ...web, status: 'blocked' }, now).open, false);
+});

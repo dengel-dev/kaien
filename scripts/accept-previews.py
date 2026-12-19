@@ -339,6 +339,66 @@ preview_first = true
         self.cli("destroy", request["id"], "--yes")
         print(f"PASS Railpack Git to signed private API and worker review in {elapsed:.3f}s", flush=True)
 
+    def exercise_web(self):
+        # This mode runs alone on the same clean Linux fixture as the API checks.
+        certs = self.data / "certs"
+        text = self.config.read_text().replace("preview_first = true", "preview_first = false")
+        self.config.write_text(text + f'''
+[preview_web]
+domain = "preview.test"
+bind = "127.0.0.1:18444"
+certificate = "{certs / 'default.crt'}"
+key = "{certs / 'default.key'}"
+
+[preview_sources.web]
+repository = "{self.git}"
+migration = "none"
+ttl_seconds = 300
+web_port = 8080
+''')
+        shutil.copytree(self.sample.parent / "preview-web", self.git, dirs_exist_ok=True)
+        self.start()
+        previous = None
+        for label in ("first", "replacement"):
+            (self.git / "site" / "label.txt").write_text(label)
+            run("git", "add", ".", cwd=self.git)
+            run("git", "-c", "user.name=Preview", "-c", "user.email=preview@example.test",
+                "commit", "-qm", label, cwd=self.git)
+            sha = run("git", "rev-parse", "HEAD", cwd=self.git)
+            self.api(action="create", source="web", expected_commit="0"*40, expected=400)
+            item = self.cli("create", "web", "--commit", sha)
+            pid = item["id"]
+            self.ids.add(pid)
+            require(item["web"] and item["status"] == "ready" and item["commit"] == sha,
+                    "Web preview was not ready at the requested commit")
+            require(not item["live_id"] and not item["approval_id"], "Unexpected release authority")
+            self.api(action="request", id=pid, expected=400)
+            self.api(action="prepare", source="web", expected_commit=sha, expected=400)
+            container = "kaien-preview-" + pid + "-web"
+            info = json.loads(run("docker", "inspect", container))[0]
+            require(info["Image"] == item["image_digest"] and not info["HostConfig"]["PortBindings"],
+                    "Wrong image or exposed port")
+            require(run("docker", "exec", container, "cat", "/app/revision.txt") == sha,
+                    "Container did not receive the frozen source marker")
+            require(self.cli("open", pid)["response"]["revision"] == sha, "Wrong revision")
+            if previous:
+                self.api(previous["url"], expected=400)
+            previous = item
+        self.api(action="destroy", id=previous["id"], confirm=True)
+        self.api(previous["url"], expected=400)
+
+        def reclaimed():
+            for pid in self.ids:
+                name = "kaien-preview-" + pid
+                if (run("docker", "ps", "-aq", "--filter", "name=" + name)
+                        or run("docker", "network", "ls", "-q", "--filter", "name=" + name)
+                        or run("docker", "image", "ls", "-q", "kaien-preview:" + pid)):
+                    return False
+            return True
+
+        wait_for(reclaimed, 45)
+        print("PASS pinned single-container web previews, supersession, promotion denial and cleanup")
+
     def exercise(self):
         first = self.commit("first")
         self.start()
@@ -423,7 +483,7 @@ preview_first = true
             self.ids.update(json.loads(ledger.read_text())["items"])
         for pid in self.ids:
             name = f"kaien-preview-{pid}"
-            for cmd in [["rm", "-f", name+"-api", name+"-worker"], ["network", "rm", name],
+            for cmd in [["rm", "-f", name+"-api", name+"-worker", name+"-web"], ["network", "rm", name],
                         ["image", "rm", "kaien-preview:"+pid]]:
                 sp.run(["docker", *cmd], stdout=sp.DEVNULL,stderr=sp.DEVNULL)
 
@@ -438,6 +498,10 @@ if __name__ == "__main__":
         fixture = Fixture(Path(tmp), Path(sys.argv[1]).resolve())
         try:
             fixture.prepare()
-            fixture.exercise()
+            if sys.argv[2:] == ["--web"]:
+                fixture.exercise_web()
+            else:
+                require(len(sys.argv) == 2, "Usage: accept-previews.py BINARY [--web]")
+                fixture.exercise()
         finally:
             fixture.close()

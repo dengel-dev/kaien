@@ -629,6 +629,20 @@ async fn start() -> Result<()> {
     kaien_orchestrator::sleep::install(config, &state.db, &state.docker, &state.proxy)?;
     kaien_api::auth::init_auth_sweeper();
     kaien_api::handlers::previews::recover_routes(&state)?;
+    if let Some(web) = &config.preview_web {
+        let router = kaien_api::handlers::previews::web::router(state.clone())?;
+        let tls = axum_server::tls_rustls::RustlsConfig::from_pem_file(&web.certificate, &web.key)
+            .await
+            .context("Loading dedicated browser preview certificate")?;
+        let listener = std::net::TcpListener::bind(web.bind)?;
+        listener.set_nonblocking(true)?;
+        let server = axum_server::from_tcp_rustls(listener, tls)?;
+        tokio::spawn(async move {
+            if let Err(e) = server.serve(router.into_make_service()).await {
+                tracing::error!("Browser preview listener stopped: {e}");
+            }
+        });
+    }
     tokio::spawn(kaien_api::handlers::previews::watch(state.clone()));
 
     // ── Port 80 — Public HTTP (ACME challenges + redirect) ────────────────

@@ -237,9 +237,19 @@ impl Panel {
                         .and_then(|s| s["name"].as_str())
                         .context("Choose a saved source.")?
                         .to_owned();
-                    let action = Action::Prepare {
-                        source,
-                        commit: commit.clone(),
+                    let action = if self
+                        .choosing
+                        .is_some_and(|i| self.sources[i]["web"] == true)
+                    {
+                        Action::Create {
+                            source,
+                            commit: Some(commit.clone()),
+                        }
+                    } else {
+                        Action::Prepare {
+                            source,
+                            commit: commit.clone(),
+                        }
                     };
                     self.choosing = None;
                     self.preparation = None;
@@ -305,7 +315,7 @@ impl Panel {
                     self.choosing = None;
                     self.preparation = None;
                 }
-                KeyCode::Enter if self.preparation.is_some() => {
+                KeyCode::Enter if self.preparation.is_some() || self.sources[i]["web"] == true => {
                     self.preparation = Some(Preparation::Commit(String::new()));
                 }
                 KeyCode::Enter => {
@@ -314,7 +324,14 @@ impl Panel {
                         .context("Missing source name.")?
                         .to_owned();
                     self.choosing = None;
-                    self.send(api, Action::Create { source }, false);
+                    self.send(
+                        api,
+                        Action::Create {
+                            commit: None,
+                            source,
+                        },
+                        false,
+                    );
                 }
                 _ => {}
             }
@@ -595,6 +612,7 @@ mod tests {
         updated["status"] = json!("ready");
         panel.receive(
             &Action::Create {
+                commit: None,
                 source: "garden".into(),
             },
             updated.clone(),

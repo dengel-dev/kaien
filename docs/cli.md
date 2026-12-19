@@ -51,7 +51,7 @@ candidate. The release target here is **staging**.
 |---|---|
 | `list` | Show configured sources and visible previews. |
 | `prepare SOURCE --commit SHA` | Check the full reviewed SHA, stage privately, verify API and worker, then request review. A blocked result returns a failure exit code with evidence. |
-| `create SOURCE` | Stage a private, expiring candidate from a configured Git alias. |
+| `create SOURCE [--commit SHA]` | Stage an expiring candidate. [Web previews](previews.md#open-a-web-app) require a full reviewed SHA and cannot be promoted. |
 | `inspect ID` | Read the preview ID, exact commit, image, live release, expiry, checks and decisions. |
 | `open ID` | Fetch the private response through the authenticated controller. Browser paths are relative to the signed-in admin site. |
 | `verify ID` | Check route, worker round-trip and runtime identity. Repeating verification invalidates the prior request or approval. |

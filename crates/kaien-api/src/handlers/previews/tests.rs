@@ -12,11 +12,16 @@ fn agent(name: &str, capabilities: Vec<Capability>) -> Actor {
         capabilities,
     })
 }
-fn configured() -> TestHarness {
+pub(super) fn configured() -> TestHarness {
     TestHarness::with_config(|cfg| {
         cfg.preview_sources.insert(
             "garden".into(),
             PreviewSource {
+                github_read_token_file: None,
+                github_review_token_file: None,
+                github_review_origin: None,
+                github_webhook_secret_file: None,
+                web_port: None,
                 repository: "/operator/private-folder".into(),
                 subdirectory: ".".into(),
                 branch: "main".into(),
@@ -27,10 +32,11 @@ fn configured() -> TestHarness {
         );
     })
 }
-fn seed(s: &AppState) -> Item {
+pub(super) fn seed(s: &AppState) -> Item {
     let id = Uuid::new_v4();
     let item = Item {
         id,
+        web_port: None,
         source: "garden".into(),
         owner: "agent:author".into(),
         repository: "local".into(),
@@ -281,6 +287,78 @@ async fn retained_and_expired_previews_have_distinct_cleanup_rules() {
     let t = Ledger::read(s).unwrap().target("garden");
     assert_eq!(t.live, Some(p.id));
     assert_eq!(t.pending, None);
+}
+
+#[tokio::test]
+async fn local_reviewed_export_rejects_moved_commit_before_build() {
+    let dir = tempfile::tempdir().unwrap();
+    let git = |args: &[&str]| {
+        let output = std::process::Command::new("git")
+            .current_dir(dir.path())
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "fixture git command failed");
+        String::from_utf8(output.stdout).unwrap().trim().to_owned()
+    };
+    git(&["init", "-b", "main"]);
+    git(&[
+        "-c",
+        "user.name=Fixture",
+        "-c",
+        "user.email=fixture@example.invalid",
+        "commit",
+        "--allow-empty",
+        "-m",
+        "first",
+    ]);
+    let reviewed = git(&["rev-parse", "HEAD"]);
+    git(&[
+        "-c",
+        "user.name=Fixture",
+        "-c",
+        "user.email=fixture@example.invalid",
+        "commit",
+        "--allow-empty",
+        "-m",
+        "moved",
+    ]);
+    let h = TestHarness::with_config(|cfg| {
+        cfg.preview_sources.insert(
+            "export".into(),
+            PreviewSource {
+                repository: dir.path().to_str().unwrap().into(),
+                branch: "main".into(),
+                subdirectory: ".".into(),
+                github_review_token_file: None,
+                github_read_token_file: None,
+                github_review_origin: None,
+                github_webhook_secret_file: None,
+                web_port: Some(8080),
+                ttl_seconds: 300,
+                preview_first: false,
+                migration: "none".into(),
+            },
+        );
+        cfg.preview_web = Some(kaien_state::models::WebPreviewListener {
+            domain: "review.example.invalid".into(),
+            bind: "127.0.0.1:8443".parse().unwrap(),
+            certificate: "/unused/cert".into(),
+            key: "/unused/key".into(),
+        });
+    });
+    let err = execute(
+        &h.state,
+        &Actor::Cli,
+        json!({"action":"create","source":"export","expected_commit":reviewed}),
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        err.to_string().contains("Source revision changed"),
+        "{err:#}"
+    );
+    assert!(Ledger::read(&h.state).unwrap().items.is_empty());
 }
 
 #[tokio::test]

@@ -45,6 +45,8 @@ fn next_step(item: &Value) -> &'static str {
     match item["status"].as_str() {
         Some("building") => "The controller is building the image. Inspect again shortly.",
         Some("staged") => "Open the private response, then verify the route, worker and runtime.",
+        Some("ready") if item["web"]==true => "Open this web preview in the signed-in panel. It cannot be promoted.",
+        Some("blocked") if item["web"]==true => "Check the selected commit and app port. Discard the preview before retrying.",
         Some("ready") => "Review the checks before requesting promotion.",
         Some("blocked") if matches!(item["migration"].as_str(),Some("unknown"|"incompatible")) =>
             "Migration safety needs review. Stage a compatible candidate before promotion.",
@@ -61,7 +63,13 @@ fn next_step(item: &Value) -> &'static str {
 
 fn checks(item: &Value) -> String {
     let checks = &item["checks"];
-    if checks.is_object() {
+    if item["web"] == true {
+        format!(
+            "\nWeb route  {}    Runtime  {}\n",
+            field(checks, "route"),
+            field(checks, "runtime")
+        )
+    } else if checks.is_object() {
         format!(
             "\nRoute  {}    Worker  {}    Runtime  {}\n",
             field(checks, "route"),
@@ -150,6 +158,16 @@ pub(crate) fn describe(item: &Value, guided: bool) -> String {
             }
         }
         out += "Receipt available in Developer view.\n";
+    }
+    if let Some(events) = item["events"].as_array() {
+        if let Some(event) = events.last() {
+            out += &format!(
+                "Last activity     {} by {} at {}\n",
+                field(event, "action"),
+                field(event, "actor"),
+                field(event, "at")
+            );
+        }
     }
     out
 }

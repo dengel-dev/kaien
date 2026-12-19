@@ -71,6 +71,7 @@ pub async fn run_init() -> Result<()> {
         capacity: None,
         sleep: Default::default(),
         git_sources: Default::default(),
+        preview_web: None,
         preview_sources: Default::default(),
         github_enabled: true,
         dengel_enabled: None,

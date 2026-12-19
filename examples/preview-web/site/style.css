@@ -1,0 +1,5 @@
+body { background: #f9f8f3; color: #17362d; font: 1.15rem/1.5 system-ui, sans-serif; }
+main { margin: 18vh auto; width: min(90%, 36rem); }
+small { color: #536e54; letter-spacing: .14em; }
+code { display: block; padding: 1rem; background: #e4ecde; overflow-wrap: anywhere; }
+a { color: #175f43; }

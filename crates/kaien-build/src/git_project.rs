@@ -284,9 +284,12 @@ impl Limits {
     }
 }
 
-fn checkout(src: GitSource) -> Result<Checkout> {
+fn checkout(src: GitSource, pr: Option<u64>) -> Result<Checkout> {
     let mut identity = metadata(&src)?;
-    let reference = format!("refs/heads/{}", src.branch);
+    let reference = match pr {
+        Some(number) => format!("refs/pull/{number}/head"),
+        None => format!("refs/heads/{}", src.branch),
+    };
     let storage = tempfile::tempdir()?;
     let repo = open(&src, storage.path(), &reference)?;
     let branch = repo
@@ -336,9 +339,27 @@ pub async fn published_main(src: &GitSource) -> Result<String> {
 pub async fn resolve(src: GitSource) -> Result<Checkout> {
     metadata(&src)?;
     let published = is_dengel(&src.repository) && src.token_file.is_none();
-    tokio::time::timeout(Duration::from_secs(95),tokio::task::spawn_blocking(move||checkout(src)))
+    tokio::time::timeout(Duration::from_secs(95),tokio::task::spawn_blocking(move||checkout(src, None)))
         .await.context("Git fetch timed out")?.context("Git checkout interrupted")?
         .context(if published {"Cannot read published main. Check the Dengel Git project, publication and selected directory"} else {"Cannot read the selected Git branch and directory. Check permissions, size and unsupported links"})
+}
+
+/// Fetch only GitHub's server-owned pull request head ref. The caller must
+/// independently authorize the repository and compare the resulting full SHA.
+pub async fn resolve_pr(src: GitSource, number: u64) -> Result<Checkout> {
+    ensure!(
+        number > 0 && src.repository.starts_with(GITHUB),
+        "Expected a GitHub pull request"
+    );
+    metadata(&src)?;
+    tokio::time::timeout(
+        Duration::from_secs(95),
+        tokio::task::spawn_blocking(move || checkout(src, Some(number))),
+    )
+    .await
+    .context("Git fetch timed out")?
+    .context("Git checkout interrupted")?
+    .context("Cannot read the pull request head")
 }
 
 #[cfg(test)]
@@ -447,6 +468,41 @@ mod tests {
     }
 
     #[test]
+    fn pull_request_ref_is_frozen_independently_of_branch() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = Repository::init(dir.path()).unwrap();
+        let blob = repo.blob(b"reviewed").unwrap();
+        let mut builder = repo.treebuilder(None).unwrap();
+        builder.insert("app", blob, 0o100644).unwrap();
+        let tree = repo.find_tree(builder.write().unwrap()).unwrap();
+        let sig = git2::Signature::now("test", "test@example.invalid").unwrap();
+        let first = repo
+            .commit(Some("refs/heads/main"), &sig, &sig, "main", &tree, &[])
+            .unwrap();
+        let blob = repo.blob(b"proposal").unwrap();
+        let mut builder = repo.treebuilder(None).unwrap();
+        builder.insert("app", blob, 0o100644).unwrap();
+        let tree = repo.find_tree(builder.write().unwrap()).unwrap();
+        let proposal = repo
+            .commit(
+                Some("refs/pull/42/head"),
+                &sig,
+                &sig,
+                "proposal",
+                &tree,
+                &[],
+            )
+            .unwrap();
+        assert_ne!(first, proposal);
+        let mut src = github("owner/demo", None, None).unwrap();
+        src.repository = dir.path().to_str().unwrap().into();
+        let c = checkout(src.clone(), Some(42)).unwrap();
+        assert_eq!(c.identity["commit"], proposal.to_string());
+        assert_eq!(fs::read(c.root.path().join("app")).unwrap(), b"proposal");
+        assert!(checkout(src, Some(43)).is_err());
+    }
+
+    #[test]
     fn git_ref_does_not_read_working_copy_or_follow_links() {
         let dir = tempfile::tempdir().unwrap();
         let repo = Repository::init(dir.path()).unwrap();
@@ -466,9 +522,9 @@ mod tests {
         fs::write(dir.path().join("service/code"), b"dirty").unwrap();
         let mut src = github("owner/repo", None, None).unwrap();
         src.repository = dir.path().to_str().unwrap().into();
-        assert!(checkout(src.clone()).is_err());
+        assert!(checkout(src.clone(), None).is_err());
         src.subdirectory = "service".into();
-        let c = checkout(src).unwrap();
+        let c = checkout(src, None).unwrap();
         assert_eq!(c.identity["commit"], id.to_string());
         assert_eq!(c.identity["tree"], tree.id().to_string());
         assert_eq!(c.identity["repository"], "local");

@@ -637,7 +637,31 @@ pub struct GitSource {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct WebPreviewListener {
+    pub domain: String,
+    pub bind: std::net::SocketAddr,
+    pub certificate: PathBuf,
+    pub key: PathBuf,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PreviewSource {
+    /// Optional GitHub webhook signing secret, stored outside the checkout.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github_webhook_secret_file: Option<PathBuf>,
+    /// Optional read-only GitHub credential for private repository fetches.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github_read_token_file: Option<PathBuf>,
+    /// Optional GitHub credential with pull request comment write access.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github_review_token_file: Option<PathBuf>,
+    /// Public HTTPS origin of the authenticated Kaien dashboard.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github_review_origin: Option<String>,
+    /// Select the read-only, browser-only contract for this trusted source.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub web_port: Option<u16>,
     pub repository: String,
     #[serde(default = "default_branch")]
     pub branch: String,
@@ -723,6 +747,8 @@ pub struct KaienConfig {
     pub sleep: std::collections::BTreeMap<String, SleepPolicy>,
     #[serde(default)]
     pub git_sources: std::collections::BTreeMap<String, GitSource>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_web: Option<WebPreviewListener>,
     /// Trusted staging sources only. Never inherit a deployment alias or its inputs.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub preview_sources: std::collections::BTreeMap<String, PreviewSource>,
@@ -811,6 +837,7 @@ impl Default for KaienConfig {
             capacity: None,
             sleep: Default::default(),
             git_sources: Default::default(),
+            preview_web: None,
             preview_sources: Default::default(),
             github_enabled: true,
             dengel_enabled: None,

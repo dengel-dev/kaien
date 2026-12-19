@@ -37,8 +37,10 @@
 	let decision: Decision | undefined;
 	let error = '';
 	let refreshRequired = false;
+	let linkNotice = '';
 	let now = Date.now();
 	$: source = inventory.sources.find(row => row.name === selected);
+	$: if (source?.web) prepare = false;
 	$: validCommit = reviewedCommit.test(commit);
 	$: allowed = item && availability(item, now);
 	$: target = inventory.previews.find(row => row.id === item?.rollback_id && row.source === item?.source);
@@ -91,6 +93,7 @@
 	}
 
 	function choose(preview?: Preview) {
+		linkNotice = '';
 		if (locked) return;
 		decision = undefined;
 		error = '';
@@ -99,6 +102,18 @@
 		replaceState(preview ? '/previews?id=' + preview.id : '/previews', {});
 		if (preview) void run('inspect');
 		else focus('source');
+	}
+
+	async function copyReviewLink() {
+		if (!item) return;
+		const url = new URL('/previews', location.origin);
+		url.searchParams.set('id', item.id);
+		try {
+			await navigator.clipboard.writeText(url.toString());
+			linkNotice = 'Review link copied. Sign-in is required.';
+		} catch {
+			linkNotice = 'Copy the address from your browser to share this review.';
+		}
 	}
 
 	function review(action: Decision) {
@@ -115,18 +130,18 @@
 		const expected = commit;
 		if (start ? (!chosen || prior) : !prior) return;
 		if (action === 'prepare' && (!prepare || !validCommit)) return;
-		if (action === 'create' && prepare) return;
+		if (action === 'create' && (prepare || (chosen?.web && !validCommit))) return;
 		busy = action;
 		let mismatch = false;
 		error = '';
 		try {
 			const body = action === 'prepare' ? preparation(chosen!, expected)
-				: action === 'create' ? { action, source: chosen!.name }
+				: action === 'create' ? { action, source: chosen!.name, ...(chosen?.web ? { expected_commit: expected } : {}) }
 				: command(prior!, action, decision === action);
 			decision = undefined;
 			const result: Preview = await api.post(endpoint, body);
 			if (controller.signal.aborted) return;
-			if (action === 'prepare' && !matchesPreparation(result, chosen!, expected)) {
+			if ((action === 'prepare' && !matchesPreparation(result, chosen!, expected)) || (action === 'create' && chosen?.web && (!result.web || result.commit !== expected))) {
 				mismatch = true;
 				throw new Error();
 			}
@@ -211,11 +226,13 @@
 							<p>{source.repository} · {source.branch}</p>
 							{#if source.preview_first}<p>Preview first · Check the image before requesting a staging release.</p>{/if}
 						</div>
+						{#if !source.web}
 						<div class="purpose" role="group" aria-label="Preview workflow">
 							<button disabled={locked} aria-pressed={!prepare} on:click={() => prepare = false}>Preview only</button>
 							<button disabled={locked} aria-pressed={prepare} on:click={() => prepare = true}>Prepare for review</button>
 						</div>
-						{#if prepare}
+						{/if}
+						{#if prepare || source.web}
 							<label class="choice" for="commit">Reviewed Git commit</label>
 							<input class="input sha" id="commit" disabled={locked} bind:value={commit}
 								aria-invalid={!!commit && !validCommit} aria-describedby="commit-help"
@@ -228,7 +245,7 @@
 								{/if}
 							</small>
 							{#if $developer && validCommit}
-								<pre>kaien preview prepare {source.name} --commit {commit}</pre>
+								<pre>kaien preview {source.web ? 'create' : 'prepare'} {source.name} --commit {commit}</pre>
 							{/if}
 						{/if}
 					{/if}
@@ -260,7 +277,7 @@
 					<button class="action" disabled={locked || !source || !validCommit} on:click={() => run('prepare')}>{busy ? 'Preparing review…' : labels.prepare}</button>
 					{#if busy}<p class="limit" role="status">Preparing the exact revision. This can take several minutes.</p>{/if}
 				{:else}
-					<button class="action" disabled={locked || !source} on:click={() => run('create')}>{busy ? 'Preparing preview…' : labels.create}</button>
+					<button class="action" disabled={locked || !source || (source.web && !validCommit)} on:click={() => run('create')}>{busy ? 'Preparing preview…' : labels.create}</button>
 				{/if}
 			</aside>
 		</div>
@@ -278,13 +295,19 @@
 				</dl>
 				<Evidence {item} />
 				<div class="controls">
-					{#if allowed.open && !refreshRequired}
+					<button class="btn btn-ghost" on:click={copyReviewLink}>Copy review link</button>
+					{#if item.web && allowed.open && !refreshRequired}
+						<form method="POST" action={'/api/previews/' + item.id + '/browse'} target="_blank" rel="noopener noreferrer">
+							<button class="btn btn-ghost" disabled={locked || !!decision}>Open web preview ↗</button>
+						</form>
+					{:else if allowed.open && !refreshRequired}
 						<button class="btn btn-ghost" disabled={locked || !!decision} on:click={() => run('open')}>Open preview</button>
 						{#if samplePath && item.response}<a class="btn btn-ghost" href={samplePath} rel="noreferrer" target="_blank">View response ↗</a>{/if}
 					{/if}
 					{#if livePath}<a class="btn btn-ghost" href={livePath} rel="noreferrer" target="_blank">Open staging ↗</a>{/if}
 					<button class="btn btn-ghost" disabled={locked || !!decision} on:click={() => run('inspect')}>Refresh preview</button>
 				</div>
+				{#if linkNotice}<p role="status">{linkNotice}</p>{/if}
 			</section>
 			<aside class="sheet impact">
 				<div class="micro">{item.environment} · Private access</div>
@@ -319,6 +342,8 @@
 						<p>Kaien keeps this image for recovery. Review the current staging release to see whether it can be restored.</p>
 					{:else if item.status === 'destroyed' || allowed.expired}
 						<p>Create a new private preview to continue.</p>
+					{:else if item.web}
+						<p>{item.status === 'ready' ? 'Open the isolated preview in a new tab. It expires automatically and cannot be promoted.' : 'The web app did not respond on its configured port. Discard it and check the build and port.'}</p>
 					{:else if allowed.request}
 						<p>Request independent approval for this exact image and configuration. Staging stays unchanged.</p>
 					{:else if allowed.approve}
@@ -347,6 +372,8 @@
 					</dl>
 					{#if allowed.rollback}
 						<button class="action" on:click={() => review('rollback')}>Restore previous release</button>
+					{:else if item.web}
+						<p>{item.status === 'ready' ? 'Open the isolated preview in a new tab. It expires automatically and cannot be promoted.' : 'The web app did not respond on its configured port. Discard it and check the build and port.'}</p>
 					{:else if allowed.request}
 						<button class="action" on:click={() => run('request')}>Request promotion</button>
 					{:else if allowed.approve}

@@ -64,6 +64,10 @@ impl Contract {
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 pub(super) struct Target {
+    #[serde(default)]
+    pub github_event: Option<super::GithubEvent>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github_review_digest: Option<String>,
     pub live: Option<Uuid>,
     pub previous: Option<Uuid>,
     pub generation: u64,
@@ -75,6 +79,8 @@ pub(super) struct Target {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(super) struct Item {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub web_port: Option<u16>,
     pub id: Uuid,
     pub source: String,
     pub repository: String,
@@ -112,7 +118,7 @@ impl Item {
         matches!(self.status.as_str(), "expired" | "destroyed")
     }
     pub fn safe(&self) -> bool {
-        matches!(self.migration.as_str(), "none" | "compatible")
+        self.web_port.is_none() && matches!(self.migration.as_str(), "none" | "compatible")
     }
     pub fn event(&mut self, action: &str, actor: &str) {
         self.events
@@ -225,7 +231,7 @@ impl Item {
         } else {
             None
         };
-        json!({"id":self.id,"source":self.source,"environment":"staging","repository":self.repository,
+        json!({"web":self.web_port.is_some(),"id":self.id,"source":self.source,"environment":"staging","repository":self.repository,
             "commit":self.commit,"image_digest":self.image_digest,"config_hash":self.config_hash,
             "migration":self.migration,"status":self.status,"checks":self.checks,"expires_at":self.expires_at,
             "url":format!("/api/previews/{}/open",self.id),"log_ref":format!("/api/previews/{}/events",self.id),

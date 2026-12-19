@@ -1,9 +1,11 @@
 //! Private staging is a separate, authenticated traffic target. No public
 //! app, service binding or production deployment authority is inherited.
 mod model;
+mod review_comments;
 mod runtime;
 #[cfg(test)]
 mod tests;
+pub mod web;
 use super::projects::queue::Actor;
 use crate::AppState;
 use anyhow::{anyhow, bail, ensure, Context, Result};
@@ -33,6 +35,8 @@ enum Action {
     List {},
     Create {
         source: String,
+        #[serde(default)]
+        expected_commit: Option<String>,
     },
     Prepare {
         source: String,
@@ -96,6 +100,28 @@ fn visible(p: &Item, a: &Actor) -> bool {
         _ => false,
     }
 }
+// A wildcard branch opts a configured GitHub source into same-repository PRs.
+// Dynamic aliases are derived from the signed PR number, never from a URL or ref.
+fn configured_source<'a>(s: &'a AppState, name: &str) -> Option<(&'a PreviewSource, Option<u64>)> {
+    if let Some(cfg) = s.config.preview_sources.get(name) {
+        return Some((cfg, None));
+    }
+    let (base, number) = name.rsplit_once("-pr-")?;
+    let number: u64 = number.parse().ok()?;
+    if number == 0 || name != format!("{base}-pr-{number}") {
+        return None;
+    }
+    let cfg = s.config.preview_sources.get(base)?;
+    (cfg.branch == "*" && cfg.github_webhook_secret_file.is_some()).then_some((cfg, Some(number)))
+}
+
+async fn resolve_source(s: &AppState, name: &str, git: GitSource) -> Result<git_project::Checkout> {
+    match configured_source(s, name).and_then(|(_, n)| n) {
+        Some(number) => git_project::resolve_pr(git, number).await,
+        None => git_project::resolve(git).await,
+    }
+}
+
 fn source(s: &AppState, name: &str) -> Result<(PreviewSource, GitSource, Value)> {
     ensure!(
         !name.is_empty()
@@ -105,23 +131,39 @@ fn source(s: &AppState, name: &str) -> Result<(PreviewSource, GitSource, Value)>
             && !s.config.project_sources.contains_key(name),
         "Choose a dedicated preview alias"
     );
-    let cfg = s
-        .config
-        .preview_sources
-        .get(name)
-        .context("Unknown preview source")?
-        .clone();
+    let (cfg, number) = configured_source(s, name).context("Unknown preview source")?;
+    let mut cfg = cfg.clone();
+    if let Some(number) = number {
+        let event = Ledger::read(s)?
+            .target(name)
+            .github_event
+            .context("Unknown pull request")?;
+        ensure!(
+            event.number == number && event.action != "closed",
+            "Pull request is closed"
+        );
+        cfg.branch = event.head_ref.context("Missing pull request head")?;
+    } else {
+        ensure!(cfg.branch != "*", "Choose a pull request preview alias");
+    }
     ensure!(
         (60..=86400).contains(&cfg.ttl_seconds),
         "Preview TTL must be 60 to 86400 seconds"
     );
+    if let Some(port) = cfg.web_port {
+        ensure!(
+            port > 0 && s.config.preview_web.is_some(),
+            "Configure the web preview listener and port"
+        );
+        ensure!(cfg.migration == "none", "Web previews must be stateless");
+    }
     let git = GitSource {
         impact: None,
         repository: cfg.repository.clone(),
         branch: cfg.branch.clone(),
         subdirectory: cfg.subdirectory.clone(),
         auto_deploy: false,
-        token_file: None,
+        token_file: cfg.github_read_token_file.clone(),
         env_file: None,
         webhook_secret_file: None,
     };
@@ -134,12 +176,15 @@ fn protected(p: &Item, t: &Target) -> bool {
     t.live == Some(p.id) || t.previous == Some(p.id) || t.pending == Some(p.id)
 }
 fn active(p: &Item, t: &Target) -> bool {
-    p.status != "building" && !p.terminal() && (protected(p, t) || p.expires_at > Utc::now())
+    (p.web_port.is_none() || t.latest == Some(p.id))
+        && p.status != "building"
+        && !p.terminal()
+        && (protected(p, t) || p.expires_at > Utc::now())
 }
 fn render(s: &AppState, a: &Actor, db: &Ledger) -> Value {
-    let sources:Vec<_>=s.config.preview_sources.keys().filter_map(|name|{
+    let sources:Vec<_>=s.config.preview_sources.keys().chain(db.targets.keys().filter(|name| configured_source(s,name).is_some_and(|(_,number)|number.is_some()))).filter_map(|name|{
         let (cfg,_,identity)=source(s,name).ok()?;
-        Some(json!({"name":name,"repository":identity["repository"],"branch":cfg.branch,"preview_first":cfg.preview_first}))
+        Some(json!({"name":name,"repository":identity["repository"],"branch":cfg.branch,"preview_first":cfg.preview_first,"web":cfg.web_port.is_some()}))
     }).collect();
     let previews: Vec<_> = db
         .items
@@ -162,13 +207,25 @@ async fn stage(
     expected: Option<&str>,
 ) -> Result<Value> {
     let (cfg, git, _) = source(s, alias)?;
-    let checkout = git_project::resolve(git)
+    let checkout = resolve_source(s, alias, git.clone())
         .await
         .map_err(|_| anyhow!("Could not fetch reviewed Git source"))?;
     let commit = checkout.identity["commit"]
         .as_str()
         .context("Missing revision")?
         .to_owned();
+    // A dynamic PR must always match the signed webhook, including when a
+    // reviewer invokes the manual create endpoint.
+    if configured_source(s, alias).is_some_and(|(_, number)| number.is_some()) {
+        let event = Ledger::read(s)?
+            .target(alias)
+            .github_event
+            .context("Unknown pull request")?;
+        ensure!(
+            event.action != "closed" && commit == event.commit,
+            "Source revision changed. Wait for the current pull request event"
+        );
+    }
     // Check the actual frozen checkout before lookup, build or ledger writes.
     if let Some(expected) = expected {
         ensure!(
@@ -194,10 +251,24 @@ async fn stage(
         db.items.values().filter(|p| !p.cleaned).count() < 8,
         "Preview quota reached. Discard unused previews"
     );
+    if cfg.web_port.is_some() && t.latest.is_some() {
+        // A superseded link must stay dead even if its replacement fails to build.
+        db.targets.entry(alias.into()).or_default().latest = None;
+        db.save(s)?;
+    }
     let root = checkout.root.path();
-    let raw =
-        std::fs::read(root.join("kaien-preview.json")).context("Missing kaien-preview.json")?;
-    let contract = Contract::parse(&raw)?;
+    let contract = if cfg.web_port.is_some() {
+        // Web previews cannot be promoted. No repository-supplied check URLs.
+        Contract {
+            route: "/".into(),
+            jobs: String::new(),
+            migration: "none".into(),
+        }
+    } else {
+        let raw =
+            std::fs::read(root.join("kaien-preview.json")).context("Missing kaien-preview.json")?;
+        Contract::parse(&raw)?
+    };
     let migration = if contract.migration == cfg.migration {
         cfg.migration.clone()
     } else {
@@ -220,6 +291,7 @@ async fn stage(
         identity(a)?
     };
     let mut p = Item {
+        web_port: cfg.web_port,
         id,
         source: alias.to_owned(),
         repository: checkout.identity["repository"]
@@ -279,13 +351,37 @@ async fn stage(
     p.event("staged", &who);
     // Give the checked-in application a bounded startup window. A timeout is
     // recorded by verification rather than interpreted as a passing start.
+    let mut responded = false;
     for _ in 0..20 {
         if runtime::sample(&s.docker, &p).await.is_ok() {
+            responded = true;
             break;
         }
         tokio::time::sleep(Duration::from_millis(150)).await;
     }
-    if automatic {
+    if p.web_port.is_some() {
+        // The build may have outlived the branch tip it was requested for.
+        let current = resolve_source(s, &p.source, git)
+            .await
+            .is_ok_and(|head| head.identity["commit"] == p.commit);
+        let ready = responded && current;
+        if !current {
+            p.event("source_changed_or_unavailable", &who);
+        }
+        p.status = if ready { "ready" } else { "blocked" }.into();
+        if ready {
+            p.checks.route = Verdict::Passed;
+            p.checks.runtime = Verdict::Passed;
+        }
+        p.event(
+            if ready {
+                "web_ready"
+            } else {
+                "web_unavailable"
+            },
+            &who,
+        );
+    } else if automatic {
         verify_item(s, &mut p, &who).await;
     }
     db.items.insert(id, p);
@@ -499,7 +595,7 @@ async fn prepare_review(
     // A build can take minutes. Refuse to request approval if the branch
     // has advanced during that time. The signed image always stays pinned.
     let (_, git, _) = source(s, alias)?;
-    let checkout = git_project::resolve(git)
+    let checkout = resolve_source(s, alias, git)
         .await
         .map_err(|_| anyhow!("Could not recheck reviewed Git source"))?;
     ensure!(
@@ -513,6 +609,11 @@ async fn prepare_review(
     db.items.insert(id, p.clone());
     db.save(s)?;
     Ok(p.view(&db))
+}
+
+fn source_is_promotable(s: &AppState, alias: &str) -> Result<bool> {
+    let (cfg, _) = configured_source(s, alias).context("Unknown preview source")?;
+    Ok(cfg.web_port.is_none())
 }
 
 async fn mutate(s: &AppState, a: &Actor, r: Action) -> Result<Value> {
@@ -539,13 +640,29 @@ async fn mutate(s: &AppState, a: &Actor, r: Action) -> Result<Value> {
                         .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
                 "Expected the full lowercase Git commit"
             );
+            ensure!(
+                source_is_promotable(s, source)?,
+                "Browser previews cannot request promotion"
+            );
             let staged = stage(s, a, source, false, Some(expected_commit)).await?;
             let id = serde_json::from_value(staged["id"].clone()).context("Missing preview ID")?;
             return prepare_review(s, a, id, source, expected_commit).await;
         }
-        Action::Create { source } => {
+        Action::Create {
+            source,
+            expected_commit,
+        } => {
             require(a, PreviewCreate)?;
-            return stage(s, a, source, false, None).await;
+            if !source_is_promotable(s, source)? {
+                ensure!(
+                    expected_commit.as_ref().is_some_and(|sha| sha.len() == 40
+                        && sha
+                            .bytes()
+                            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())),
+                    "Web previews require a reviewed Git commit"
+                );
+            }
+            return stage(s, a, source, false, expected_commit.as_deref()).await;
         }
         Action::Verify { id } => (*id, PreviewVerify),
         Action::Request { id } => (*id, PromotionRequest),
@@ -579,6 +696,7 @@ async fn mutate(s: &AppState, a: &Actor, r: Action) -> Result<Value> {
     }
     ensure!(active(&p, &t), "Preview expired or discarded");
     if !matches!(r, Action::Destroy { .. }) {
+        ensure!(p.web_port.is_none(), "Browser previews are read-only");
         recheck_policy(s, &p)?;
     }
     match r {
@@ -847,10 +965,36 @@ pub async fn watch(s: AppState) {
             tracing::warn!("Preview cleanup deferred");
         }
         if cycle == 0 {
-            for (name, cfg) in &s.config.preview_sources {
-                if cfg.preview_first {
+            let mut names: Vec<String> = s.config.preview_sources.keys().cloned().collect();
+            if let Ok(db) = Ledger::read(&s) {
+                names.extend(
+                    db.targets
+                        .keys()
+                        .filter(|name| {
+                            configured_source(&s, name).is_some_and(|(_, n)| n.is_some())
+                        })
+                        .cloned(),
+                );
+            }
+            for name in names {
+                let Some((cfg, number)) = configured_source(&s, &name) else {
+                    continue;
+                };
+                if cfg.github_webhook_secret_file.is_some() {
+                    if cfg.branch == "*" && number.is_none() {
+                        continue;
+                    }
+                    if process_github_event(&s, &name).await.is_err() {
+                        tracing::warn!(source = name, "GitHub preview event deferred");
+                    }
+                    if cfg.github_review_token_file.is_some()
+                        && review_comments::sync(&s, &name).await.is_err()
+                    {
+                        tracing::warn!(source = name, "GitHub review comment deferred");
+                    }
+                } else if cfg.preview_first {
                     let _guard = s.preview_lock.lock().await;
-                    if stage(&s, &Actor::Cli, name, true, None).await.is_err() {
+                    if stage(&s, &Actor::Cli, &name, true, None).await.is_err() {
                         tracing::warn!(source = name, "Preview stage deferred");
                     }
                 }
@@ -858,5 +1002,468 @@ pub async fn watch(s: AppState) {
         }
         cycle = (cycle + 1) % 6;
         tokio::time::sleep(Duration::from_secs(10)).await;
+    }
+}
+
+/// GitHub pull request notifications for a configured, trusted branch.
+pub async fn github_event(
+    State(s): State<AppState>,
+    Path(name): Path<String>,
+    headers: axum::http::HeaderMap,
+    body: axum::body::Bytes,
+) -> Response {
+    use hmac::{Hmac, Mac};
+    use sha2::Sha256;
+    let Some(cfg) = s.config.preview_sources.get(&name) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let Some(secret_file) = &cfg.github_webhook_secret_file else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let Ok(secret) = kaien_build::private_input(secret_file) else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    let Some(signature) = headers
+        .get("x-hub-signature-256")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("sha256="))
+        .and_then(|v| hex::decode(v).ok())
+    else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    let Ok(mut mac) = Hmac::<Sha256>::new_from_slice(secret.as_bytes()) else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    mac.update(&body);
+    if mac.verify_slice(&signature).is_err() {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    if headers.get("x-github-event").and_then(|v| v.to_str().ok()) != Some("pull_request") {
+        return StatusCode::OK.into_response();
+    }
+    let Ok(event) = serde_json::from_slice::<Value>(&body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let repository = cfg.repository.trim_end_matches(".git");
+    let Some(head) = trusted_pr(&event, repository, &cfg.branch) else {
+        return StatusCode::OK.into_response();
+    };
+    let Some(incoming) = GithubEvent::parse(&event, head) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let _guard = s.preview_lock.lock().await;
+    let Ok(mut db) = Ledger::read(&s) else {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    };
+    let alias = if cfg.branch == "*" {
+        let alias = format!("{name}-pr-{}", incoming.number);
+        if alias.len() > 63
+            || s.config.preview_sources.contains_key(&alias)
+            || s.config.git_sources.contains_key(&alias)
+            || s.config.project_sources.contains_key(&alias)
+        {
+            return StatusCode::BAD_REQUEST.into_response();
+        }
+        alias
+    } else {
+        name
+    };
+    let target = db.targets.entry(alias).or_default();
+    if target
+        .github_event
+        .as_ref()
+        .is_some_and(|last| !incoming.follows(last))
+    {
+        return StatusCode::OK.into_response();
+    }
+    // Revoke the old preview immediately, even if fetching or building the
+    // replacement subsequently fails. A closed PR never retains a live link.
+    let obsolete = if incoming.action == "closed" {
+        target.latest.take()
+    } else {
+        target.latest.filter(|id| {
+            db.items
+                .get(id)
+                .is_some_and(|p| p.commit != incoming.commit)
+        })
+    };
+    if let Some(id) = obsolete {
+        let retained =
+            target.live == Some(id) || target.previous == Some(id) || target.pending == Some(id);
+        target.latest = None;
+        target.seen = None;
+        if !retained {
+            if let Some(item) = db.items.get_mut(&id) {
+                item.status = "destroyed".into();
+                item.invalidate();
+                item.event("pull_request_superseded", "github");
+            }
+        }
+    }
+    target.github_event = Some(incoming);
+    if db.save(&s).is_err() {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
+    StatusCode::ACCEPTED.into_response()
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(super) struct GithubEvent {
+    number: u64,
+    updated_at: chrono::DateTime<Utc>,
+    action: String,
+    commit: String,
+    #[serde(default)]
+    head_ref: Option<String>,
+    #[serde(default)]
+    before: Option<String>,
+    pending: bool,
+}
+
+impl GithubEvent {
+    fn parse(event: &Value, commit: String) -> Option<Self> {
+        let action = event["action"].as_str()?;
+        if !matches!(action, "opened" | "synchronize" | "reopened" | "closed") {
+            return None;
+        }
+        let number = event["number"].as_u64().filter(|n| *n > 0)?;
+        let updated_at =
+            chrono::DateTime::parse_from_rfc3339(event["pull_request"]["updated_at"].as_str()?)
+                .ok()?
+                .with_timezone(&Utc);
+        Some(Self {
+            number,
+            updated_at,
+            action: action.into(),
+            commit,
+            head_ref: event["pull_request"]["head"]["ref"]
+                .as_str()
+                .map(str::to_owned),
+            before: event["before"]
+                .as_str()
+                .filter(|sha| {
+                    sha.len() == 40
+                        && sha
+                            .bytes()
+                            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                })
+                .map(str::to_owned),
+            pending: true,
+        })
+    }
+
+    fn follows(&self, last: &Self) -> bool {
+        self.updated_at > last.updated_at
+            || (self.updated_at == last.updated_at
+                && self.action == "closed"
+                && last.action != "closed"
+                && self.number == last.number)
+            || (self.updated_at == last.updated_at
+                && self.number == last.number
+                && last.action != "closed"
+                && self.action == "synchronize"
+                && self.commit != last.commit
+                && self.before.as_deref() == Some(last.commit.as_str()))
+    }
+}
+
+// One durable event per configured alias. The watcher processes the newest
+// event after the webhook has acknowledged receipt and retries after restart.
+async fn process_github_event(s: &AppState, name: &str) -> Result<()> {
+    let _guard = s.preview_lock.lock().await;
+    let mut db = Ledger::read(s)?;
+    let target = db.target(name);
+    let Some(event) = target.github_event.as_ref().filter(|e| e.pending).cloned() else {
+        return Ok(());
+    };
+    if event.action == "closed" {
+        if let Some(id) = target.latest {
+            if let Some(p) = db.items.get_mut(&id) {
+                if !protected(p, &target) {
+                    p.status = "destroyed".into();
+                    p.event("pull_request_closed", "github");
+                    let target = db.targets.entry(name.into()).or_default();
+                    target.seen = None;
+                    target.latest = None;
+                }
+            }
+        }
+    } else {
+        stage(s, &Actor::Cli, name, true, Some(&event.commit)).await?;
+        db = Ledger::read(s)?;
+    }
+    if let Some(event) = db
+        .targets
+        .get_mut(name)
+        .and_then(|t| t.github_event.as_mut())
+    {
+        event.pending = false;
+    }
+    db.save(s)
+}
+
+fn valid_pr_branch(branch: &str) -> bool {
+    !branch.starts_with('-') && branch.len() <= 255 && git2_valid_branch(branch)
+}
+
+fn git2_valid_branch(branch: &str) -> bool {
+    // Reuse the same metadata validation as configured Git branches.
+    let git = GitSource {
+        impact: None,
+        repository: "https://github.com/example/example.git".into(),
+        branch: branch.into(),
+        subdirectory: ".".into(),
+        auto_deploy: false,
+        token_file: None,
+        env_file: None,
+        webhook_secret_file: None,
+    };
+    git_project::metadata(&git).is_ok()
+}
+
+fn trusted_pr(event: &Value, repository: &str, branch: &str) -> Option<String> {
+    let head = &event["pull_request"]["head"];
+    let base = &event["repository"];
+    let id = base["id"].as_u64()?;
+    if head["repo"]["id"].as_u64()? != id
+        || base["clone_url"].as_str()?.trim_end_matches(".git") != repository
+        || (branch != "*" && head["ref"].as_str()? != branch)
+        || !valid_pr_branch(head["ref"].as_str()?)
+        || !repository.starts_with("https://github.com/")
+    {
+        return None;
+    }
+    let sha = head["sha"].as_str()?;
+    (sha.len() == 40
+        && sha
+            .bytes()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)))
+    .then(|| sha.to_owned())
+}
+
+#[cfg(test)]
+mod github_event_tests {
+    use super::*;
+
+    #[test]
+    fn replay_and_old_close_cannot_replace_newer_event() {
+        let event = |action: &str, time: &str| {
+            GithubEvent::parse(
+                &json!({"action":action,"number":12,"pull_request":{"updated_at":time}}),
+                "a".repeat(40),
+            )
+            .unwrap()
+        };
+        let opened = event("opened", "2026-12-19T10:00:00Z");
+        let closed = event("closed", "2026-12-19T10:01:00Z");
+        let reopened = event("reopened", "2026-12-19T10:02:00Z");
+        assert!(closed.follows(&opened));
+        assert!(!opened.follows(&closed));
+        assert!(reopened.follows(&closed));
+        assert!(!closed.follows(&reopened));
+        assert!(!reopened.follows(&reopened));
+        // Provider timestamps have one-second precision. A signed synchronize
+        // event can advance within that second if its predecessor is the last head.
+        let updated=GithubEvent::parse(&json!({"action":"synchronize","number":12,"before":reopened.commit,"pull_request":{"updated_at":"2026-12-19T10:02:00Z"}}),"b".repeat(40)).unwrap();
+        assert!(updated.follows(&reopened));
+        assert!(!reopened.follows(&updated));
+        assert!(!updated.follows(&updated));
+    }
+
+    #[tokio::test]
+    async fn unsigned_webhook_is_rejected() {
+        use std::os::unix::fs::PermissionsExt;
+        use tower::ServiceExt;
+        let mut harness = super::tests::configured();
+        let dir = tempfile::tempdir().unwrap();
+        let secret = dir.path().join("secret");
+        std::fs::write(&secret, "a".repeat(32)).unwrap();
+        std::fs::set_permissions(&secret, std::fs::Permissions::from_mode(0o600)).unwrap();
+        std::sync::Arc::make_mut(&mut harness.state.config)
+            .preview_sources
+            .get_mut("garden")
+            .unwrap()
+            .github_webhook_secret_file = Some(secret);
+        let request = axum::http::Request::post("/webhooks/previews/github/garden")
+            .body(axum::body::Body::from("{}"))
+            .unwrap();
+        let response = crate::admin_router(harness.state)
+            .oneshot(request)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn signed_lifecycle_persists_close_and_rejects_replayed_open() {
+        use hmac::{Hmac, Mac};
+        use std::os::unix::fs::PermissionsExt;
+        use tower::ServiceExt;
+        let mut harness = super::tests::configured();
+        let dir = tempfile::tempdir().unwrap();
+        let secret = dir.path().join("secret");
+        let key = "a".repeat(32);
+        std::fs::write(&secret, &key).unwrap();
+        std::fs::set_permissions(&secret, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let cfg = std::sync::Arc::make_mut(&mut harness.state.config)
+            .preview_sources
+            .get_mut("garden")
+            .unwrap();
+        cfg.repository = "https://github.com/acme/app.git".into();
+        cfg.branch = "feature".into();
+        cfg.github_webhook_secret_file = Some(secret);
+        let state = &harness.state;
+        let existing = super::tests::seed(state);
+        let event = |action: &str, updated: &str, sha: String| {
+            json!({
+                "action":action,"number":1,
+                "repository":{"id":42,"clone_url":"https://github.com/acme/app.git"},
+                "pull_request":{"head":{"repo":{"id":42},"ref":"feature","sha":sha},"updated_at":updated}
+            })
+        };
+        let send = |payload: Value| {
+            let body = payload.to_string();
+            let mut mac = Hmac::<Sha256>::new_from_slice(key.as_bytes()).unwrap();
+            mac.update(body.as_bytes());
+            let request = axum::http::Request::post("/webhooks/previews/github/garden")
+                .header("x-github-event", "pull_request")
+                .header(
+                    "x-hub-signature-256",
+                    format!("sha256={}", hex::encode(mac.finalize().into_bytes())),
+                )
+                .body(axum::body::Body::from(body))
+                .unwrap();
+            crate::admin_router(state.clone()).oneshot(request)
+        };
+        let open = event("opened", "2026-12-19T00:00:00Z", existing.commit.clone());
+        assert_eq!(
+            send(open.clone()).await.unwrap().status(),
+            StatusCode::ACCEPTED
+        );
+        // Closing a newer revision must invalidate the currently visible old one,
+        // even if the newer build has not yet started.
+        let close = event("closed", "2026-12-19T00:00:01Z", "c".repeat(40));
+        assert_eq!(send(close).await.unwrap().status(), StatusCode::ACCEPTED);
+        process_github_event(state, "garden").await.unwrap();
+        let ledger = Ledger::read(state).unwrap();
+        assert_eq!(ledger.target("garden").latest, None);
+        assert_eq!(ledger.items[&existing.id].status, "destroyed");
+        assert_eq!(send(open).await.unwrap().status(), StatusCode::OK);
+        let persisted = Ledger::read(state)
+            .unwrap()
+            .target("garden")
+            .github_event
+            .unwrap();
+        assert_eq!(persisted.action, "closed");
+        assert!(!persisted.pending);
+    }
+
+    #[tokio::test]
+    async fn wildcard_webhooks_isolate_prs_and_reject_forks_and_replays() {
+        use hmac::{Hmac, Mac};
+        use std::os::unix::fs::PermissionsExt;
+        use tower::ServiceExt;
+        let mut h = super::tests::configured();
+        let dir = tempfile::tempdir().unwrap();
+        let secret = dir.path().join("secret");
+        let key = "a".repeat(32);
+        std::fs::write(&secret, &key).unwrap();
+        std::fs::set_permissions(&secret, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let cfg = std::sync::Arc::make_mut(&mut h.state.config)
+            .preview_sources
+            .get_mut("garden")
+            .unwrap();
+        cfg.repository = "https://github.com/acme/app.git".into();
+        cfg.branch = "*".into();
+        cfg.github_webhook_secret_file = Some(secret);
+        let send = |number: u64, branch: &str, repo_id: u64, action: &str, time: &str| {
+            let body = json!({"action":action,"number":number,
+                "repository":{"id":42,"clone_url":"https://github.com/acme/app.git"},
+                "pull_request":{"head":{"repo":{"id":repo_id},"ref":branch,"sha":"a".repeat(40)},"updated_at":time}
+            }).to_string();
+            let mut mac = Hmac::<Sha256>::new_from_slice(key.as_bytes()).unwrap();
+            mac.update(body.as_bytes());
+            let request = axum::http::Request::post("/webhooks/previews/github/garden")
+                .header("x-github-event", "pull_request")
+                .header(
+                    "x-hub-signature-256",
+                    format!("sha256={}", hex::encode(mac.finalize().into_bytes())),
+                )
+                .body(axum::body::Body::from(body))
+                .unwrap();
+            crate::admin_router(h.state.clone()).oneshot(request)
+        };
+        let time = "2026-12-19T00:00:00Z";
+        assert_eq!(
+            send(12, "feature/a", 42, "opened", time)
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::ACCEPTED
+        );
+        assert_eq!(
+            send(13, "feature/b", 42, "opened", time)
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::ACCEPTED
+        );
+        assert_eq!(
+            send(14, "fork", 99, "opened", time).await.unwrap().status(),
+            StatusCode::OK
+        );
+        assert_eq!(
+            send(15, "../bad", 42, "opened", time)
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::OK
+        );
+        assert_eq!(
+            send(12, "feature/a", 42, "closed", "2026-12-19T00:01:00Z")
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::ACCEPTED
+        );
+        assert_eq!(
+            send(12, "feature/a", 42, "opened", time)
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::OK
+        );
+        let db = Ledger::read(&h.state).unwrap();
+        assert_eq!(
+            db.target("garden-pr-12").github_event.unwrap().action,
+            "closed"
+        );
+        assert_eq!(
+            db.target("garden-pr-13")
+                .github_event
+                .unwrap()
+                .head_ref
+                .as_deref(),
+            Some("feature/b")
+        );
+        assert!(!db.targets.contains_key("garden-pr-14"));
+        assert!(!db.targets.contains_key("garden-pr-15"));
+    }
+
+    #[test]
+    fn only_same_repository_configured_branch_and_full_sha_are_trusted() {
+        let sha = "a".repeat(40);
+        let mut event = json!({
+            "repository": {"id": 42, "clone_url": "https://github.com/acme/app.git"},
+            "pull_request": {"head": {"repo": {"id": 42}, "ref": "feature", "sha": sha}}
+        });
+        let repo = "https://github.com/acme/app";
+        assert_eq!(trusted_pr(&event, repo, "feature"), Some(sha));
+        assert!(trusted_pr(&event, repo, "main").is_none());
+        event["pull_request"]["head"]["repo"]["id"] = json!(43);
+        assert!(trusted_pr(&event, repo, "feature").is_none());
+        event["pull_request"]["head"]["repo"]["id"] = json!(42);
+        event["pull_request"]["head"]["sha"] = json!("main");
+        assert!(trusted_pr(&event, repo, "feature").is_none());
     }
 }

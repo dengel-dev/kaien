@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Upgrade a synthetic 0.9.0 Docker installation to 0.10.0 on a disposable Linux host."""
+"""Upgrade a synthetic Docker installation on a disposable Linux host."""
 import argparse
 import base64
 import hashlib
 import importlib.util
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 import shutil
@@ -100,11 +101,11 @@ def receipts(test, count):
     return by_id
 
 
-def qualify(test, old, new, backup):
+def qualify(test, old, new, backup, old_version, new_version):
     repo = Path.cwd() / "repo"
     accept.command("git", "init", "--template=", "-q", "--initial-branch=main", repo)
     first = accept.revision(repo, "v1")
-    install(test, old, "0.9.0")
+    install(test, old, old_version)
     test.start()
     test.create("app", {"type": "Git", "url": repo.as_uri(), "branch": "main"}, 8000, "/health")
     accept.command(test.binary, "env", "set", "app", "CHECK=upgrade-fixture")
@@ -112,7 +113,7 @@ def qualify(test, old, new, backup):
     original = check_app(test, "v1", v1)
     history = receipts(test, 1)
     old_id, = history
-    print("PASS 0.9.0 served baseline and signed deployment", flush=True)
+    print(f"PASS {old_version} served baseline and signed deployment", flush=True)
 
     test.stop()
     require(accept.containers(test.ids["app"]) == [original], "controller stop removed app")
@@ -122,12 +123,12 @@ def qualify(test, old, new, backup):
     attempt.parent.mkdir(exist_ok=True)
     evidence = json.dumps({"baseline": old_id, "commit": first, "job": str(uuid4())}).encode()
     attempt.write_bytes(evidence)
-    install(test, new, "0.10.0")
+    install(test, new, new_version)
     test.start()
     require(check_app(test, "v1", v1) == original, "upgrade replaced existing container")
     require(receipts(test, 1) == history, "upgrade changed baseline receipt")
     require(attempt.read_bytes() == evidence, "legacy attempt lost during upgrade")
-    print("PASS 0.10.0 reused application, container, TLS route and prior receipt", flush=True)
+    print(f"PASS {new_version} reused application, container, TLS route and prior receipt", flush=True)
 
     second = accept.revision(repo, "v2")
     v2 = test.deploy(commit=second)
@@ -136,7 +137,7 @@ def qualify(test, old, new, backup):
     new_id, = updated.keys() - history.keys()
     require(updated[old_id] == history[old_id] and updated[new_id]["previous_image_digest"] == v1,
             "new receipt did not link to baseline")
-    print("PASS 0.10.0 deployed a new Git revision with retained environment", flush=True)
+    print(f"PASS {new_version} deployed a new Git revision with retained environment", flush=True)
 
     require(test.deploy("rollback") == v1, "rollback restored a different image")
     restored = check_app(test, "v1", v1)
@@ -183,11 +184,16 @@ def interrupted(*_):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("old", type=Path, help="portable Linux kaien 0.9.0")
-    parser.add_argument("new", type=Path, help="portable Linux kaien 0.10.0")
+    parser.add_argument("old", type=Path, help="verified previous Linux binary")
+    parser.add_argument("new", type=Path, help="candidate Linux binary")
+    parser.add_argument("--old-version", default="0.10.0")
+    parser.add_argument("--new-version", default="0.11.0")
     parser.add_argument("--backup", action="store_true",
                         help="as root, use installer and backup tools from verified new bundle")
     args = parser.parse_args()
+    for version in (args.old_version, args.new_version):
+        if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+            parser.error("versions must use X.Y.Z")
     preflight()
     old, new = args.old.resolve(strict=True), args.new.resolve(strict=True)
     require(old.is_file() and new.is_file() and old != new, "supply two portable binaries")
@@ -214,7 +220,7 @@ def main():
             test = accept.Harness(Path.cwd() / "kaien")
             configure(test)
             try:
-                qualify(test, old, new, args.backup)
+                qualify(test, old, new, args.backup, args.old_version, args.new_version)
             finally:
                 test.cleanup()
         finally:

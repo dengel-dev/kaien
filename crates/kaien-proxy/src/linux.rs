@@ -976,6 +976,12 @@ fn distinct_plaintext_authorities_do_not_share_upstream_pool() {
 
 #[test]
 fn ordinary_requests_do_not_embed_cache_entries() {
-    assert!(std::mem::size_of::<Request>() <= 4 * std::mem::size_of::<usize>());
+    // Idle tracking adds the owned wake guard. The cache must still cost
+    // only one pointer per request, including requests that never use it.
+    let budget = std::mem::size_of::<Option<Arc<()>>>()
+        + std::mem::size_of::<Option<crate::idle::Active>>()
+        + std::mem::size_of::<Option<Instant>>()
+        + std::mem::size_of::<usize>();
+    assert!(std::mem::size_of::<Request>() <= budget);
     assert!(Request::default().cache.is_none());
 }
