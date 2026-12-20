@@ -10,6 +10,7 @@
 	const nav = [
 		{ href: '/', label: 'Dashboard', path: 'M3 3h7v10H3z M14 3h7v6h-7z M3 17h7v4H3z M14 13h7v8h-7z' },
 		{ href: '/apps', label: 'Apps', path: 'M12 2 3 7v10l9 5 9-5V7z M3 7l9 5 9-5 M12 12v10 M7.5 4.5l9 5' },
+		{ href: '/jobs', label: 'Jobs', path: 'M8 5h8l5 5v10H3V5h5z M8 5V2h8v3 M7 12l3 3-3 3 M13 18h4' },
 		{ href: '/previews', label: 'Previews', path: 'M2 12Q12 -3 22 12Q12 27 2 12Z M15 12A3 3 0 1 1 9 12A3 3 0 1 1 15 12Z' },
 		{ href: '/servers', label: 'Servers', path: 'M3 4h18v6H3z M3 14h18v6H3z M6 7h1 M6 17h1' },
 		{ href: '/architecture', label: 'Architecture', path: 'M9 2h6v5H9z M2 17h6v5H2z M16 17h6v5h-6z M12 7v5 M5 17v-5h14v5' },

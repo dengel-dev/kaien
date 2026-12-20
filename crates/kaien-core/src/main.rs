@@ -6,6 +6,7 @@ mod doctor;
 #[cfg(target_os = "linux")]
 mod fd_table;
 mod init;
+mod jobs;
 mod mcp_tls;
 mod migration;
 mod operator;
@@ -113,6 +114,8 @@ enum Commands {
     Deploy(project::Deploy),
     /// Create, verify, promote and recover private previews
     Preview(preview::Options),
+    /// Review and run operator-approved one-shot agent jobs
+    Jobs(jobs::Options),
     /// Manage the outbound connection to Dengel
     #[command(subcommand)]
     Connect(connect::Connect),
@@ -463,6 +466,7 @@ async fn run(cli: Cli) -> Result<()> {
         Commands::Publication(opts) => project::publication(opts).await?,
         Commands::Deploy(opts) => project::run(opts, cli.view).await?,
         Commands::Preview(opts) => preview::run(opts, cli.view).await?,
+        Commands::Jobs(opts) => jobs::run(opts).await?,
         Commands::Connect(connect::Connect::Status) => {
             let status: serde_json::Value = operator::Operator::connect()?
                 .get("/projects/connection")
@@ -697,6 +701,13 @@ async fn start() -> Result<()> {
         });
     }
     tokio::spawn(kaien_api::handlers::previews::watch(state.clone()));
+    if kaien_orchestrator::jobs::reconcile(&state.db, &state.docker, true)
+        .await
+        .is_err()
+    {
+        tracing::warn!("Agent job startup reconciliation incomplete; will retry");
+    }
+    tokio::spawn(kaien_api::handlers::jobs::watch(state.clone()));
 
     // ── Port 80 — Public HTTP (ACME challenges + redirect) ────────────────
     let http_addr: SocketAddr = format!("0.0.0.0:{}", config.http_port).parse()?;

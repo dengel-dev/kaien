@@ -233,6 +233,23 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
         digest TEXT NOT NULL
     );
     "#,
+    // Migration 013 - immutable job specifications and observed run state.
+    r#"
+    CREATE TABLE IF NOT EXISTS job_runs (
+        id TEXT PRIMARY KEY,
+        spec TEXT NOT NULL,
+        status TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        started_at TEXT,
+        finished_at TEXT,
+        container_id TEXT,
+        exit_code INTEGER,
+        message TEXT,
+        logs TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS job_runs_created ON job_runs(created_at DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS job_runs_active ON job_runs(status, created_at);
+    "#,
 ];
 
 /// Run all pending migrations. Idempotent — safe to call on every startup.

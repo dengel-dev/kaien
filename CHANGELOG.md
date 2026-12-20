@@ -2,6 +2,16 @@
 
 Notable changes to kaien. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning is [SemVer](https://semver.org/).
 
+## [0.14.0] - Unreleased
+
+- Add reviewed local one-shot agent jobs in the CLI and Web panel with
+  immutable image and argv plans,
+  explicit limits, durable run status, bounded terminal output, stop and
+  timeout handling. The development slice accepts secretless, volume-free
+  execution; named secrets and persistent volume grants remain in progress.
+- Include deterministic offline Python LangGraph and TypeScript Mastra
+  examples with pinned framework dependencies.
+
 ## [0.13.0]
 
 - Add a repeatable Linux provider installation and teardown checklist with

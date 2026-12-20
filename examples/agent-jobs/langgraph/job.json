@@ -1,0 +1,18 @@
+{
+  "name": "langgraph-example",
+  "image": "REPLACE_WITH_REGISTRY_IMAGE@sha256:REPLACE_WITH_64_HEX_DIGEST",
+  "command": [
+    "/usr/local/bin/python",
+    "/app/main.py",
+    "{\"text\":\"Login ERROR\"}"
+  ],
+  "secrets": [],
+  "volumes": [],
+  "limits": {
+    "memory_mb": 512,
+    "cpu_millis": 1000,
+    "pids": 128
+  },
+  "timeout_secs": 30,
+  "network": "none"
+}

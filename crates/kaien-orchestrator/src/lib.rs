@@ -1,6 +1,7 @@
 pub mod containers;
 pub mod deploy;
 pub mod egress;
+pub mod jobs;
 pub mod reload;
 pub mod sleep;
 

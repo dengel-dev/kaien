@@ -1,6 +1,7 @@
 pub mod agents;
 pub mod crypto;
 pub mod fleet;
+pub mod jobs;
 pub mod models;
 pub mod notify;
 pub mod project;
