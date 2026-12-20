@@ -2,6 +2,16 @@
 
 Notable changes to kaien. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning is [SemVer](https://semver.org/).
 
+## [0.13.0] - Unreleased
+
+- Add a repeatable Linux provider installation and teardown checklist with
+  upgrade, receipt, private preview and controller restore fixtures.
+- Include an AWS CloudFormation template and installation recipes for
+  Hetzner, OVHcloud, Scaleway, Google Compute Engine and Azure.
+- Add an opt-in, experimental panel workflow for stateless Cloudflare
+  Worker Previews, with explicit deployment review and removal. Live
+  provider qualification is recorded separately in the provider guides.
+
 ## [0.12.0]
 
 - Analyze a local Vercel project offline and report recognized source layouts,

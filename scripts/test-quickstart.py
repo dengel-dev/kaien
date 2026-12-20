@@ -8,12 +8,14 @@ import runpy
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 HERE = Path(__file__).resolve().parent
 INSTALLER = HERE / "get-kaien.sh"
 ADAPTER = HERE / "preview-mcp.py"
+RECORDER = HERE / "record-quickstart.py"
 
 
 class Bootstrap(unittest.TestCase):
@@ -162,6 +164,38 @@ class Adapter(unittest.TestCase):
                     runpy.run_path(str(ADAPTER), run_name="__main__")
                 self.assertEqual(conn.request.call_count, 1)
                 self.assertEqual(conn.request.call_args.args, ("GET", "/mcp/sse"))
+
+
+class Recorder(unittest.TestCase):
+    def test_requires_exact_requested_release_before_continuing(self):
+        for reported in ("0.13.0", "0.12.0", "0.13.0-rc.1"):
+            with self.subTest(reported=reported), tempfile.TemporaryDirectory() as work:
+                out = Path(work) / "run.cast"
+                child = Mock(exitstatus=0, after="fixture")
+
+                def expect(patterns):
+                    if isinstance(patterns, list) and patterns[0].startswith("kaien "):
+                        child.after = f"kaien {reported}"
+                        return 0 if re.search(patterns[0], child.after + "\r\n") else 1
+                    return 0
+
+                child.expect.side_effect = expect
+                pexpect = SimpleNamespace(spawn=Mock(return_value=child), EOF=object(),
+                                          TIMEOUT=object(), ExceptionPexpect=RuntimeError)
+                argv = [str(RECORDER), "vps", "panel.example.org", "hello.example.org",
+                        "ops@example.org", "--version", "0.13.0", "--out", str(out)]
+                with patch.dict(sys.modules, {"pexpect": pexpect}), patch.object(sys, "argv", argv), \
+                        patch.object(subprocess, "check_output", return_value=b"<title>Welcome to nginx!</title>\n200 0"), \
+                        patch("builtins.print"):
+                    if reported == "0.13.0":
+                        runpy.run_path(str(RECORDER), run_name="__main__")
+                        self.assertEqual(json.loads(out.read_text().splitlines()[0])["title"],
+                                         "Kaien 0.13.0 | Fresh VPS to HTTPS")
+                    else:
+                        with self.assertRaisesRegex(SystemExit, "Stopped waiting for kaien"):
+                            runpy.run_path(str(RECORDER), run_name="__main__")
+                        self.assertFalse(out.exists())
+                        self.assertEqual(pexpect.spawn.call_count, 2)
 
 
 if __name__ == "__main__":

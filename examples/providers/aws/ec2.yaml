@@ -1,0 +1,118 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Disposable single-server Kaien qualification on an existing public EC2 subnet.
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@3
+  com.aws.cloudformation.Context:
+    ref:
+      - at: README.md
+        has: Installation, cost, limitations and teardown
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: Existing test VPC.
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+    Description: Existing subnet in that VPC with a route to an internet gateway.
+  ImageId:
+    Type: AWS::EC2::Image::Id
+    Description: Reviewed Debian 12 or Ubuntu 24.04 image in the selected region.
+  RootDeviceName:
+    Type: String
+    AllowedPattern: '^/dev/[a-zA-Z0-9]+$'
+    Description: RootDeviceName returned by describe-images for the exact AMI.
+  InstanceType:
+    Type: String
+    Default: t3.medium
+    AllowedValues: [t3.small, t3.medium, t4g.small, t4g.medium]
+    Description: Choose t3 for x86_64 or t4g for arm64.
+  KeyName:
+    Type: AWS::EC2::KeyPair::KeyName
+    Description: Existing operator-owned SSH key pair.
+  SshCidr:
+    Type: String
+    AllowedPattern: '^(?:[0-9]{1,3}\.){3}[0-9]{1,3}/(?:[1-9]|[12][0-9]|3[0-2])$'
+    Description: Restricted IPv4 operator CIDR (for example 203.0.113.5/32).
+  WebIngressCidr:
+    Type: String
+    AllowedPattern: '^(?:[0-9]{1,3}\.){3}[0-9]{1,3}/(?:[0-9]|[12][0-9]|3[0-2])$'
+    Description: Explicit IPv4 CIDR for HTTP/HTTPS; public ACME needs public access.
+  RootVolumeGiB:
+    Type: Number
+    Default: 30
+    MinValue: 20
+    MaxValue: 100
+    Description: Encrypted disposable root disk size in GiB.
+Resources:
+  KaienSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Dedicated ingress for the test instance; existing network resources are not modified.
+        must: [SSH restricted to SshCidr, only HTTP and HTTPS use WebIngressCidr]
+    Properties:
+      GroupDescription: Kaien disposable qualification instance access
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: !Ref SshCidr
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: !Ref WebIngressCidr
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: !Ref WebIngressCidr
+      Tags:
+        - Key: kaien-purpose
+          Value: provider-qualification
+  KaienInstance:
+    Type: AWS::EC2::Instance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: A plain Linux VM lets the approved Kaien installer run over SSH using the normal operator path.
+        must: [Disposable data only, IMDSv2 required, encrypted root disk, no instance profile]
+    Properties:
+      ImageId: !Ref ImageId
+      InstanceType: !Ref InstanceType
+      KeyName: !Ref KeyName
+      MetadataOptions:
+        HttpEndpoint: enabled
+        HttpTokens: required
+        HttpPutResponseHopLimit: 1
+      CreditSpecification:
+        CPUCredits: standard
+      NetworkInterfaces:
+        - DeviceIndex: '0'
+          AssociatePublicIpAddress: true
+          DeleteOnTermination: true
+          SubnetId: !Ref SubnetId
+          GroupSet: [!Ref KaienSecurityGroup]
+      BlockDeviceMappings:
+        - DeviceName: !Ref RootDeviceName
+          Ebs:
+            VolumeType: gp3
+            VolumeSize: !Ref RootVolumeGiB
+            Encrypted: true
+            DeleteOnTermination: true
+      Tags:
+        - Key: Name
+          Value: !Sub '${AWS::StackName}-kaien'
+        - Key: kaien-purpose
+          Value: provider-qualification
+      PropagateTagsToVolumeOnCreation: true
+Outputs:
+  InstanceId:
+    Description: Disposable EC2 instance ID for verification and cleanup.
+    Value: !Ref KaienInstance
+  PublicIp:
+    Description: Public IPv4 for SSH and the two temporary DNS A records.
+    Value: !GetAtt KaienInstance.PublicIp
+  SecurityGroupId:
+    Description: Dedicated security group to verify after stack deletion.
+    Value: !GetAtt KaienSecurityGroup.GroupId

@@ -9,6 +9,7 @@ use std::sync::Arc;
 pub struct AppState {
     pub(crate) preview_sessions: Arc<crate::handlers::previews::web::Sessions>,
     pub(crate) preview_lock: Arc<tokio::sync::Mutex<()>>,
+    pub(crate) cloudflare_preview_lock: Arc<tokio::sync::Mutex<()>>,
     pub(crate) projects: Arc<crate::handlers::projects::queue::Registry>,
     pub connection: Arc<crate::handlers::projects::connection::Link>,
     pub db: StateStore,
@@ -31,6 +32,7 @@ impl AppState {
             projects: Default::default(),
             preview_sessions: Default::default(),
             preview_lock: Default::default(),
+            cloudflare_preview_lock: Default::default(),
             db,
             docker,
             proxy,

@@ -27,3 +27,8 @@ Both examples serve HTTP on the port Kaien provides.
 The [environment](score-env.yaml) and [services](score-services.yaml)
 manifests go in an application directory as `score.yaml`. See the
 [Score guide](../docs/score.md) for runtime inputs and resource approvals.
+
+## Provider installations
+
+[Provider recipes](providers/) cover AWS EC2, Hetzner, OVHcloud, Scaleway,
+Google Cloud and Azure, with a shared provider qualification checklist.

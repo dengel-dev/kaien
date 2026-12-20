@@ -6,6 +6,7 @@
 	import { developer, controllerDefault } from '#lib/deploymentView.ts';
 	import '#lib/deployment.css';
 	import Evidence from './Evidence.svelte';
+	import CloudflarePreview from './CloudflarePreview.svelte';
 	import {
 		approvedRoute, availability, command, failure, formatted, isPreview, matchesPreparation, preparation, reviewedCommit, short, stages,
 		migrationPlanRequest, migrationCreateRequest, type MigrationPlan,
@@ -464,6 +465,7 @@
 			{/each}
 		</section>
 	{/if}
+	<CloudflarePreview />
 </div>
 
 <style>

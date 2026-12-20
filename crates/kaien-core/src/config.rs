@@ -210,6 +210,7 @@ mod rotation_tests {
             acme_email: "ops@example.com".into(),
             acme_staging: false,
             cloudflare_api_token: Some("cf-token".into()),
+            cloudflare_preview: None,
             admin_aliases: vec!["alias.example.com".into()],
             trusted_proxies: vec!["10.0.0.1".into()],
             allowed_volume_roots: Vec::new(),

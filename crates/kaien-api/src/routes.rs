@@ -6,7 +6,9 @@ use axum::{
 
 use crate::{
     auth::auth_middleware,
-    handlers::{apps, architecture, previews, projects, servers, services, system},
+    handlers::{
+        apps, architecture, cloudflare_preview, previews, projects, servers, services, system,
+    },
     state::AppState,
     webhooks,
 };
@@ -22,6 +24,8 @@ pub fn admin_router(state: AppState) -> Router {
         .route("/api/previews/:id/events",get(previews::events))
         .route("/api/previews/:id/browse",post(previews::web::launch))
         .route("/api/previews/:id/open",get(previews::open))
+        .route("/api/cloudflare-preview", get(cloudflare_preview::status).post(cloudflare_preview::deploy))
+        .route("/api/cloudflare-preview/remove", post(cloudflare_preview::remove))
         .route("/api/projects/connection",get(projects::connection::show))
         .route("/api/projects/publication/:name",get(projects::queue::publication::show).post(projects::queue::publication::update))
         .route("/api/projects/sources",get(projects::queue::list))

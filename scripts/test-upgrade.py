@@ -186,8 +186,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("old", type=Path, help="verified previous Linux binary")
     parser.add_argument("new", type=Path, help="candidate Linux binary")
-    parser.add_argument("--old-version", default="0.11.0")
-    parser.add_argument("--new-version", default="0.12.0")
+    parser.add_argument("--old-version", default="0.12.0")
+    parser.add_argument("--new-version", default="0.13.0")
     parser.add_argument("--backup", action="store_true",
                         help="as root, use installer and backup tools from verified new bundle")
     args = parser.parse_args()

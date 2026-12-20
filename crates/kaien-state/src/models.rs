@@ -705,6 +705,19 @@ pub struct ProjectSource {
     pub env_file: Option<PathBuf>,
 }
 
+/// Operator-selected, disposable Cloudflare Workers preview experiment.
+/// The token is read from a private file, separately from ACME credentials.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CloudflarePreviewConfig {
+    pub account_id: String,
+    pub worker_id: String,
+    pub account_subdomain: String,
+    pub preview_name: String,
+    pub owner_tag: String,
+    pub token_file: PathBuf,
+}
+
 // ── Global config ─────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -719,6 +732,8 @@ pub struct KaienConfig {
     /// When absent, falls back to HTTP-01 (requires grey-cloud).
     #[serde(default)]
     pub cloudflare_api_token: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cloudflare_preview: Option<CloudflarePreviewConfig>,
     /// Additional hostnames that should also serve the admin UI, beyond `domain`.
     /// Empty by default — an instance inherits no operator's domain but its own.
     #[serde(default)]
@@ -837,6 +852,7 @@ impl Default for KaienConfig {
             acme_email: String::new(),
             acme_staging: true,
             cloudflare_api_token: None,
+            cloudflare_preview: None,
             admin_aliases: Vec::new(),
             trusted_proxies: Vec::new(),
             allowed_volume_roots: Vec::new(),

@@ -17,8 +17,11 @@ parser.add_argument("app")
 parser.add_argument("email")
 parser.add_argument("--ssh-config")
 parser.add_argument("--installer", default="https://kaien.dev/install.sh")
+parser.add_argument("--version", default="0.10.0", help="exact release the installer must report")
 parser.add_argument("--out", default="quickstart.cast")
 args = parser.parse_args()
+if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", args.version):
+    parser.error("Expected a release version in X.Y.Z form")
 for host in (args.admin, args.app):
     if not re.fullmatch(r"([a-z0-9][a-z0-9-]*\.)+[a-z]{2,63}", host):
         parser.error("Use DNS names without schemes")
@@ -80,7 +83,7 @@ run(install.replace("https://kaien.dev/install.sh", args.installer), [
     (r"release.gpg: OK", None, True),
     (r"gpgv: Good signature from [^\r\n]+", None, True),
     (r"gpgv: Good signature from [^\r\n]+", None, True),
-    (r"kaien 0\.10\.0\b", None, True),
+    (r"kaien " + re.escape(args.version) + r"(?=\r?\n)", None, True),
     (r"Admin domain [^\r\n]+: ", args.admin, False),
     (r"ACME email [^\r\n]+: ", args.email, False),
     (r"staging\? \(y/N\): ", "N", False),
@@ -107,5 +110,5 @@ if status != b"200 0":
 if b"<title>Welcome to nginx!</title>" not in body:
     raise SystemExit("Unexpected external response")
 print(f"Verified externally after {time.monotonic()-start:.2f}s")
-header = dict(version=2, width=100, height=21, title="Kaien 0.10.0 | Fresh VPS to HTTPS")
+header = dict(version=2, width=100, height=21, title=f"Kaien {args.version} | Fresh VPS to HTTPS")
 Path(args.out).write_text("".join(json.dumps(row) + "\n" for row in [header, *events]))

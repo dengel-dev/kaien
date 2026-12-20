@@ -1,6 +1,6 @@
 # Kaien MCP adapter
 
-Connect a stdio MCP client to the private MCP server included in Kaien 0.12.0.
+Connect a stdio MCP client to the private MCP server included in Kaien 0.13.0.
 Use Python 3.11 or newer on Linux or macOS. You need a configured Kaien
 controller, a verified SSH connection and a separate scoped token for each client.
 
@@ -11,12 +11,12 @@ Keep the SSH tunnel open. Keep the token out of command lines and chats.
 
 ```sh
 dir="$HOME/.config/kaien"
-claude mcp add --scope local --transport stdio kaien -- uvx kaien-mcp@0.12.0 "$dir/mcp.pem" "$dir/claude.token"
-codex mcp add kaien -- uvx kaien-mcp@0.12.0 "$dir/mcp.pem" "$dir/codex.token"
+claude mcp add --scope local --transport stdio kaien -- uvx kaien-mcp@0.13.0 "$dir/mcp.pem" "$dir/claude.token"
+codex mcp add kaien -- uvx kaien-mcp@0.13.0 "$dir/mcp.pem" "$dir/codex.token"
 ```
 
-You can also install with `pipx install kaien-mcp==0.12.0` and replace
-`uvx kaien-mcp@0.12.0` with `kaien-mcp`. The two arguments are file paths.
+You can also install with `pipx install kaien-mcp==0.13.0` and replace
+`uvx kaien-mcp@0.13.0` with `kaien-mcp`. The two arguments are file paths.
 The adapter verifies the exact certificate before sending a bearer token.
 It only connects to 127.0.0.1 and refuses foreign session endpoints.
 

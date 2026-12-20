@@ -61,6 +61,7 @@ pub async fn run_init() -> Result<()> {
         acme_email,
         acme_staging,
         cloudflare_api_token: None,
+        cloudflare_preview: None,
         admin_aliases: Vec::new(),
         trusted_proxies: Vec::new(),
         // Volume mounts stay off until an operator deliberately lists roots

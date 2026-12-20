@@ -38,11 +38,15 @@ Use an empty, disposable VPS with passwordless sudo and no existing apps.
 Point two new DNS names directly to it, enable TCP 80/443 and verify SSH
 access first. Install pexpect 4.9 on the client and run from the repository root.
 The recorder checks the three commands in README.md against its allowlist
-before it connects and requires the installer to print Kaien 0.10.0.
+before it connects and requires the installer to print the exact version
+selected with `--version` (0.10.0 by default for historical reproductions).
 
 ```sh
 python3 scripts/record-quickstart.py vps panel.example.org hello.example.org ops@example.org --out fresh.cast
 ```
+
+For a new release, pass its exact `X.Y.Z` version with `--version`. The
+recorder stops before deployment if the bootstrap serves another version.
 
 The recorder uses production ACME, generates a throwaway password and answers
 the prompts for the reviewed sample revision. It records selected terminal

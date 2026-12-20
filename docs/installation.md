@@ -7,6 +7,10 @@ Use an SSH session with sudo and curl. Set up two DNS names with A records
 pointing to the host. Publish AAAA only for working IPv6. Allow public TCP
 80 and 443 through the provider firewall and host firewall.
 
+When qualifying a hosting provider, use the [provider installation and
+removal checklist](provider-installation.md) to record the exact image,
+release, runtime checks, public HTTPS and resource cleanup.
+
 ## One command
 
 On Ubuntu 24.04 and Debian 12 the installer selects the signed x86_64 or
