@@ -39,8 +39,7 @@ The CloudFormation validation passed, but the live stack rolled back with
 an execution-identity `ec2:DescribeVpcs` access denial before instance
 creation. The API fallback used matching instance, AMI, disk, metadata,
 network and firewall parameters. The CloudFormation execution test and the
-OVH OpenStack CLI-specific provisioning test remain open. Hetzner, Scaleway
-and Azure recipes remain offline drafts. Reboot, ARM64 provider tests,
+OVH OpenStack CLI-specific provisioning test remain open. The Azure recipe remains an offline draft. Reboot, ARM64 provider tests,
 external workload volume recovery and the signed public bootstrap are
 outside these measured results.
 
@@ -73,6 +72,76 @@ Both test DNS records were removed and checked at the authoritative DNS
 servers. Billing for the dedicated project was disabled and the project
 entered its recoverable deletion state. Provider billing may settle later.
 The signed public bootstrap, reboot and ARM64 qualification remain pending.
+
+## Hetzner Cloud Falkenstein
+
+The same exact private x86_64 candidate and previous staged 0.12 archive
+passed on a Debian 12 `cx23` VM (2 vCPU/4 GiB, 40 GB local root disk) in
+Falkenstein, using `hcloud` 1.72.1 and the reviewed Debian 12 image ID
+`114690387`. The CLI created the dedicated firewall, restricted SSH,
+public web ingress, auto-delete public IPv4 and VM. The existing operator
+public key was registered only in the disposable project.
+
+The initial container start failed because the image enabled AppArmor but
+lacked `apparmor_parser`. Installing the distro `apparmor` package restored
+normal Docker startup without disabling AppArmor. The shared preparation
+script includes that package as a prerequisite.
+
+| Test | Result |
+| --- | --- |
+| Docker, private BuildKit, Git, registry and signed receipts | Pass, 341 local HTTPS samples with 0 errors after prerequisite fix |
+| Private web previews, supersession, promotion denial and cleanup | Pass |
+| Upgrade, retained app/container and receipts, redeployment, rollback and encrypted restore | Pass |
+| Manual candidate package install, init and systemd | Pass |
+| Public dashboard and sample HTTPS | Pass, independent destination IP and certificate fingerprint match |
+| Repeat install | Pass, config, serving image, live container, receipts and HTTPS preserved |
+| Manual removal | Pass, unit and binary removed; config, state and sample container retained |
+
+The disposable VM, auto-delete IPv4, firewall, SSH public-key registration
+and both DNS records were removed and verified absent. The project-scoped
+API token was revoked and independently rejected with HTTP 401. The empty
+project was removed after cleanup was verified. The VM
+occupied approximately twelve minutes. The observed `cx23` compute rate
+was EUR 0.0088/hour including VAT; IPv4 and settled charges are separate.
+
+## Scaleway Instances Paris
+
+The same exact private x86_64 candidate and previous staged 0.12 archive
+passed on a Debian 12 `DEV1-M` VM (3 vCPU/4 GiB, 30 GB local root disk) in
+`fr-par-1` using Scaleway CLI 2.69.0 and marketplace local image
+`25a6d6b8-e10d-4210-b8fd-d4ab6ab10578` (2026-12-18). The project-specific
+IAM application was granted `InstancesFullAccess` only within the
+disposable project; the operator public SSH key was registered there.
+
+The current CLI uses `stateless=false`, default inbound/outbound actions
+and `add-rules`. The account enforced provider-managed outbound SMTP blocks,
+which remained in place. The three inbound rules matched the reviewed
+restricted SSH and public HTTP/HTTPS inputs. The updated preparation
+script installed AppArmor and completed during cloud-init. The image
+reported unrelated recoverable cloud-init network and optional-module
+warnings; Docker and BuildKit were active and the runtime suite passed.
+
+| Test | Result |
+| --- | --- |
+| Docker, private BuildKit, Git, registry and signed receipts | Pass, 368 local HTTPS samples with 0 errors |
+| Private web previews, supersession, promotion denial and cleanup | Pass |
+| Upgrade, retained app/container and receipts, redeployment, rollback and encrypted restore | Pass |
+| Manual candidate package install, init and systemd | Pass |
+| Public dashboard and sample HTTPS | Pass, independent destination IP and certificate fingerprint match |
+| Repeat install | Pass, config, serving image, live container, receipts and HTTPS preserved |
+| Manual removal | Pass, unit and binary removed; config, state and sample container retained |
+
+Provider teardown required powering off the instance before deletion. The
+VM, local root volume, flexible IPv4, dedicated security group and both
+temporary DNS records were removed and verified absent. The project SSH
+public-key registration was also removed. The project-scoped application,
+API key and policy were deleted, and the API independently rejected the
+revoked credential with HTTP 401. The empty project was submitted for
+asynchronous deletion and confirmed in the provider's Deleting state.
+The VM occupied
+approximately eight minutes. The observed compute rate was EUR
+0.020196/hour before separately charged storage, IPv4 and any taxes.
+Provider billing may settle later.
 
 ## Experimental Cloudflare Workers
 

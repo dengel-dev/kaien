@@ -1,6 +1,8 @@
 # Hetzner Cloud
 
-Draft recipe. Select an approved hcloud project/context, region (e.g.
+The Debian 12 x86_64 private 0.13 candidate was qualified using hcloud in
+Falkenstein. See the [qualification report](../qualification-013.md).
+Select an approved hcloud project/context, region (e.g.
 Falkenstein or Nuremberg), current server type with at least the agreed
 test resources, an exact Debian 12 or Ubuntu 24.04 image ID and an existing
 SSH key. Check server type architecture and root-disk size; the root disk

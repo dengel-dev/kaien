@@ -32,8 +32,9 @@ esac
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
+# Some minimal cloud images enable AppArmor in the kernel without its parser.
 apt-get install -y --no-install-recommends \
-    ca-certificates curl docker.io git gnupg gpgv iptables openssl python3 python3-argon2 sqlite3 tar
+    apparmor ca-certificates curl docker.io git gnupg gpgv iptables openssl python3 python3-argon2 sqlite3 tar
 systemctl enable --now docker.service
 docker --host=unix:///var/run/docker.sock version --format '{{.Server.Version}}'
 
@@ -62,7 +63,7 @@ if ! systemctl is-active --quiet kaien-provider-buildkit.service; then
         --root /var/lib/kaien-provider-buildkit --containerd-worker=false \
         --oci-worker=true --oci-worker-net=bridge --oci-cni-binary-dir "$builder"
 fi
-for attempt in {1..30}; do
+for _ in {1..30}; do
     if "$builder/buildctl" --addr "$KAIEN_BUILDKIT_HOST" debug workers; then
         echo 'Linux test prerequisites installed. Verify and install Kaien separately.'
         exit 0
