@@ -7,8 +7,12 @@ Notable changes to kaien. Format follows [Keep a Changelog](https://keepachangel
 - Add reviewed local one-shot agent jobs in the CLI and Web panel with
   immutable image and argv plans,
   explicit limits, durable run status, bounded terminal output, stop and
-  timeout handling. The development slice accepts secretless, volume-free
-  execution; named secrets and persistent volume grants remain in progress.
+  timeout handling, encrypted job-scoped secrets, redacted logs and explicit
+  local named volume grants.
+- Add reviewed interval and daily IANA-timezone schedules with durable
+  occurrence identities, pause, bounded retries, and overlap and missed-run policies.
+- Supervise persistent route-free Docker workers with bounded restarts,
+  container heartbeat, generation-safe replacement and rollback in the CLI and panel.
 - Include deterministic offline Python LangGraph and TypeScript Mastra
   examples with pinned framework dependencies.
 

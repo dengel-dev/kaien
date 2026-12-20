@@ -250,6 +250,12 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     CREATE INDEX IF NOT EXISTS job_runs_created ON job_runs(created_at DESC, id DESC);
     CREATE INDEX IF NOT EXISTS job_runs_active ON job_runs(status, created_at);
     "#,
+    // Migration 014 - per-job encrypted secrets and immutable run snapshots.
+    include_str!("job_permissions.sql"),
+    // Migration 015 - durable schedule occurrences and retries.
+    include_str!("job_schedules.sql"),
+    // Migration 016 - persistent worker desired state and attempt identities.
+    include_str!("job_workers.sql"),
 ];
 
 /// Run all pending migrations. Idempotent — safe to call on every startup.

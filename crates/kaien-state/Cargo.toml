@@ -26,5 +26,7 @@ reqwest = { workspace = true }
 r2d2_sqlite = "0.38"
 r2d2 = "0.8"
 
+jiff = { version = "=1.1.1", features = ["tzdb-bundle-always"] }
+
 [dev-dependencies]
 tempfile = "3"

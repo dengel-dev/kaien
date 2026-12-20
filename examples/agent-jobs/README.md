@@ -70,8 +70,10 @@ Review refreshed base and dependency digests together when upgrading.
 
 ## Optional model access
 
-These examples need no API key. A future model-enabled variant should
-explicitly select a provider, declare its named secret in the job manifest,
-and grant only the required secret and approved network access. Review
+These examples need no API key. A model-enabled variant can explicitly select a provider, declare its named
+secret in the job manifest, store it with `kaien jobs secrets set JOB NAME`,
+and opt in to bridge networking. Scope credentials to the selected workload.
+Grant persistent state using a reviewed named volume with an image directory
+writable by UID/GID 65534. Review
 costs, data handling and permissions before enabling it. Never bake keys into
 the image or pass them in command arguments.

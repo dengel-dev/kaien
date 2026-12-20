@@ -47,7 +47,7 @@ pub enum JobNetwork {
     Bridge,
 }
 
-fn name_valid(name: &str) -> bool {
+pub fn name_valid(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 63
         && name.as_bytes()[0].is_ascii_lowercase()
@@ -57,7 +57,7 @@ fn name_valid(name: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
-fn secret_valid(name: &str) -> bool {
+pub fn secret_valid(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 128
         && (name.as_bytes()[0].is_ascii_alphabetic() || name.as_bytes()[0] == b'_')
@@ -188,7 +188,19 @@ impl JobSpec {
                 "Invalid or duplicate volume name"
             );
             ensure!(
-                mount_valid(&volume.mount_path) && mounts.insert(&volume.mount_path),
+                mount_valid(&volume.mount_path)
+                    && volume.mount_path != "/tmp"
+                    && !volume.mount_path.starts_with("/tmp/")
+                    && !mounts.iter().any(|other: &&String| {
+                        volume
+                            .mount_path
+                            .strip_prefix(other.as_str())
+                            .is_some_and(|s| s.starts_with('/'))
+                            || other
+                                .strip_prefix(volume.mount_path.as_str())
+                                .is_some_and(|s| s.starts_with('/'))
+                    })
+                    && mounts.insert(&volume.mount_path),
                 "Invalid or duplicate volume mount path"
             );
         }

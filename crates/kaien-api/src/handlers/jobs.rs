@@ -19,6 +19,15 @@ fn internal(_: anyhow::Error) -> (StatusCode, String) {
     )
 }
 
+pub(super) fn encryption_key(state: &AppState) -> ApiResult<[u8; 32]> {
+    kaien_state::crypto::decode_encryption_key(&state.config.encryption_key).map_err(|_| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Job encryption key unavailable".into(),
+        )
+    })
+}
+
 fn get(state: &AppState, id: Uuid) -> ApiResult<JobRun> {
     state
         .db
@@ -50,7 +59,17 @@ pub async fn status(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<JobRun>> {
-    Ok(Json(get(&state, id)?))
+    let mut run = get(&state, id)?;
+    if matches!(run.status, JobStatus::Running | JobStatus::Stopping) {
+        if let Ok(key) = encryption_key(&state) {
+            match kaien_orchestrator::jobs::active_logs(&state.db, &state.docker, &run, &key).await
+            {
+                Ok(output) => run.logs = output,
+                Err(_) => run = get(&state, id)?,
+            }
+        }
+    }
+    Ok(Json(run))
 }
 
 #[derive(Deserialize)]
@@ -77,13 +96,9 @@ pub async fn start(
             "Job plan has already been used".into(),
         ));
     }
-    if !run.spec.secrets.is_empty() || !run.spec.volumes.is_empty() {
-        return Err((
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "This job runner does not yet support secrets or named volumes".into(),
-        ));
-    }
-    match kaien_orchestrator::jobs::start(&state.db, &state.docker, id).await {
+    match kaien_orchestrator::jobs::start(&state.db, &state.docker, id, &encryption_key(&state)?)
+        .await
+    {
         Ok(result) => Ok(Json(result)),
         Err(_) => {
             // Errors from Docker can contain caller-supplied command arguments.
@@ -92,7 +107,7 @@ pub async fn start(
             if current.status != JobStatus::Planned {
                 Ok(Json(current))
             } else {
-                Err((StatusCode::CONFLICT, "Job could not start. Ensure the reviewed image is available locally and inspect the plan before retrying.".into()))
+                Err((StatusCode::CONFLICT, "Job could not start. Ensure the reviewed image and declared named secrets are available locally; inspect the plan before retrying.".into()))
             }
         }
     }
@@ -117,13 +132,17 @@ pub async fn stop(State(state): State<AppState>, Path(id): Path<Uuid>) -> ApiRes
 
 /// The controller owns exactly one reconciliation loop for these durable runs.
 pub async fn watch(state: AppState) {
+    let Ok(key) = encryption_key(&state) else {
+        tracing::warn!("Agent jobs encryption key unavailable");
+        return;
+    };
     let mut interval = tokio::time::interval(std::time::Duration::from_secs(2));
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut ticks_since_cleanup = 0;
     loop {
         interval.tick().await;
         ticks_since_cleanup += 1;
-        if kaien_orchestrator::jobs::reconcile(&state.db, &state.docker, false)
+        if kaien_orchestrator::jobs::reconcile(&state.db, &state.docker, false, &key)
             .await
             .is_err()
         {

@@ -1,6 +1,7 @@
 pub mod apps;
 pub mod architecture;
 pub mod cloudflare_preview;
+pub mod job_management;
 pub mod jobs;
 pub mod previews;
 pub mod projects;

@@ -7,7 +7,7 @@
 		image: string;
 		command: string[];
 		secrets?: string[];
-		volumes?: unknown[];
+		volumes?: { name: string; mount_path: string; read_only?: boolean }[];
 		limits: { memory_mb: number; cpu_millis: number; pids: number };
 		timeout_secs: number;
 		network: string;
@@ -43,7 +43,70 @@
 	let error = $state('');
 	let generation = 0;
 	let controller: AbortController | undefined;
-	let unsupported = $derived(!!selected && (!!selected.spec.secrets?.length || !!selected.spec.volumes?.length));
+	let secretNames = $state<string[]>([]);
+	let secretReady = $state(false);
+	let secretBusy = $state(false);
+	let secretError = $state('');
+	let secretName = $state('');
+	let secretValue = $state('');
+	let jobName = $derived(selected?.spec.name ?? '');
+	let missing = $derived((selected?.spec.secrets ?? []).filter(name => !secretNames.includes(name)));
+	let secretsBlocked = $derived(!!selected?.spec.secrets?.length && (!secretReady || !!missing.length));
+
+	$effect(() => {
+		const name = jobName;
+		const request = new AbortController();
+		secretNames = [];
+		secretReady = false;
+		secretError = '';
+		secretName = '';
+		secretValue = '';
+		if (name) void loadSecrets(name, request.signal);
+		return () => request.abort();
+	});
+
+	async function loadSecrets(name: string, signal?: AbortSignal) {
+		try {
+			const names: string[] = await api.get('/api/job-secrets/' + encodeURIComponent(name), signal);
+			if (jobName !== name || signal?.aborted) return;
+			secretNames = names;
+			secretReady = true;
+		} catch {
+			if (jobName === name && !signal?.aborted) {
+				secretReady = false;
+				secretError = 'Could not load secret names.';
+			}
+		}
+	}
+
+	async function saveSecret() {
+		const job = jobName;
+		const name = secretName;
+		const value = secretValue;
+		secretValue = '';
+		if (!job || !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(name) || !value || secretBusy) return;
+		secretBusy = true;
+		secretError = '';
+		try {
+			await api.post('/api/job-secrets/' + encodeURIComponent(job) + '/' + encodeURIComponent(name), { value });
+			if (jobName === job) { secretName = ''; await loadSecrets(job); }
+		} catch {
+			if (jobName === job) secretError = 'Could not save the secret.';
+		} finally { secretBusy = false; }
+	}
+
+	async function deleteSecret(name: string) {
+		const job = jobName;
+		if (!job || secretBusy) return;
+		secretBusy = true;
+		secretError = '';
+		try {
+			await api.delete('/api/job-secrets/' + encodeURIComponent(job) + '/' + encodeURIComponent(name));
+			if (jobName === job) await loadSecrets(job);
+		} catch {
+			if (jobName === job) secretError = 'Could not delete the secret.';
+		} finally { secretBusy = false; }
+	}
 
 	function message(cause: unknown) {
 		return cause instanceof Error ? cause.message : 'Request failed';
@@ -92,7 +155,7 @@
 	async function act(action: 'plan' | 'start' | 'stop') {
 		if (busy) return;
 		const run = selected;
-		if (action === 'start' && (!run || run.status !== 'planned' || !confirmed || unsupported)) return;
+		if (action === 'start' && (!run || run.status !== 'planned' || !confirmed || secretsBlocked || secretBusy)) return;
 		if (action === 'stop' && run?.status !== 'running') return;
 		busy = true;
 		generation++;
@@ -120,6 +183,7 @@
 <div class="page-header">
 	<h1>Jobs</h1>
 	<p>Plan, review and run one-shot container jobs.</p>
+	<nav aria-label="Job management"><a href="/jobs/schedules">Schedules</a> · <a href="/jobs/workers">Workers</a></nav>
 </div>
 
 <div class="page-content">
@@ -134,7 +198,7 @@
 				<form onsubmit={(event) => { event.preventDefault(); void act('plan'); }}>
 					<label for="manifest">Job manifest (JSON)</label>
 					<textarea id="manifest" class="input" bind:value={manifest} rows="13" spellcheck="false" required></textarea>
-					<p>Keep credentials out of the manifest. Secret and volume requests are currently unsupported.</p>
+					<p>Keep credentials out of the manifest. Request secret names and named volumes in the plan.</p>
 					<button class="btn btn-primary" type="submit" disabled={busy}>Create plan</button>
 				</form>
 			</section>
@@ -169,15 +233,48 @@
 				<p class="mono">{selected.id}</p>
 				<h3>Exact plan</h3>
 				<pre>{JSON.stringify(selected.spec, null, 2)}</pre>
-				{#if unsupported}
-					<p class="warning" role="note">This runner does not support secret or volume requests. Create a new plan without them to start.</p>
+				<h3>Granted secrets</h3>
+				{#if selected.spec.secrets?.length}
+					<ul>{#each selected.spec.secrets as name}<li>{name}</li>{/each}</ul>
+				{:else}<p>No secrets requested.</p>{/if}
+				<h3>Named volumes</h3>
+				{#if selected.spec.volumes?.length}
+					<ul>
+						{#each selected.spec.volumes as volume}
+							<li>{volume.name} → {volume.mount_path} ({volume.read_only ? 'read only' : 'read/write'})</li>
+						{/each}
+					</ul>
+					<p>Volumes persist between runs. For write mounts, the image target directory must be writable by UID/GID 65534.</p>
+				{:else}<p>No volumes requested.</p>{/if}
+				{#if selected.status === 'planned'}
+					<h3>Secrets for {selected.spec.name}</h3>
+					{#if secretError}<p class="warning" role="alert">{secretError}</p>{/if}
+					{#if !secretReady}<p>Secret names are unavailable until loaded.</p>{/if}
+					<ul>
+						{#each secretNames as name}
+							<li class="secret-row">
+								<span>{name}</span>
+								<button class="btn btn-ghost" disabled={secretBusy || busy} onclick={() => void deleteSecret(name)}>Delete</button>
+							</li>
+						{/each}
+					</ul>
+					<form onsubmit={(event) => { event.preventDefault(); void saveSecret(); }}>
+						<label for="secret-name">Secret name</label>
+						<input class="input" id="secret-name" bind:value={secretName} pattern="[A-Za-z_][A-Za-z0-9_]*" maxlength="128" required autocomplete="off" />
+						<label for="secret-value">New value</label>
+						<input class="input" id="secret-value" type="password" bind:value={secretValue} autocomplete="new-password" required />
+						<button class="btn btn-ghost" type="submit" disabled={secretBusy || busy}>Save secret</button>
+					</form>
+					{#if missing.length && secretReady}
+						<p class="warning">Set the required secrets before starting: {missing.join(', ')}.</p>
+					{/if}
 				{/if}
 				{#if selected.status === 'planned'}
 					<label class="confirm">
-						<input type="checkbox" bind:checked={confirmed} disabled={busy || unsupported} />
+						<input type="checkbox" bind:checked={confirmed} disabled={busy || secretsBlocked || secretBusy} />
 						I reviewed this exact plan.
 					</label>
-					<button class="btn btn-primary" disabled={busy || !confirmed || unsupported} onclick={() => void act('start')}>Start job</button>
+					<button class="btn btn-primary" disabled={busy || !confirmed || secretsBlocked || secretBusy} onclick={() => void act('start')}>Start job</button>
 				{:else if selected.status === 'running'}
 					<button class="btn btn-ghost" disabled={busy} onclick={() => void act('stop')}>Stop job</button>
 				{/if}
@@ -214,6 +311,7 @@
 	pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px var(--font-mono); background: var(--bg); padding: 12px; border-radius: 4px; max-height: 360px; overflow: auto; }
 	.mono { font-family: var(--font-mono); }
 	.confirm { display: flex; align-items: center; gap: 8px; margin: 14px 0; }
+	.secret-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 	.warning { color: var(--danger); }
 	@media (max-width: 950px) { .job-workspace { grid-template-columns: 1fr; gap: 0; } }
 </style>

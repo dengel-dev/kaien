@@ -701,13 +701,20 @@ async fn start() -> Result<()> {
         });
     }
     tokio::spawn(kaien_api::handlers::previews::watch(state.clone()));
-    if kaien_orchestrator::jobs::reconcile(&state.db, &state.docker, true)
-        .await
-        .is_err()
-    {
-        tracing::warn!("Agent job startup reconciliation incomplete; will retry");
+    if let Ok(key) = kaien_state::crypto::decode_encryption_key(&state.config.encryption_key) {
+        if kaien_orchestrator::jobs::reconcile(&state.db, &state.docker, true, &key)
+            .await
+            .is_err()
+        {
+            tracing::warn!("Agent job startup reconciliation incomplete; will retry");
+        }
+    } else {
+        tracing::warn!("Agent jobs encryption key unavailable");
     }
     tokio::spawn(kaien_api::handlers::jobs::watch(state.clone()));
+    tokio::spawn(kaien_api::handlers::job_management::supervise(
+        state.clone(),
+    ));
 
     // ── Port 80 — Public HTTP (ACME challenges + redirect) ────────────────
     let http_addr: SocketAddr = format!("0.0.0.0:{}", config.http_port).parse()?;

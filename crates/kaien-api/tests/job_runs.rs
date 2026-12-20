@@ -80,32 +80,146 @@ async fn job_planning_requires_auth_and_never_touches_docker() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn unsupported_permissions_are_never_silently_granted() {
+async fn secret_grants_are_scoped_and_missing_values_do_not_claim_a_run() {
     let h = TestHarness::new();
-    for (field, value) in [
-        ("secrets", json!(["MODEL_API_KEY"])),
-        ("volumes", json!([{"name":"work","mount_path":"/work"}])),
-    ] {
-        let mut job = spec();
-        job[field] = value;
-        let (status, body) = request(&h, "POST", "/api/jobs", job, true).await;
-        assert_eq!(status, StatusCode::CREATED);
-        let plan: JobRun = serde_json::from_slice(&body).unwrap();
-        let path = format!("/api/jobs/{}", plan.id);
-        let (status, _) = request(
-            &h,
-            "POST",
-            &format!("{path}/start"),
-            json!({"confirm": true}),
-            true,
-        )
-        .await;
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-        let (_, body) = request(&h, "GET", &path, json!({}), true).await;
-        let stored: JobRun = serde_json::from_slice(&body).unwrap();
-        assert_eq!(stored.status, JobStatus::Planned);
-        assert_eq!(stored.spec, plan.spec);
-    }
+    let secret = "synthetic-job-secret-value";
+    let path = "/api/job-secrets/fixture-agent/MODEL_API_KEY";
+    let (status, _) = request(&h, "POST", path, json!({"value":secret}), false).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = request(
+        &h,
+        "POST",
+        "/api/job-secrets/other-agent/MODEL_API_KEY",
+        json!({"value":secret}),
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let mut job = spec();
+    job["secrets"] = json!(["MODEL_API_KEY"]);
+    let (status, body) = request(&h, "POST", "/api/jobs", job, true).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let plan: JobRun = serde_json::from_slice(&body).unwrap();
+    let run_path = format!("/api/jobs/{}", plan.id);
+    let (status, _) = request(
+        &h,
+        "POST",
+        &format!("{run_path}/start"),
+        json!({"confirm":true}),
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (_, body) = request(&h, "GET", &run_path, json!({}), true).await;
+    let stored: JobRun = serde_json::from_slice(&body).unwrap();
+    assert_eq!(stored.status, JobStatus::Planned);
+    assert_eq!(stored.spec, plan.spec);
+    let (status, _) = request(&h, "POST", path, json!({"value":secret}), true).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, body) = request(&h, "GET", "/api/job-secrets/fixture-agent", json!({}), true).await;
+    assert_eq!(
+        serde_json::from_slice::<Vec<String>>(&body).unwrap(),
+        vec!["MODEL_API_KEY"]
+    );
+    assert!(!String::from_utf8_lossy(&body).contains(secret));
+    let (status, body) = request(
+        &h,
+        "POST",
+        &format!("{run_path}/start"),
+        json!({"confirm":true}),
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!String::from_utf8_lossy(&body).contains(secret));
+    assert_eq!(
+        serde_json::from_slice::<JobRun>(&body).unwrap().status,
+        JobStatus::Failed
+    );
+    let (status, _) = request(&h, "DELETE", path, json!({}), true).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn unsafe_volume_grants_are_rejected_at_plan_time() {
+    let h = TestHarness::new();
+    let mut job = spec();
+    job["volumes"] = json!([{"name":"work","mount_path":"/var/run/docker.sock"}]);
+    let (status, _) = request(&h, "POST", "/api/jobs", job, true).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn schedule_and_worker_activation_requires_review_and_worker_generation() {
+    let h = TestHarness::new();
+    let schedule = json!({"name":"nightly","job":spec(),"cadence":{"kind":"interval","seconds":60},"missed":"skip","overlap":"skip","retry_limit":0,"retry_backoff_secs":30});
+    let (status, body) = request(&h, "POST", "/api/job-schedules", schedule, true).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let schedule: kaien_state::job_schedules::Schedule = serde_json::from_slice(&body).unwrap();
+    assert!(!schedule.enabled);
+    let path = format!("/api/job-schedules/{}/enable", schedule.id);
+    let (status, _) = request(
+        &h,
+        "POST",
+        &path,
+        json!({"enabled":true,"confirm":false}),
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, body) = request(
+        &h,
+        "POST",
+        &path,
+        json!({"enabled":true,"confirm":true}),
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        serde_json::from_slice::<kaien_state::job_schedules::Schedule>(&body)
+            .unwrap()
+            .enabled
+    );
+
+    let worker = json!({"job":spec(),"restart_limit":2,"restart_backoff_secs":10});
+    let (status, body) = request(&h, "POST", "/api/job-workers", worker, true).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let worker: kaien_state::job_workers::Worker = serde_json::from_slice(&body).unwrap();
+    assert!(!worker.enabled);
+    let path = format!("/api/job-workers/{}/enable", worker.id);
+    let (status, _) = request(
+        &h,
+        "POST",
+        &path,
+        json!({"enabled":true,"confirm":false,"expected_generation":worker.generation}),
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, body) = request(
+        &h,
+        "POST",
+        &path,
+        json!({"enabled":true,"confirm":true,"expected_generation":worker.generation}),
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        serde_json::from_slice::<kaien_state::job_workers::Worker>(&body)
+            .unwrap()
+            .enabled
+    );
+    let (status, _) = request(
+        &h,
+        "POST",
+        &path,
+        json!({"enabled":false,"confirm":true,"expected_generation":worker.generation}),
+        true,
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
 }
 
 #[tokio::test(flavor = "multi_thread")]

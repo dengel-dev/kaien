@@ -7,7 +7,8 @@ use axum::{
 use crate::{
     auth::auth_middleware,
     handlers::{
-        apps, architecture, cloudflare_preview, jobs, previews, projects, servers, services, system,
+        apps, architecture, cloudflare_preview, job_management, jobs, previews, projects, servers,
+        services, system,
     },
     state::AppState,
     webhooks,
@@ -30,6 +31,16 @@ pub fn admin_router(state: AppState) -> Router {
         .route("/api/jobs/:id",get(jobs::status))
         .route("/api/jobs/:id/start",post(jobs::start))
         .route("/api/jobs/:id/stop",post(jobs::stop))
+        .route("/api/job-secrets/:job",get(job_management::secrets))
+        .route("/api/job-secrets/:job/:name",post(job_management::set_secret).delete(job_management::delete_secret))
+        .route("/api/job-schedules",get(job_management::schedules).post(job_management::create_schedule))
+        .route("/api/job-schedules/:id",get(job_management::schedule))
+        .route("/api/job-schedules/:id/enable",post(job_management::enable_schedule))
+        .route("/api/job-workers",get(job_management::workers).post(job_management::create_worker))
+        .route("/api/job-workers/:id",get(job_management::worker))
+        .route("/api/job-workers/:id/enable",post(job_management::enable_worker))
+        .route("/api/job-workers/:id/update",post(job_management::update_worker))
+        .route("/api/job-workers/:id/rollback",post(job_management::rollback_worker))
         .route("/api/projects/connection",get(projects::connection::show))
         .route("/api/projects/publication/:name",get(projects::queue::publication::show).post(projects::queue::publication::update))
         .route("/api/projects/sources",get(projects::queue::list))

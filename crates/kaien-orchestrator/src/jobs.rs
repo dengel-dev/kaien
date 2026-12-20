@@ -1,10 +1,10 @@
-//! Local, bounded execution of reviewed jobs. Secrets and volumes are not yet supported.
+//! Local, bounded execution of reviewed jobs.
 use anyhow::{ensure, Context, Result};
 use bollard::{
     container::LogOutput,
     models::{
         ContainerCreateBody, ContainerInspectResponse, HostConfig, HostConfigLogConfig,
-        ImageInspect,
+        ImageInspect, Mount, MountTypeEnum, Volume, VolumeCreateRequest,
     },
     query_parameters::{
         CreateContainerOptionsBuilder, ListContainersOptionsBuilder, LogsOptionsBuilder,
@@ -82,10 +82,68 @@ fn container_name(id: Uuid) -> String {
     format!("kaien-job-{id}")
 }
 
-fn body(spec: &JobSpec, id: Uuid, image_id: &str) -> ContainerCreateBody {
+fn volume_name(job: &str, logical: &str) -> String {
+    format!("kaien-job-{}-{}-{}", job.len(), job, logical)
+}
+
+fn volume_owned(volume: &Volume, job: &str, logical: &str) -> bool {
+    volume.name == volume_name(job, logical)
+        && volume.driver == "local"
+        && volume.options.is_empty()
+        && volume
+            .scope
+            .is_none_or(|s| s == bollard::models::VolumeScopeEnum::LOCAL)
+        && volume.labels.get("kaien.job-name").map(String::as_str) == Some(job)
+        && volume.labels.get("kaien.volume-name").map(String::as_str) == Some(logical)
+}
+
+async fn ensure_volume(docker: &Docker, job: &str, logical: &str) -> Result<()> {
+    let name = volume_name(job, logical);
+    let volume = match timeout(CALL_TIMEOUT, docker.inspect_volume(&name))
+        .await
+        .context("Volume inspection timed out")?
+    {
+        Ok(v) => v,
+        Err(bollard::errors::Error::DockerResponseServerError {
+            status_code: 404, ..
+        }) => {
+            let req = VolumeCreateRequest {
+                name: Some(name.clone()),
+                driver: Some("local".into()),
+                labels: Some(HashMap::from([
+                    ("kaien.job-name".into(), job.into()),
+                    ("kaien.volume-name".into(), logical.into()),
+                ])),
+                ..Default::default()
+            };
+            timeout(CALL_TIMEOUT, docker.create_volume(req))
+                .await
+                .context("Volume creation timed out")??
+        }
+        Err(_) => anyhow::bail!("Volume inspection failed"),
+    };
+    ensure!(
+        volume_owned(&volume, job, logical),
+        "Volume ownership mismatch"
+    );
+    Ok(())
+}
+
+fn body(
+    spec: &JobSpec,
+    id: Uuid,
+    image_id: &str,
+    secrets: &[(String, String)],
+) -> ContainerCreateBody {
     let memory = i64::from(spec.limits.memory_mb) * 1024 * 1024;
     ContainerCreateBody {
         image: Some(image_id.to_owned()),
+        env: Some(
+            secrets
+                .iter()
+                .map(|(name, value)| format!("{name}={value}"))
+                .collect(),
+        ),
         user: Some("65534:65534".into()),
         entrypoint: Some(vec![spec.command[0].clone()]),
         cmd: Some(spec.command[1..].to_vec()),
@@ -97,6 +155,18 @@ fn body(spec: &JobSpec, id: Uuid, image_id: &str) -> ContainerCreateBody {
                     JobNetwork::Bridge => "bridge",
                 }
                 .into(),
+            ),
+            mounts: Some(
+                spec.volumes
+                    .iter()
+                    .map(|v| Mount {
+                        typ: Some(MountTypeEnum::VOLUME),
+                        source: Some(volume_name(&spec.name, &v.name)),
+                        target: Some(v.mount_path.clone()),
+                        read_only: Some(v.read_only),
+                        ..Default::default()
+                    })
+                    .collect(),
             ),
             memory: Some(memory),
             memory_swap: Some(memory),
@@ -200,20 +270,23 @@ pub async fn request_stop(db: &StateStore, id: Uuid) -> Result<bool> {
     db.request_job_stop(id)
 }
 
-pub async fn start(db: &StateStore, docker: &Docker, id: Uuid) -> Result<JobRun> {
+pub async fn start(db: &StateStore, docker: &Docker, id: Uuid, key: &[u8; 32]) -> Result<JobRun> {
     let _guard = job_lock(id).lock().await;
     let run = db.get_job_run(id)?.context("Unknown job")?;
     ensure!(run.status == JobStatus::Planned, "Job is not planned");
     run.spec.validate()?;
     ensure!(
-        run.spec.secrets.is_empty() && run.spec.volumes.is_empty(),
-        "Job secrets and volumes are not supported for execution yet"
+        db.claim_job_run_with_secrets(id)?,
+        "Job was already claimed"
     );
-    ensure!(db.claim_job_run(id)?, "Job was already claimed");
     let run = db.get_job_run(id)?.context("Job disappeared")?;
     let mut creation_attempted = false;
     let mut creation_uncertain = false;
+    let mut execution_attempted = false;
     let result: Result<()> = async {
+        let secrets = db
+            .job_run_secrets(id, key)
+            .context("Job secret unavailable")?;
         let image = timeout(CALL_TIMEOUT, docker.inspect_image(&run.spec.image))
             .await
             .context("Image inspection timed out")?
@@ -224,6 +297,9 @@ pub async fn start(db: &StateStore, docker: &Docker, id: Uuid) -> Result<JobRun>
             inspect(docker, &name).await?.is_none(),
             "Job container name already exists"
         );
+        for volume in &run.spec.volumes {
+            ensure_volume(docker, &run.spec.name, &volume.name).await?;
+        }
         let options = CreateContainerOptionsBuilder::default().name(&name).build();
         ensure!(
             !deadline_reached(&run, Utc::now()),
@@ -232,7 +308,7 @@ pub async fn start(db: &StateStore, docker: &Docker, id: Uuid) -> Result<JobRun>
         creation_attempted = true;
         let created = timeout(
             CALL_TIMEOUT,
-            docker.create_container(Some(options), body(&run.spec, id, &image_id)),
+            docker.create_container(Some(options), body(&run.spec, id, &image_id, &secrets)),
         )
         .await
         .map_err(|_| {
@@ -250,6 +326,7 @@ pub async fn start(db: &StateStore, docker: &Docker, id: Uuid) -> Result<JobRun>
             !deadline_reached(&run, Utc::now()),
             "Job deadline reached before start"
         );
+        execution_attempted = true;
         timeout(CALL_TIMEOUT, docker.start_container(&created.id, None))
             .await
             .context("Container start timed out")??;
@@ -267,26 +344,103 @@ pub async fn start(db: &StateStore, docker: &Docker, id: Uuid) -> Result<JobRun>
         } else {
             Ok(())
         };
-        let outcome = if cleanup.is_ok() && !creation_uncertain {
+        let outcome = if cleanup.is_ok() && !creation_uncertain && !execution_attempted {
             JobStatus::Failed
         } else {
             JobStatus::Interrupted
         };
-        let message = if cleanup.is_ok() && !creation_uncertain {
-            "Job startup failed"
-        } else {
+        let message = if cleanup.is_err() {
             "Job startup and cleanup could not be verified"
+        } else if execution_attempted || creation_uncertain {
+            "Job startup outcome is uncertain; review before rerun"
+        } else {
+            "Job startup failed"
         };
         db.finish_job_run(id, JobStatus::Starting, outcome, None, Some(message), "")?;
     }
     db.get_job_run(id)?.context("Job disappeared")
 }
 
-async fn logs(docker: &Docker, cid: &str) -> Result<String> {
+fn redact_values(text: &str, secrets: &[(String, String)]) -> String {
+    // Record the furthest end at each start in the original text so even
+    // overlapping values cannot expose suffixes. The memory bound depends
+    // on output size rather than how often a secret occurs.
+    let mut ends = vec![0; text.len()];
+    for (_, value) in secrets {
+        if value.is_empty() {
+            continue;
+        }
+        for (start, _) in text.char_indices() {
+            if text[start..].starts_with(value.as_str()) {
+                ends[start] = ends[start].max(start + value.len());
+            }
+        }
+        // A rotated Docker log can start within a secret, and a live read
+        // can end within one. Suppress matching partial values at both edges.
+        if !text.is_empty() {
+            for (offset, _) in value.char_indices().filter(|(offset, _)| *offset != 0) {
+                let suffix = &value[offset..];
+                if text.starts_with(suffix) {
+                    ends[0] = ends[0].max(suffix.len());
+                    break;
+                }
+            }
+            for (offset, _) in value.char_indices().rev() {
+                if offset > 0 && text.ends_with(&value[..offset]) {
+                    let start = text.len() - offset;
+                    ends[start] = text.len();
+                    break;
+                }
+            }
+        }
+    }
+    let mut result = String::new();
+    let mut cursor = 0;
+    for (start, end) in ends.into_iter().enumerate().filter(|(_, end)| *end != 0) {
+        if start >= cursor {
+            result.push_str(&text[cursor..start]);
+            result.push_str("[redacted]");
+        }
+        cursor = cursor.max(end);
+    }
+    result.push_str(&text[cursor..]);
+    result
+}
+
+/// Fetch bounded, redacted output from the exact active container. The run's
+/// encrypted snapshot remains the authority for which values to redact.
+pub async fn active_logs(
+    db: &StateStore,
+    docker: &Docker,
+    run: &JobRun,
+    key: &[u8; 32],
+) -> Result<String> {
+    ensure!(
+        matches!(run.status, JobStatus::Running | JobStatus::Stopping),
+        "Job is not active"
+    );
+    let cid = run
+        .container_id
+        .as_deref()
+        .context("Container identity unavailable")?;
+    let secrets = db.job_run_secrets(run.id, key)?;
+    let info = inspect(docker, cid)
+        .await?
+        .context("Container unavailable")?;
+    ensure!(
+        owned(&info, run.id) && info.id.as_deref() == Some(cid),
+        "Container identity mismatch"
+    );
+    timeout(CALL_TIMEOUT, logs(docker, cid, &secrets))
+        .await
+        .context("Log retrieval timed out")?
+}
+
+async fn logs(docker: &Docker, cid: &str, secrets: &[(String, String)]) -> Result<String> {
     let opts = LogsOptionsBuilder::default()
         .stdout(true)
         .stderr(true)
-        .tail("2000")
+        .tail("all")
         .build();
     let mut stream = docker.logs(cid, Some(opts));
     let mut bytes = Vec::new();
@@ -303,12 +457,19 @@ async fn logs(docker: &Docker, cid: &str) -> Result<String> {
             break;
         }
     }
-    let mut text = String::from_utf8_lossy(&bytes).into_owned();
+    if bytes.len() == LOG_LIMIT && !secrets.is_empty() {
+        return Ok("[output suppressed: log limit reached]".into());
+    }
+    if !secrets.is_empty() && std::str::from_utf8(&bytes).is_err() {
+        return Ok("[output suppressed: invalid encoding]".into());
+    }
+    let text = redact_values(&String::from_utf8_lossy(&bytes), secrets);
+    let mut text = text;
     while text.len() > LOG_LIMIT {
         text.pop();
     }
-    // Secret injection is unsupported. Suppress common credential-bearing lines
-    // emitted by workloads as an additional precaution.
+    // Suppress common credential-bearing lines emitted by workloads as an
+    // additional precaution.
     let mut redacted = String::new();
     for line in text.split_inclusive('\n') {
         let lower = line.to_ascii_lowercase();
@@ -348,7 +509,13 @@ fn outcome(status: JobStatus, exit: i64, timed_out: bool) -> JobStatus {
     }
 }
 
-async fn reconcile_one(db: &StateStore, docker: &Docker, run: JobRun, startup: bool) -> Result<()> {
+async fn reconcile_one(
+    db: &StateStore,
+    docker: &Docker,
+    run: JobRun,
+    startup: bool,
+    key: &[u8; 32],
+) -> Result<()> {
     if run.status == JobStatus::Starting {
         let expired = run
             .started_at
@@ -390,7 +557,8 @@ async fn reconcile_one(db: &StateStore, docker: &Docker, run: JobRun, startup: b
         )?;
         return Ok(());
     };
-    let deadline_now = deadline_reached(&run, Utc::now());
+    let persistent_worker = db.is_worker_run(run.id)?;
+    let deadline_now = !persistent_worker && deadline_reached(&run, Utc::now());
     let state = info.state.context("Missing container state")?;
     if state.running == Some(true) && (run.status == JobStatus::Stopping || deadline_now) {
         let opts = StopContainerOptionsBuilder::default().t(5).build();
@@ -398,6 +566,9 @@ async fn reconcile_one(db: &StateStore, docker: &Docker, run: JobRun, startup: b
             .await
             .context("Container stop timed out")??;
     } else if state.running == Some(true) {
+        if persistent_worker {
+            db.observe_worker_run(run.id, Utc::now())?;
+        }
         return Ok(());
     }
     let info = inspect(docker, cid)
@@ -412,11 +583,15 @@ async fn reconcile_one(db: &StateStore, docker: &Docker, run: JobRun, startup: b
         return Ok(());
     }
     let exit = state.exit_code.context("Missing exit code")?;
-    let timed_out = finished_after_deadline(&run, state.finished_at.as_deref())?;
-    let output = timeout(CALL_TIMEOUT, logs(docker, cid))
-        .await
-        .ok()
-        .and_then(Result::ok);
+    let timed_out =
+        !persistent_worker && finished_after_deadline(&run, state.finished_at.as_deref())?;
+    let output = match db.job_run_secrets(run.id, key) {
+        Ok(secrets) => timeout(CALL_TIMEOUT, logs(docker, cid, &secrets))
+            .await
+            .ok()
+            .and_then(Result::ok),
+        Err(_) => None,
+    };
     let message = output.is_none().then_some("Container log retrieval failed");
     remove_owned(docker, run.id, Some(cid)).await?;
     let result = outcome(run.status, exit, timed_out);
@@ -481,7 +656,12 @@ pub async fn cleanup_late_containers(db: &StateStore, docker: &Docker) -> Result
     Ok(())
 }
 
-pub async fn reconcile(db: &StateStore, docker: &Docker, startup: bool) -> Result<()> {
+pub async fn reconcile(
+    db: &StateStore,
+    docker: &Docker,
+    startup: bool,
+    key: &[u8; 32],
+) -> Result<()> {
     for run in db.list_active_job_runs()? {
         let _guard = job_lock(run.id).lock().await;
         let Some(current) = db.get_job_run(run.id)? else {
@@ -493,7 +673,10 @@ pub async fn reconcile(db: &StateStore, docker: &Docker, startup: bool) -> Resul
         ) {
             continue;
         }
-        if reconcile_one(db, docker, current, startup).await.is_err() {
+        if reconcile_one(db, docker, current, startup, key)
+            .await
+            .is_err()
+        {
             tracing::warn!(job_id = %run.id, "Job reconciliation deferred");
         }
     }
@@ -523,6 +706,44 @@ mod tests {
             timeout_secs: 60,
             network: JobNetwork::None,
         }
+    }
+
+    #[test]
+    fn log_boundaries_redact_incomplete_values() {
+        let values = vec![("TOKEN".into(), "abcdef".into())];
+        assert_eq!(redact_values("before abc", &values), "before [redacted]");
+        assert_eq!(redact_values("def after", &values), "[redacted] after");
+        assert_eq!(redact_values("", &values), "");
+        assert_eq!(redact_values("unrelated", &values), "unrelated");
+        let unicode = vec![("TOKEN".into(), "é🦀Z".into())];
+        assert_eq!(redact_values("🦀Z ok", &unicode), "[redacted] ok");
+        assert_eq!(redact_values("ok é🦀", &unicode), "ok [redacted]");
+    }
+
+    #[test]
+    fn scoped_volumes_and_multiline_redaction() {
+        assert_ne!(volume_name("a-b", "c"), volume_name("a", "b-c"));
+        let mut volume = Volume {
+            name: volume_name("worker", "data"),
+            driver: "local".into(),
+            labels: HashMap::from([
+                ("kaien.job-name".into(), "worker".into()),
+                ("kaien.volume-name".into(), "data".into()),
+            ]),
+            ..Default::default()
+        };
+        assert!(volume_owned(&volume, "worker", "data"));
+        assert!(!volume_owned(&volume, "other", "data"));
+        volume.options.insert("device".into(), "/".into());
+        assert!(!volume_owned(&volume, "worker", "data"));
+        let secrets = vec![
+            ("A".into(), "abc\ndef".into()),
+            ("B".into(), "defghi".into()),
+        ];
+        assert_eq!(
+            redact_values("start abc\ndefghi end.", &secrets),
+            "start [redacted] end."
+        );
     }
 
     #[test]
@@ -577,7 +798,7 @@ mod tests {
     #[test]
     fn isolated_body_and_outcomes() {
         let spec = spec();
-        let body = body(&spec, Uuid::nil(), "sha256:local");
+        let body = body(&spec, Uuid::nil(), "sha256:local", &[]);
         assert_eq!(body.entrypoint, Some(vec!["/worker".into()]));
         assert_eq!(body.cmd, Some(vec!["--run".into()]));
         assert_eq!(body.user.as_deref(), Some("65534:65534"));
@@ -587,7 +808,11 @@ mod tests {
         assert_eq!(host.nano_cpus, Some(1_000_000_000));
         assert_eq!(host.pids_limit, Some(128));
         assert_eq!(host.readonly_rootfs, Some(true));
-        assert!(host.binds.is_none() && host.mounts.is_none() && host.port_bindings.is_none());
+        assert!(
+            host.binds.is_none()
+                && host.mounts.as_ref().is_none_or(Vec::is_empty)
+                && host.port_bindings.is_none()
+        );
         assert_eq!(outcome(JobStatus::Running, 0, false), JobStatus::Succeeded);
         assert_eq!(outcome(JobStatus::Running, 2, false), JobStatus::Failed);
         assert_eq!(outcome(JobStatus::Stopping, 0, false), JobStatus::Cancelled);

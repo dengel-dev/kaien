@@ -108,19 +108,30 @@ fn decode(row: &Row<'_>) -> Result<JobRun> {
     })
 }
 
+pub(crate) fn insert_job_plan(
+    conn: &rusqlite::Connection,
+    spec: &JobSpec,
+    id: Uuid,
+    now: DateTime<Utc>,
+) -> Result<()> {
+    spec.validate()?;
+    conn.execute(
+        "INSERT INTO job_runs(id,spec,status,created_at) VALUES(?1,?2,'planned',?3)",
+        params![
+            id.to_string(),
+            serde_json::to_string(spec)?,
+            now.to_rfc3339()
+        ],
+    )?;
+    Ok(())
+}
+
 impl StateStore {
     pub fn create_job_plan(&self, spec: &JobSpec) -> Result<JobRun> {
         spec.validate()?;
         let id = Uuid::new_v4();
         let now = Utc::now();
-        self.pool.get()?.execute(
-            "INSERT INTO job_runs(id,spec,status,created_at) VALUES(?1,?2,'planned',?3)",
-            params![
-                id.to_string(),
-                serde_json::to_string(spec)?,
-                now.to_rfc3339()
-            ],
-        )?;
+        insert_job_plan(&*self.pool.get()?, spec, id, now)?;
         Ok(JobRun {
             id,
             spec: spec.clone(),
@@ -178,10 +189,15 @@ impl StateStore {
     }
 
     pub fn claim_job_run(&self, id: Uuid) -> Result<bool> {
-        Ok(self.pool.get()?.execute(
-            "UPDATE job_runs SET status='starting',started_at=?2 WHERE id=?1 AND status='planned'",
-            params![id.to_string(), Utc::now().to_rfc3339()],
-        )? == 1)
+        self.claim_job_run_with_secrets(id)
+    }
+
+    pub fn mark_job_start_deferred(&self, id: Uuid) -> Result<()> {
+        self.pool.get()?.execute(
+            "UPDATE job_runs SET message='Start deferred: verify declared secrets and job state' WHERE id=?1 AND status='planned'",
+            [id.to_string()],
+        )?;
+        Ok(())
     }
 
     pub fn mark_job_running(&self, id: Uuid, container_id: &str) -> Result<bool> {
@@ -210,10 +226,20 @@ impl StateStore {
     ) -> Result<bool> {
         anyhow::ensure!(logs.len() <= 65536, "Job logs exceed 64 KiB");
         anyhow::ensure!(expected.can_finish(outcome), "Invalid job transition");
-        Ok(self.pool.get()?.execute(
+        let mut conn = self.pool.get()?;
+        let tx = conn.transaction()?;
+        let changed = tx.execute(
             "UPDATE job_runs SET status=?3,finished_at=?4,exit_code=?5,message=?6,logs=?7 WHERE id=?1 AND status=?2",
             params![id.to_string(), expected.as_str(), outcome.as_str(), Utc::now().to_rfc3339(), exit_code, message, logs],
-        )? == 1)
+        )? == 1;
+        if changed {
+            tx.execute(
+                "DELETE FROM job_run_secrets WHERE run_id=?1",
+                [id.to_string()],
+            )?;
+        }
+        tx.commit()?;
+        Ok(changed)
     }
 }
 
@@ -227,7 +253,7 @@ mod tests {
             name: "agent".into(),
             image: format!("registry.example.com/agent@sha256:{}", "a".repeat(64)),
             command: vec!["run".into()],
-            secrets: vec!["API_TOKEN".into()],
+            secrets: vec![],
             volumes: vec![],
             limits: JobLimits {
                 memory_mb: 512,
@@ -335,7 +361,7 @@ mod tests {
         let path = dir.path().join("state.db");
         let conn = rusqlite::Connection::open(&path).unwrap();
         let migrations = crate::schema::MIGRATIONS;
-        for (index, migration) in migrations[..migrations.len() - 1].iter().enumerate() {
+        for (index, migration) in migrations[..12].iter().enumerate() {
             conn.execute_batch(migration).unwrap();
             conn.execute(
                 "INSERT INTO schema_migrations(version,applied_at) VALUES(?1,datetime('now'))",
