@@ -1,7 +1,7 @@
-# Agent jobs (0.14 development)
+# Agent jobs
 
-Kaien 0.14 is intended to run ordinary containerized agents on the
-operator's own server. A job executes a specific command and terminates;
+Kaien runs ordinary containerized agents on the operator's own server.
+A job executes a specific command and terminates;
 a persistent worker consumes queued work until stopped. The Docker
 controller, local state and operator authorization remain the existing
 Kaien installation. LangGraph and Mastra are optional workload examples.

@@ -101,7 +101,61 @@ def receipts(test, count):
     return by_id
 
 
-def qualify(test, old, new, backup, old_version, new_version):
+def agent_fixture(test, image):
+    path = Path(__file__).with_name("accept-agent-jobs.py")
+    spec = importlib.util.spec_from_file_location("agent_acceptance", path)
+    agents = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(agents)
+    fixture = agents.Fixture(Path.cwd(), test.binary, image, [], image)
+    fixture.token = test.token
+    return fixture
+
+
+def seed_agents(fixture):
+    # The 0.13 baseline predates the agent API. Seed 0.14 state before
+    # exercising the supported encrypted backup and controller restart.
+    fixture.exercise_volume()
+    value = secrets.token_hex(32)
+    fixture.secret_values.add(value)
+    fixture.api("/api/job-secrets/acceptance-volume/TEST_SECRET", {"value": value}, expected=204)
+    job = fixture.manifest(["/bin/sh", "-c", 'cat /work/fixture; printf "!"; printf %s "$TEST_SECRET" | sha256sum'])
+    job.update(name="acceptance-volume", secrets=["TEST_SECRET"], volumes=[dict(name="work", mount_path="/work", read_only=True)])
+    schedule = fixture.api("/api/job-schedules", dict(name="acceptance-upgrade", job=job,
+        cadence=dict(kind="interval", seconds=60), missed="skip", overlap="skip",
+        retry_limit=0, retry_backoff_secs=10), expected=201)
+    schedule_route = "/api/job-schedules/" + schedule["id"]
+    fixture.api(schedule_route + "/enable", {"enabled": True, "confirm": True})
+    fixture.api(schedule_route + "/enable", {"enabled": False, "confirm": True})
+    worker = fixture.api("/api/job-workers", dict(job=job, restart_limit=0,
+        restart_backoff_secs=1), expected=201)
+    worker_route = "/api/job-workers/" + worker["id"]
+    worker = fixture.api(worker_route + "/update", dict(
+        spec=dict(job=job, restart_limit=1, restart_backoff_secs=2),
+        confirm=True, expected_generation=worker["generation"]))
+    require(worker["generation"] > 1 and worker["previous_spec"] is not None,
+            "worker replacement did not establish a generation")
+    return schedule["id"], worker, job, hashlib.sha256(value.encode()).hexdigest()
+
+
+def check_agents(fixture, state):
+    sid, expected_worker, job, digest = state
+    schedule = fixture.api("/api/job-schedules/" + sid)
+    require(schedule["spec"]["job"] == job and not schedule["enabled"],
+            "schedule changed")
+    worker = fixture.api("/api/job-workers/" + expected_worker["id"])
+    require(all(worker[key] == expected_worker[key] for key in
+                ("generation", "spec", "previous_spec", "enabled")),
+            "worker generation or specification changed")
+    require(fixture.api("/api/job-secrets/acceptance-volume") == ["TEST_SECRET"], "secret missing")
+    ident = fixture.plan(job)
+    fixture.launch(ident)
+    result = fixture.terminal(ident, "succeeded")
+    require("retained" in result["logs"] and digest in result["logs"],
+            "restored volume or secret failed")
+    print("PASS agent schedule, worker generation, secret and Docker volume", flush=True)
+
+
+def qualify(test, old, new, backup, old_version, new_version, agent_image):
     repo = Path.cwd() / "repo"
     accept.command("git", "init", "--template=", "-q", "--initial-branch=main", repo)
     first = accept.revision(repo, "v1")
@@ -157,6 +211,13 @@ def qualify(test, old, new, backup, old_version, new_version):
     print("PASS verified rollback to pre-upgrade digest and all three receipts after restart",
           flush=True)
 
+    fixture = agent_fixture(test, agent_image) if agent_image else None
+    state = seed_agents(fixture) if fixture else None
+    if fixture:
+        test.stop()
+        test.start()
+        check_agents(fixture, state)
+
     if backup:
         # Exercise the verified bundle's actual installer and installed tools
         # instead of accidentally running a different checkout's scripts.
@@ -175,7 +236,11 @@ def qualify(test, old, new, backup, old_version, new_version):
         finally:
             db.close()
         require(digest == (hashlib.sha256(evidence).hexdigest(),), "missing legacy record digest")
+        if fixture:
+            check_agents(fixture, state)
         print("PASS restored TLS route, environment, receipts and indexed legacy attempt", flush=True)
+    if fixture:
+        fixture.close()
 
 
 def interrupted(*_):
@@ -186,10 +251,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("old", type=Path, help="verified previous Linux binary")
     parser.add_argument("new", type=Path, help="candidate Linux binary")
-    parser.add_argument("--old-version", default="0.12.0")
-    parser.add_argument("--new-version", default="0.13.0")
+    parser.add_argument("--old-version", default="0.13.0")
+    parser.add_argument("--new-version", default="0.14.0")
     parser.add_argument("--backup", action="store_true",
                         help="as root, use installer and backup tools from verified new bundle")
+    parser.add_argument("--agent-image", help="locally available pinned image with sh, cat, sha256sum and writable /work")
     args = parser.parse_args()
     for version in (args.old_version, args.new_version):
         if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
@@ -197,6 +263,9 @@ def main():
     preflight()
     old, new = args.old.resolve(strict=True), args.new.resolve(strict=True)
     require(old.is_file() and new.is_file() and old != new, "supply two portable binaries")
+    if args.agent_image:
+        require(re.fullmatch(r"[^\s@]+@sha256:[a-f0-9]{64}", args.agent_image), "pinned image required")
+        accept.docker("image", "inspect", args.agent_image)
     if args.backup:
         require(os.geteuid() == 0, "root required for encrypted backup drill")
         for name in ("install.sh", "kaien-backup.sh", "kaien-restore-drill.sh",
@@ -220,7 +289,7 @@ def main():
             test = accept.Harness(Path.cwd() / "kaien")
             configure(test)
             try:
-                qualify(test, old, new, args.backup, args.old_version, args.new_version)
+                qualify(test, old, new, args.backup, args.old_version, args.new_version, args.agent_image)
             finally:
                 test.cleanup()
         finally:

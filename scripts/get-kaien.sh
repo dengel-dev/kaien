@@ -59,8 +59,8 @@ main() {
         aarch64|arm64) arch=aarch64 ;;
         *) fail 'Supported Linux CPUs: x86_64, arm64' ;;
     esac
-    local root=https://github.com/dengel-dev/kaien/releases/download/v0.13.0
-    local archive="kaien-0.13.0-linux-$arch-bookworm.tar.gz"
+    local root=https://github.com/dengel-dev/kaien/releases/download/v0.14.0
+    local archive="kaien-0.14.0-linux-$arch-bookworm.tar.gz"
     local dir=/usr/local/lib/kaien cli=/usr/local/bin/kaien unit=/etc/systemd/system/kaien.service
     local config=/etc/kaien/kaien.toml
     if [[ $remove == yes ]]; then

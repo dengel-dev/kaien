@@ -2,7 +2,7 @@
 
 Notable changes to kaien. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning is [SemVer](https://semver.org/).
 
-## [0.14.0] - Unreleased
+## [0.14.0]
 
 - Add reviewed local one-shot agent jobs in the CLI and Web panel with
   immutable image and argv plans,
@@ -15,6 +15,9 @@ Notable changes to kaien. Format follows [Keep a Changelog](https://keepachangel
   container heartbeat, generation-safe replacement and rollback in the CLI and panel.
 - Include deterministic offline Python LangGraph and TypeScript Mastra
   examples with pinned framework dependencies.
+- Update release installation and distribution version references. Agent
+  integration on Debian 12 x86_64 with Docker 20.10 accounted for six of
+  six queue items through crash recovery, replacement and rollback.
 
 ## [0.13.0]
 
