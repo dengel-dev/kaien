@@ -2,7 +2,7 @@
 
 Notable changes to kaien. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning is [SemVer](https://semver.org/).
 
-## [0.13.0] - Unreleased
+## [0.13.0]
 
 - Add a repeatable Linux provider installation and teardown checklist with
   upgrade, receipt, private preview and controller restore fixtures.
@@ -11,6 +11,8 @@ Notable changes to kaien. Format follows [Keep a Changelog](https://keepachangel
 - Add an opt-in, experimental panel workflow for stateless Cloudflare
   Worker Previews, with explicit deployment review and removal. Live
   provider qualification is recorded separately in the provider guides.
+- Include AppArmor in the Linux preparation and verified install paths.
+- Update the installer and quickstart for the signed 0.13.0 archives.
 
 ## [0.12.0]
 

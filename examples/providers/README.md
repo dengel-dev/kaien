@@ -6,9 +6,9 @@ checklist](../../docs/provider-installation.md) applies to each provider.
 
 | Provider | Recipe | Status |
 | --- | --- | --- |
-| AWS EC2 | [CloudFormation](aws/) | Debian 12 private candidate qualified via EC2 API; live stack blocked by execution permissions |
+| AWS EC2 | [CloudFormation](aws/) | Debian 12 x86_64 private candidates qualified via EC2 API and CloudFormation; IAM execution permissions required |
 | Hetzner Cloud | [hcloud CLI](hetzner/) | Debian 12 x86_64 private candidate qualified via hcloud |
-| OVHcloud Public Cloud | [OpenStack CLI](ovh/) | Debian 12 private candidate qualified via OVHcloud API; OpenStack CLI path pending |
+| OVHcloud Public Cloud | [OpenStack CLI](ovh/) | Debian 12 x86_64 private candidates qualified via OVHcloud API and OpenStack CLI |
 | Scaleway Instances | [Scaleway CLI](scaleway/) | Debian 12 x86_64 private candidate qualified via the Scaleway CLI |
 | Google Cloud Compute Engine | [gcloud CLI](google/) | Debian 12 x86_64 private candidate qualified via the gcloud recipe |
 | Microsoft Azure | [Azure CLI](azure/) | Draft; live qualification pending |

@@ -38,10 +38,78 @@ The package installer and backup-tool integrity tests also passed on Linux.
 The CloudFormation validation passed, but the live stack rolled back with
 an execution-identity `ec2:DescribeVpcs` access denial before instance
 creation. The API fallback used matching instance, AMI, disk, metadata,
-network and firewall parameters. The CloudFormation execution test and the
-OVH OpenStack CLI-specific provisioning test remain open. The Azure recipe remains an offline draft. Reboot, ARM64 provider tests,
+network and firewall parameters. The subsequent CloudFormation and OVH OpenStack CLI tests are recorded
+below. The Azure recipe remains an offline draft. Reboot, ARM64 provider tests,
 external workload volume recovery and the signed public bootstrap are
 outside these measured results.
+
+## AWS CloudFormation Stockholm
+
+A separately approved test account successfully executed the exact
+CloudFormation template in `eu-north-1`. The template used an official
+Debian 12 x86_64 AMI, an existing public subnet, a `t3.medium` instance,
+an encrypted 30 GiB gp3 root volume configured for deletion on termination,
+IMDSv2 and standard burst credits. The operator's existing SSH public key
+was registered as a disposable EC2 key pair. Independent provider readback
+confirmed the direct public IPv4 address, absence of an instance profile,
+and attachment of only the dedicated security group with restricted SSH
+`/32` and public IPv4 TCP 80/443.
+
+The follow-up private 0.13 Bookworm x86_64 archive SHA-256 was
+`0ce943212960c2ef76787c9d6e71c5910d6cef91db6204db2d87e07f23e35bfd`;
+the installed controller SHA-256 was
+`4da3c133b7f3f3fc4b1378177e50d71ea065997407b6bf8832c2d1914fa08032`.
+
+| Test | Result |
+| --- | --- |
+| Exact template validation and CloudFormation stack creation | Pass, CREATE_COMPLETE |
+| Shared Linux preparation | Pass |
+| Manual candidate package installation, init and systemd | Pass |
+| Public dashboard and reviewed sample HTTPS, signed sample receipt | Pass, independent destination IP and certificate fingerprint match |
+| Repeat installation | Pass, config, serving image, live container, receipt and HTTPS preserved |
+| Manual removal | Pass, service and binary removed, configuration, controller state and sample container retained |
+| Teardown | Pass, stack DELETE_COMPLETE, VM terminated, exact root volume, interface and dedicated security group absent; temporary SSH public-key registration and DNS removed |
+
+The disposable stack occupied approximately five to ten minutes, with
+compute, storage and public IPv4 estimated under EUR 0.20; the invoice was
+not independently settled. The original account's CloudFormation execution
+denial remains a valid account-specific limitation. The full runtime, preview and upgrade suite
+was exercised on the earlier direct EC2 VM above. The CloudFormation
+follow-up exercised the template, independent provider readbacks and the
+private package and public HTTPS fixture. Signed-public bootstrap
+qualification remains pending.
+
+## OVHcloud OpenStack CLI DE1
+
+A separate test used OpenStack CLI 10.7.0 to create a disposable Debian 12
+`b3-16` VM (4 vCPU, 16 GiB and 100 GB local root disk) on `Ext-Net` with a
+new dedicated security group. IPv4 ingress was restricted to the operator's
+SSH `/32` and public HTTP/HTTPS; port security was enabled and the port had
+only the dedicated group. The existing project had no registered key pairs,
+so the operator's existing public SSH key and shared preparation script
+were provided as multipart cloud-init user data. No key pair was registered.
+
+The follow-up private 0.13 Bookworm x86_64 archive SHA-256 was
+`0ce943212960c2ef76787c9d6e71c5910d6cef91db6204db2d87e07f23e35bfd`;
+the installed controller SHA-256 was
+`4da3c133b7f3f3fc4b1378177e50d71ea065997407b6bf8832c2d1914fa08032`.
+
+| Test | Result |
+| --- | --- |
+| OpenStack CLI provisioning and shared cloud-init preparation | Pass |
+| Manual candidate package installation, init and systemd | Pass |
+| Public dashboard and reviewed sample HTTPS, signed sample receipt | Pass, independent destination IP and certificate fingerprint match |
+| Repeat installation | Pass, configuration, live container, receipt and HTTPS preserved |
+| Manual removal | Pass, service and binary removed, configuration, controller state and sample container retained |
+| Teardown | Pass, disposable VM, dedicated security group and temporary DNS removed |
+
+A temporary project-specific OpenStack user was deleted and a fresh CLI
+session was rejected with HTTP 401. The operator's existing project and
+network were retained. The VM occupied approximately four minutes; the
+observed compute rate was EUR 0.10/hour before separate charges. The full
+runtime, preview and upgrade suite was exercised on the earlier OVH API
+VM above. The CLI follow-up exercised provisioning and the package and
+public HTTPS fixture. Signed-public bootstrap qualification remains pending.
 
 ## Google Cloud Compute Engine Frankfurt
 

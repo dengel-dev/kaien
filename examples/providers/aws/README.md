@@ -5,14 +5,16 @@ storage and a dedicated security group in an existing public subnet.
 It uses an existing SSH key pair and accepts an exact Linux AMI ID. Install
 Kaien through the normal reviewed interactive installer over SSH.
 
-**Qualification status:** the template passed `ValidateTemplate` in
-`eu-north-1` and local resource-schema validation. The live test stack
-rolled back before creating an instance because its execution identity
-lacked `ec2:DescribeVpcs`. The equivalent EC2 API configuration subsequently
+**Qualification status:** the exact template passed `ValidateTemplate` in
+`eu-north-1` and local resource-schema validation. The first live test
+stack rolled back before creating an instance because its execution
+identity lacked `ec2:DescribeVpcs`. The equivalent EC2 API configuration
 passed the private 0.13 Debian 12 x86_64 runtime, public HTTPS, manual
-package repeat/removal and provider teardown checks. Consult the
+package repeat/removal and provider teardown checks. The exact
+CloudFormation stack was subsequently created successfully in a separately
+approved test account in `eu-north-1`. Consult the
 [qualification report](../qualification-013.md) for precise evidence and
-remaining stack and signed-bootstrap tests.
+remaining signed-bootstrap tests.
 
 ## Review the inputs
 

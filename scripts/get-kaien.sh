@@ -3,8 +3,8 @@
 # Bootstrap only. The operator owns upgrades and credential rotation.
 fail() { printf 'Kaien: %s\n' "$*" >&2; exit 1; }
 
-# Only the bare sample invocation needs help on 0.10.0. All other invocations
-# (including --plan, --domain and JSON automation) run the unmodified binary.
+# Only the bare sample invocation needs the interactive launcher. All other
+# invocations (including --plan, --domain and JSON automation) run the unmodified binary.
 launcher() {
     cat <<'LAUNCHER'
 #!/bin/bash
@@ -59,8 +59,8 @@ main() {
         aarch64|arm64) arch=aarch64 ;;
         *) fail 'Supported Linux CPUs: x86_64, arm64' ;;
     esac
-    local root=https://github.com/dengel-dev/kaien/releases/download/v0.10.0
-    local archive="kaien-0.10.0-linux-$arch-bookworm.tar.gz"
+    local root=https://github.com/dengel-dev/kaien/releases/download/v0.13.0
+    local archive="kaien-0.13.0-linux-$arch-bookworm.tar.gz"
     local dir=/usr/local/lib/kaien cli=/usr/local/bin/kaien unit=/etc/systemd/system/kaien.service
     local config=/etc/kaien/kaien.toml
     if [[ $remove == yes ]]; then
@@ -103,7 +103,7 @@ main() {
     fi
     if [[ ! -e $cli ]]; then
         command -v apt-get >/dev/null || fail 'Use Ubuntu 24.04 or Debian 12'
-        local packages=(ca-certificates curl gpg gpgv git)
+        local packages=(apparmor ca-certificates curl gpg gpgv git)
         command -v docker >/dev/null || packages+=(docker.io)
         export DEBIAN_FRONTEND=noninteractive
         apt-get -o Acquire::Retries=2 -o DPkg::Lock::Timeout=90 update -qq

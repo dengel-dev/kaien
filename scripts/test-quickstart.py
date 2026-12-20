@@ -37,7 +37,7 @@ class Bootstrap(unittest.TestCase):
                                 ("aarch64", "2.36", "aarch64-bookworm")):
             result = self.plan(cpu, libc)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn(f"kaien-0.10.0-linux-{name}.tar.gz", result.stdout)
+            self.assertIn(f"kaien-0.13.0-linux-{name}.tar.gz", result.stdout)
         self.assertIn("Stop Kaien", self.plan("arm64", "2.39", "--uninstall").stdout)
         self.assertEqual(self.plan("i686").returncode, 1)
         self.assertEqual(self.plan("x86_64", "2.39", "--insecure").returncode, 1)
