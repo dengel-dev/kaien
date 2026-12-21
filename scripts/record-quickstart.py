@@ -17,7 +17,7 @@ parser.add_argument("app")
 parser.add_argument("email")
 parser.add_argument("--ssh-config")
 parser.add_argument("--installer", default="https://kaien.dev/install.sh")
-parser.add_argument("--version", default="0.14.0", help="exact release the installer must report")
+parser.add_argument("--version", default="0.15.0", help="exact release the installer must report")
 parser.add_argument("--out", default="quickstart.cast")
 args = parser.parse_args()
 if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", args.version):

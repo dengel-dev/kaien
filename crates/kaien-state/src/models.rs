@@ -921,6 +921,24 @@ pub enum ServerStatus {
     Unknown,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SleepPolicy {
+    pub app: String,
+    pub idle_seconds: u64,
+    pub stateless_http: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Capacity {
+    pub host_mib: u32,
+    pub host_mcpu: u32,
+    pub app_mib: u32,
+    pub app_mcpu: u32,
+    pub monthly_cents: Option<u32>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::VolumeMount;
@@ -1139,22 +1157,4 @@ mod tests {
             "an unresolvable root must confine nothing, got {result:?}"
         );
     }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SleepPolicy {
-    pub app: String,
-    pub idle_seconds: u64,
-    pub stateless_http: bool,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Capacity {
-    pub host_mib: u32,
-    pub host_mcpu: u32,
-    pub app_mib: u32,
-    pub app_mcpu: u32,
-    pub monthly_cents: Option<u32>,
 }

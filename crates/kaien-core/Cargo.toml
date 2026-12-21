@@ -37,11 +37,11 @@ kaien-orchestrator = { path = "../kaien-orchestrator" }
 kaien-tls = { path = "../kaien-tls" }
 kaien-api = { path = "../kaien-api" }
 kaien-ui = { path = "../kaien-ui" }
-kaien-mcp = { version = "0.14.0", path = "../kaien-mcp" }
+kaien-mcp = { version = "0.15.0", path = "../kaien-mcp" }
 kaien-agent-client = { path = "../kaien-agent-client" }
 axum-server = { version = "0.8.0", features = ["tls-rustls"] }
 rustls = { workspace = true }
-kaien-config = { version = "0.14.0", path = "../kaien-config" }
+kaien-config = { version = "0.15.0", path = "../kaien-config" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 rustix = { workspace = true }

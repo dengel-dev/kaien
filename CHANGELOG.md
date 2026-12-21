@@ -2,7 +2,7 @@
 
 Notable changes to kaien. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning is [SemVer](https://semver.org/).
 
-## [0.15.0] - Unreleased
+## [0.15.0]
 
 - Add a fleet inventory in the panel and `kaien server fleet`, including
   signed agent identity, version, contact time, real Linux host metrics and
@@ -17,6 +17,9 @@ Notable changes to kaien. Format follows [Keep a Changelog](https://keepachangel
   leaves the app stopped and requires an explicit deployment.
 - Restore remote application routes on controller restart only after a fresh
   signed runtime observation matches the current successful deployment receipt.
+- Update signed release installation and distribution version references.
+  Planned maintenance and externally fenced unavailable-source stateless app
+  recovery were rehearsed on two OVH Linux hosts. See [fleet operations](docs/fleet.md).
 
 ## [0.14.0]
 

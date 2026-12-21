@@ -2,7 +2,7 @@
 
 The [interactive installer](../scripts/get-kaien.sh) and the manual procedure
 below are alternatives for a fresh systemd host. Both use the signed
-[0.14.0 release](https://github.com/dengel-dev/kaien/releases/tag/v0.14.0).
+[0.15.0 release](https://github.com/dengel-dev/kaien/releases/tag/v0.15.0).
 Use an SSH session with sudo and curl. Set up two DNS names with A records
 pointing to the host. Publish AAAA only for working IPv6. Allow public TCP
 80 and 443 through the provider firewall and host firewall.
@@ -78,8 +78,8 @@ case "$(uname -m)" in
 esac
 work=$(mktemp -d)
 cd "$work"
-root=https://github.com/dengel-dev/kaien/releases/download/v0.14.0
-archive="kaien-0.14.0-linux-$arch-bookworm.tar.gz"
+root=https://github.com/dengel-dev/kaien/releases/download/v0.15.0
+archive="kaien-0.15.0-linux-$arch-bookworm.tar.gz"
 for file in kaien-release.asc "$archive" "$archive.asc" "$archive.sha256" "$archive.sha256.asc"; do
   curl -qfsSL --proto '=https' --proto-redir '=https' -o "$file" "$root/$file"
 done
@@ -140,7 +140,9 @@ verified directory and follow [fleet setup](fleet.md).
 
 <a id="controller-backups-and-upgrading-from-0120"></a>
 
-## Controller backups and upgrading from 0.13.0
+<a id="controller-backups-and-upgrading-from-0130"></a>
+
+## Controller backups and upgrading from 0.14.0
 
 Keep the previous verified release and a separate backup of application
 volumes and managed databases. Stop the backup timer if enabled and wait
@@ -175,7 +177,11 @@ sudo sh ./install.sh --bin-dir "$dir" .
 sudo sha256sum /etc/systemd/system/kaien.service /usr/local/bin/kaien "$dir/kaien" | sudo tee "$dir/installed.sha256" >/dev/null
 ```
 
-Restart the controller, check that `kaien --version` reports 0.14.0,
+Upgrade enrolled agents using the matching release and preserve their receipt
+keys. Verify each enrolled signing key and its current state before resuming
+remote deployments.
+
+Restart the controller, check that `kaien --version` reports 0.15.0,
 and run `sudo kaien doctor --config /etc/kaien/kaien.toml`. Verify
 the live application, signed receipt and publication state before
 resuming automatic updates. Repeat the backup and restore drill on
@@ -243,7 +249,7 @@ cargo build --locked --release -p kaien-core -p kaien-agent --bins
 target/release/kaien --version
 scripts/test-install.sh
 python3 scripts/test-package-linux.py
-python3 scripts/package-linux.py --version 0.14.0 --arch x86_64 \
+python3 scripts/package-linux.py --version 0.15.0 --arch x86_64 \
   --bin-dir target/release --output dist --notices /path/to/THIRD-PARTY-NOTICES.txt \
   --v3 /path/to/qualified/kaien-trained --sign-key "$SIGNING_FINGERPRINT"
 ```

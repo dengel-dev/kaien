@@ -489,7 +489,7 @@ fn build_network_edges(nodes: &[ContainerNode], networks: &[Network]) -> Vec<Net
 
         let containers_on_network: Vec<&ContainerNode> = nodes
             .iter()
-            .filter(|n| n.networks.contains(&network_name.to_string()))
+            .filter(|n| n.networks.iter().any(|network| network == network_name))
             .collect();
 
         // Create star topology from the first container on the network

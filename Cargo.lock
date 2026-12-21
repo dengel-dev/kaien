@@ -2179,7 +2179,7 @@ dependencies = [
 
 [[package]]
 name = "kaien-agent"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -2201,7 +2201,7 @@ dependencies = [
 
 [[package]]
 name = "kaien-agent-client"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "futures-util",
@@ -2216,7 +2216,7 @@ dependencies = [
 
 [[package]]
 name = "kaien-api"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "async-stream",
@@ -2257,7 +2257,7 @@ dependencies = [
 
 [[package]]
 name = "kaien-build"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "bollard",
@@ -2281,7 +2281,7 @@ dependencies = [
 
 [[package]]
 name = "kaien-config"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "serde",
@@ -2292,7 +2292,7 @@ dependencies = [
 
 [[package]]
 name = "kaien-core"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -2332,7 +2332,7 @@ dependencies = [
 
 [[package]]
 name = "kaien-dokploy-migrator"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2351,7 +2351,7 @@ dependencies = [
 
 [[package]]
 name = "kaien-mcp"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -2376,7 +2376,7 @@ dependencies = [
 
 [[package]]
 name = "kaien-orchestrator"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -2402,7 +2402,7 @@ dependencies = [
 
 [[package]]
 name = "kaien-proxy"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -2430,7 +2430,7 @@ dependencies = [
 
 [[package]]
 name = "kaien-state"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -2457,7 +2457,7 @@ dependencies = [
 
 [[package]]
 name = "kaien-tls"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2478,7 +2478,7 @@ dependencies = [
 
 [[package]]
 name = "kaien-ui"
-version = "0.14.0"
+version = "0.15.0"
 dependencies = [
  "axum",
  "include_dir",

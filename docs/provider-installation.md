@@ -57,7 +57,7 @@ verified extracted bundles, run:
 
 ```bash
 sudo env KAIEN_TEST_DISPOSABLE=1 bash scripts/accept-provider-runtime.sh \
-  /path/to/previous/kaien 0.13.0 /path/to/candidate/kaien 0.14.0
+  /path/to/previous/kaien 0.14.0 /path/to/candidate/kaien 0.15.0
 ```
 
 The runner checks that the machine has no installed Kaien and that the
@@ -96,7 +96,7 @@ alias, two DNS names, ACME contact and expected released version:
 
 ```bash
 python3 scripts/record-quickstart.py vps panel.example.org hello.example.org \
-  ops@example.org --version 0.14.0 --out provider-run.cast
+  ops@example.org --version 0.15.0 --out provider-run.cast
 ```
 
 It requires the reviewed sample revision, exact installer version, both

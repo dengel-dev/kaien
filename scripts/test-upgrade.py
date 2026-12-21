@@ -112,8 +112,7 @@ def agent_fixture(test, image):
 
 
 def seed_agents(fixture):
-    # The 0.13 baseline predates the agent API. Seed 0.14 state before
-    # exercising the supported encrypted backup and controller restart.
+    # Exercise durable state that must survive the controller upgrade and restore.
     fixture.exercise_volume()
     value = secrets.token_hex(32)
     fixture.secret_values.add(value)
@@ -169,6 +168,10 @@ def qualify(test, old, new, backup, old_version, new_version, agent_image):
     old_id, = history
     print(f"PASS {old_version} served baseline and signed deployment", flush=True)
 
+    fixture = agent_fixture(test, agent_image) if agent_image else None
+    # Older baselines predate the job API, so seed on the new binary for those.
+    state = seed_agents(fixture) if fixture and tuple(map(int, old_version.split("."))) >= (0, 14, 0) else None
+
     test.stop()
     require(accept.containers(test.ids["app"]) == [original], "controller stop removed app")
     # A previous watcher may have left an attempt without the newer
@@ -183,6 +186,9 @@ def qualify(test, old, new, backup, old_version, new_version, agent_image):
     require(receipts(test, 1) == history, "upgrade changed baseline receipt")
     require(attempt.read_bytes() == evidence, "legacy attempt lost during upgrade")
     print(f"PASS {new_version} reused application, container, TLS route and prior receipt", flush=True)
+
+    if state is not None:
+        check_agents(fixture, state)
 
     second = accept.revision(repo, "v2")
     v2 = test.deploy(commit=second)
@@ -211,9 +217,9 @@ def qualify(test, old, new, backup, old_version, new_version, agent_image):
     print("PASS verified rollback to pre-upgrade digest and all three receipts after restart",
           flush=True)
 
-    fixture = agent_fixture(test, agent_image) if agent_image else None
-    state = seed_agents(fixture) if fixture else None
     if fixture:
+        if state is None:
+            state = seed_agents(fixture)
         test.stop()
         test.start()
         check_agents(fixture, state)
@@ -251,8 +257,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("old", type=Path, help="verified previous Linux binary")
     parser.add_argument("new", type=Path, help="candidate Linux binary")
-    parser.add_argument("--old-version", default="0.13.0")
-    parser.add_argument("--new-version", default="0.14.0")
+    parser.add_argument("--old-version", default="0.14.0")
+    parser.add_argument("--new-version", default="0.15.0")
     parser.add_argument("--backup", action="store_true",
                         help="as root, use installer and backup tools from verified new bundle")
     parser.add_argument("--agent-image", help="locally available pinned image with sh, cat, sha256sum and writable /work")
