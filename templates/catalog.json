@@ -380,6 +380,376 @@
         "evidence": "templates/evidence/managed-services-2026-12-21.md"
       },
       "version": "8.1.13"
+    },
+    {
+      "health_check": "HTTP GET / on port 8080 returns 200 and kaien-node-ready.",
+      "id": "hello-node",
+      "kind": "app",
+      "maintainer": "Kaien maintainers",
+      "permissions": {
+        "network": "bridge",
+        "secrets": [],
+        "volumes": []
+      },
+      "resources": {
+        "cpu_millis": 500,
+        "memory_mb": 128,
+        "pids": 64
+      },
+      "setup": [
+        "Follow examples/hello-node/README.md to configure the trusted Railpack and BuildKit toolchain, choose a test app name and review a deployment plan.",
+        "Approve the reviewed source build and confirm readiness, runtime version and receipt. Publish and pin the reviewed artifact digest for connected deployments."
+      ],
+      "source": {
+        "image_input": false,
+        "path": "examples/hello-node",
+        "type": "example"
+      },
+      "summary": "Minimal standard-library HTTP application from trusted local Node.js source, built with Railpack.",
+      "teardown": [
+        "Stop and delete the test app after reviewing retained state. Verify the test route is no longer served."
+      ],
+      "title": "Hello Node.js",
+      "verification": {
+        "status": "verified",
+        "tested_version": "0.16 development (95dd3947, Linux amd64)",
+        "tested_at": "2026-12-21",
+        "evidence": "templates/evidence/catalog-source-apps-2026-12-21.md"
+      },
+      "version": "22.24.0"
+    },
+    {
+      "health_check": "HTTP GET / on port 8080 returns 200 and kaien-python-ready.",
+      "id": "hello-python",
+      "kind": "app",
+      "maintainer": "Kaien maintainers",
+      "permissions": {
+        "network": "bridge",
+        "secrets": [],
+        "volumes": []
+      },
+      "resources": {
+        "cpu_millis": 500,
+        "memory_mb": 128,
+        "pids": 64
+      },
+      "setup": [
+        "Follow examples/hello-python/README.md to configure the trusted Railpack and BuildKit toolchain, choose a test app name and review a deployment plan.",
+        "Approve the reviewed source build and confirm readiness, runtime version and receipt. Publish and pin the reviewed artifact digest for connected deployments."
+      ],
+      "source": {
+        "image_input": false,
+        "path": "examples/hello-python",
+        "type": "example"
+      },
+      "summary": "Minimal standard-library HTTP application from trusted local Python source, built with Railpack.",
+      "teardown": [
+        "Stop and delete the test app after reviewing retained state. Verify the test route is no longer served."
+      ],
+      "title": "Hello Python",
+      "verification": {
+        "status": "verified",
+        "tested_version": "0.16 development (95dd3947, Linux amd64)",
+        "tested_at": "2026-12-21",
+        "evidence": "templates/evidence/catalog-source-apps-2026-12-21.md"
+      },
+      "version": "3.12.16"
+    },
+    {
+      "health_check": "Check / for preview-astro and /verified.txt for asset-astro on port 8080.",
+      "id": "vercel-astro",
+      "kind": "app",
+      "maintainer": "Kaien maintainers",
+      "permissions": {
+        "network": "bridge",
+        "secrets": [],
+        "volumes": []
+      },
+      "resources": {
+        "cpu_millis": 1000,
+        "memory_mb": 1024,
+        "pids": 256
+      },
+      "setup": [
+        "Review examples/vercel/astro/QUALIFICATION.md and analyze the app directory.",
+        "Configure an isolated private Vercel preview source and review the exact commit before confirming."
+      ],
+      "source": {
+        "image_input": false,
+        "path": "examples/vercel/astro",
+        "type": "example"
+      },
+      "summary": "Self-hosted Astro fixture for reviewing Vercel migration and private preview behavior.",
+      "teardown": [
+        "Discard the private preview after checking its identity. Remove only the disposable source and local image created for the test."
+      ],
+      "title": "Astro preview",
+      "verification": {
+        "status": "verified",
+        "tested_version": "Astro 7.5.3 (0.16 development, Linux amd64 private preview)",
+        "tested_at": "2026-12-21",
+        "evidence": "templates/evidence/catalog-vercel-2026-12-21.md"
+      },
+      "version": "0.16.0"
+    },
+    {
+      "health_check": "Check / for preview-vite and /verified.txt for asset-vite on port 8080.",
+      "id": "vercel-vite",
+      "kind": "app",
+      "maintainer": "Kaien maintainers",
+      "permissions": {
+        "network": "bridge",
+        "secrets": [],
+        "volumes": []
+      },
+      "resources": {
+        "cpu_millis": 1000,
+        "memory_mb": 1024,
+        "pids": 256
+      },
+      "setup": [
+        "Review examples/vercel/monorepo/apps/web/QUALIFICATION.md and analyze the app directory.",
+        "Configure an isolated private Vercel preview source and review the exact commit before confirming."
+      ],
+      "source": {
+        "image_input": false,
+        "path": "examples/vercel/monorepo/apps/web",
+        "type": "example"
+      },
+      "summary": "Self-hosted Vite workspace app fixture for reviewing Vercel migration and private preview behavior.",
+      "teardown": [
+        "Discard the private preview after checking its identity. Remove only the disposable source and local image created for the test."
+      ],
+      "title": "Vite workspace app preview",
+      "verification": {
+        "status": "verified",
+        "tested_version": "Vite 7.3.8 (0.16 development, Linux amd64 private preview)",
+        "tested_at": "2026-12-21",
+        "evidence": "templates/evidence/catalog-vercel-2026-12-21.md"
+      },
+      "version": "0.16.0"
+    },
+    {
+      "health_check": "Check / for preview-next and /verified.txt for asset-next on port 8080.",
+      "id": "vercel-next",
+      "kind": "app",
+      "maintainer": "Kaien maintainers",
+      "permissions": {
+        "network": "bridge",
+        "secrets": [],
+        "volumes": []
+      },
+      "resources": {
+        "cpu_millis": 1000,
+        "memory_mb": 2048,
+        "pids": 256
+      },
+      "setup": [
+        "Review examples/vercel/next/QUALIFICATION.md and analyze the app directory.",
+        "Configure an isolated private Vercel preview source and review the exact commit before confirming."
+      ],
+      "source": {
+        "image_input": false,
+        "path": "examples/vercel/next",
+        "type": "example"
+      },
+      "summary": "Self-hosted Next.js fixture for reviewing Vercel migration and private preview behavior.",
+      "teardown": [
+        "Discard the private preview after checking its identity. Remove only the disposable source and local image created for the test."
+      ],
+      "title": "Next.js preview",
+      "verification": {
+        "status": "verified",
+        "tested_version": "Next.js 16.5.3 (0.16 development, Linux amd64 private preview)",
+        "tested_at": "2026-12-21",
+        "evidence": "templates/evidence/catalog-vercel-2026-12-21.md"
+      },
+      "version": "0.16.0"
+    },
+    {
+      "health_check": "GET / on port 8080 returns kaien-go-ready; /version returns go1.26.12.",
+      "id": "hello-go",
+      "kind": "app",
+      "maintainer": "Kaien maintainers",
+      "permissions": {
+        "network": "bridge",
+        "secrets": [],
+        "volumes": []
+      },
+      "resources": {
+        "cpu_millis": 250,
+        "memory_mb": 64,
+        "pids": 64
+      },
+      "setup": [
+        "Review examples/hello-go/README.md and run the offline Go tests.",
+        "Build the Dockerfile in a trusted project, review the hostname and port 8080, then confirm deployment."
+      ],
+      "source": {
+        "image_input": false,
+        "path": "examples/hello-go",
+        "type": "example"
+      },
+      "summary": "Dependency-free Go HTTP server with a scratch runtime image.",
+      "teardown": [
+        "Stop and delete the test app after reviewing retained state. Verify the app route is no longer served. Remove only the disposable local image when no longer needed."
+      ],
+      "title": "Hello Go",
+      "verification": {
+        "status": "verified",
+        "tested_version": "0.16 development (95dd3947, Linux amd64)",
+        "tested_at": "2026-12-21",
+        "evidence": "templates/evidence/catalog-source-apps-2026-12-21.md"
+      },
+      "version": "1.26.12"
+    },
+    {
+      "health_check": "Check / for preview-sveltekit and /verified.txt for asset-sveltekit on port 8080.",
+      "id": "vercel-sveltekit",
+      "kind": "app",
+      "maintainer": "Kaien maintainers",
+      "permissions": {
+        "network": "bridge",
+        "secrets": [],
+        "volumes": []
+      },
+      "resources": {
+        "cpu_millis": 1000,
+        "memory_mb": 1024,
+        "pids": 256
+      },
+      "setup": [
+        "Review examples/vercel/sveltekit/QUALIFICATION.md and analyze the app directory.",
+        "Configure an isolated private Vercel preview source and review the exact commit before confirming."
+      ],
+      "source": {
+        "image_input": false,
+        "path": "examples/vercel/sveltekit",
+        "type": "example"
+      },
+      "summary": "Self-hosted SvelteKit fixture for reviewing Vercel migration and private preview behavior.",
+      "teardown": [
+        "Discard the private preview after checking its identity. Remove only the disposable source and local image created for the test."
+      ],
+      "title": "SvelteKit preview",
+      "verification": {
+        "status": "verified",
+        "tested_version": "SvelteKit 3.5.3 (0.16 development, Linux amd64 private preview)",
+        "tested_at": "2026-12-21",
+        "evidence": "templates/evidence/catalog-vercel-2026-12-21.md"
+      },
+      "version": "0.16.0"
+    },
+    {
+      "health_check": "Check successful job output reports the exact observed digest and matches=true for the fixture.",
+      "id": "artifact-check",
+      "kind": "job",
+      "maintainer": "Kaien maintainers",
+      "permissions": {
+        "network": "none",
+        "secrets": [],
+        "volumes": []
+      },
+      "resources": {
+        "cpu_millis": 500,
+        "memory_mb": 128,
+        "pids": 64
+      },
+      "setup": [
+        "Build and publish the reviewed image from examples/agent-jobs/artifact-check. Replace the image placeholder in a copy of job.json.",
+        "Review the bounded synthetic input and runtime limits, then plan and approve the job."
+      ],
+      "source": {
+        "image_input": true,
+        "path": "examples/agent-jobs/artifact-check",
+        "type": "example"
+      },
+      "summary": "Compare inline synthetic artifact content against a reviewed SHA-256 digest.",
+      "teardown": [
+        "Stop any active test run and remove only disposable images or explicitly created test schedules."
+      ],
+      "title": "Artifact checksum check",
+      "verification": {
+        "status": "verified",
+        "tested_version": "0.16 development (95dd3947, Linux amd64)",
+        "tested_at": "2026-12-21",
+        "evidence": "templates/evidence/catalog-jobs-2026-12-21.md"
+      },
+      "version": "0.16.0"
+    },
+    {
+      "health_check": "Check successful job output reports total=3 and one succeeded, one failed and one pending run.",
+      "id": "run-digest",
+      "kind": "job",
+      "maintainer": "Kaien maintainers",
+      "permissions": {
+        "network": "none",
+        "secrets": [],
+        "volumes": []
+      },
+      "resources": {
+        "cpu_millis": 500,
+        "memory_mb": 128,
+        "pids": 64
+      },
+      "setup": [
+        "Build and publish the reviewed image from examples/agent-jobs/run-digest. Replace the image placeholder in a copy of job.json.",
+        "Review the bounded synthetic input and runtime limits, then plan and approve the job."
+      ],
+      "source": {
+        "image_input": true,
+        "path": "examples/agent-jobs/run-digest",
+        "type": "example"
+      },
+      "summary": "Aggregate a bounded list of synthetic agent run outcomes into deterministic status counts.",
+      "teardown": [
+        "Stop any active test run and remove only disposable images or explicitly created test schedules."
+      ],
+      "title": "Agent run digest",
+      "verification": {
+        "status": "verified",
+        "tested_version": "0.16 development (95dd3947, Linux amd64)",
+        "tested_at": "2026-12-21",
+        "evidence": "templates/evidence/catalog-jobs-2026-12-21.md"
+      },
+      "version": "0.16.0"
+    },
+    {
+      "health_check": "Check successful job output reports allowed=false and lists publish as the denied action for the fixture.",
+      "id": "plan-audit",
+      "kind": "job",
+      "maintainer": "Kaien maintainers",
+      "permissions": {
+        "network": "none",
+        "secrets": [],
+        "volumes": []
+      },
+      "resources": {
+        "cpu_millis": 500,
+        "memory_mb": 128,
+        "pids": 64
+      },
+      "setup": [
+        "Build and publish the reviewed image from examples/agent-jobs/plan-audit. Replace the image placeholder in a copy of job.json.",
+        "Review the bounded synthetic input and runtime limits, then plan and approve the job."
+      ],
+      "source": {
+        "image_input": true,
+        "path": "examples/agent-jobs/plan-audit",
+        "type": "example"
+      },
+      "summary": "Check proposed action identifiers against a caller-supplied action allowlist and emit a deterministic audit result.",
+      "teardown": [
+        "Stop any active test run and remove only disposable images or explicitly created test schedules."
+      ],
+      "title": "Agent plan audit",
+      "verification": {
+        "status": "verified",
+        "tested_version": "0.16 development (95dd3947, Linux amd64)",
+        "tested_at": "2026-12-21",
+        "evidence": "templates/evidence/catalog-jobs-2026-12-21.md"
+      },
+      "version": "0.16.0"
     }
   ]
 }

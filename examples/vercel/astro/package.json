@@ -6,6 +6,6 @@
     "build": "astro build"
   },
   "dependencies": {
-    "astro": "6.4.8"
+    "astro": "7.5.3"
   }
 }

@@ -41,21 +41,24 @@ python3 scripts/test-vercel.py target/debug/kaien --native
 
 The optional run downloads dependencies and executes the included examples in
 temporary directories. It needs no provider credentials. Use only these reviewed
-examples on an isolated development machine. Direct dependencies are pinned.
-Transitive packages are resolved by npm during installation.
+examples on an isolated development machine. Direct dependencies are pinned. Catalog fixtures have package-lock.json and
+use npm ci. The Nuxt compatibility fixture resolves its transitive packages
+at installation and awaits a compatible upstream fix for a high-severity
+tar advisory in its build dependency chain before catalog qualification.
 
 | Directory | Pinned example | Verified behavior |
 | --- | --- | --- |
 | next | Next.js 16.5.3 | Server-rendered page, runtime GREETING, /hello/kaien and public asset |
-| sveltekit | SvelteKit 2.70.4, adapter-node 5.5.8, Vite 7.3.8 | Node server, page and static asset |
-| astro | Astro 6.4.8 | Static page and public asset |
+| sveltekit | SvelteKit 3.5.3, adapter-node 6.0.7, Vite 8.3.7 | Node server, page and static asset |
+| astro | Astro 7.5.3 | Static page and public asset |
 | monorepo/apps/web | Vite 7.3.8 | Selected workspace app and public asset |
 | nuxt | Nuxt 4.7.1 | Nitro server, page and public asset |
 | unsupported | Cron and @vercel/blob | Analyzer blocks the plan. No build. |
 
 These are fixture versions, not a guarantee for every version or plugin.
-The Docker acceptance run checks the five examples on Linux with Node 24.15.0
-and their included Dockerfiles. The Next.js example was also checked with
+The Docker acceptance runner supports all five examples with their included
+Dockerfiles. The catalog qualification selects the four locked examples and
+checks the pinned Node base image; use --only to select individual aliases. The Next.js example was also checked with
 Railpack after removing its Dockerfile. Both paths test Kaien's private
 authenticated preview, including the example redirect, rewrite and header.
 Other Railpack combinations, custom adapters and application-specific

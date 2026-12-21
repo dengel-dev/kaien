@@ -1,0 +1,29 @@
+{
+  "cadence": {
+    "kind": "interval",
+    "seconds": 3600
+  },
+  "job": {
+    "command": [
+      "/usr/local/bin/python",
+      "/app/main.py",
+      "{\"runs\":[{\"id\":\"run-1\",\"status\":\"succeeded\"},{\"id\":\"run-2\",\"status\":\"failed\"},{\"id\":\"run-3\",\"status\":\"pending\"}]}"
+    ],
+    "image": "REPLACE_WITH_REGISTRY_IMAGE@sha256:REPLACE_WITH_64_HEX_DIGEST",
+    "limits": {
+      "cpu_millis": 500,
+      "memory_mb": 128,
+      "pids": 64
+    },
+    "name": "run-digest-example",
+    "network": "none",
+    "secrets": [],
+    "timeout_secs": 30,
+    "volumes": []
+  },
+  "missed": "skip",
+  "name": "synthetic-run-digest",
+  "overlap": "skip",
+  "retry_backoff_secs": 60,
+  "retry_limit": 0
+}

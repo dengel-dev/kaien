@@ -4,6 +4,7 @@
 	type Kind = 'app' | 'job' | 'worker' | 'service';
 	let filter = $state<'all' | Kind>('all');
 	let entries = $derived(catalog.templates.filter(t => filter === 'all' || t.kind === filter));
+	let verifiedCount = $derived(entries.filter(t => t.verification.status === 'verified').length);
 </script>
 
 <svelte:head><title>Templates — Kaien</title></svelte:head>
@@ -24,7 +25,7 @@
 			<option value="worker">Workers</option>
 			<option value="service">Services</option>
 		</select>
-		<span aria-live="polite">{entries.length} {entries.length === 1 ? 'template' : 'templates'}</span>
+		<span aria-live="polite">{entries.length} {entries.length === 1 ? 'template' : 'templates'} · {verifiedCount} verified</span>
 	</div>
 	<div class="catalog">
 		{#if entries.length === 0}<p class="muted">No templates match this workload type.</p>{/if}

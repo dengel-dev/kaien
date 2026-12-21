@@ -19,18 +19,43 @@ plan with `kaien jobs validate ./job.json` and
 For the queue worker, follow its README and the
 [worker guide](agent-jobs.md) to prepare and review the worker manifest.
 
+## Application examples
+
+The minimal [Node.js](../examples/hello-node/README.md) and
+[Python](../examples/hello-python/README.md) apps use Railpack. The
+[Go](../examples/hello-go/README.md) app builds from a pinned Dockerfile.
+Use the normal reviewed source deployment and signed-receipt workflow.
+
+The [Vercel migration examples](../examples/vercel/README.md) use the
+private preview workflow for Astro, Next.js, Vite and SvelteKit. They
+qualify the documented migration behavior and preview teardown. Nuxt
+catalog qualification awaits a compatible upstream dependency security fix.
+
+The [artifact checksum](../examples/agent-jobs/artifact-check/README.md),
+[run digest](../examples/agent-jobs/run-digest/README.md) and
+[plan audit](../examples/agent-jobs/plan-audit/README.md) examples provide
+bounded, network-free jobs. The run digest also includes a reviewed interval
+schedule.
+
 ## Contributing
 
-1. Add a unique slug and explicit version. Link an existing example directory
-   under examples/ or provide a fully qualified OCI image pinned by digest.
+1. Copy a matching entry from templates/catalog.json, then set a unique slug,
+   exact version and maintainer. Link an existing example directory under
+   examples/ or provide a fully qualified OCI image pinned by digest.
+   When the example requires a separately built and published reviewed image
+   digest (such as a job or worker), set source.image_input to true. Use false
+   for examples deployed directly from local source or managed-service recipes.
    Score app images use repository@sha256:digest. Record the version separately.
 2. Record resource limits and the minimum network, secret names and volume
    names required. Never include secret values. Explain setup, teardown and
    the observable health check in plain text.
 3. Run `python3 scripts/validate-templates.py` from the repository root.
+   For a temporary catalog copy, pass `--catalog /tmp/test-catalog.json`.
+   Run `make check-templates` before submitting the actual catalog change.
    Review the diff and submit it for review. Catalog metadata is descriptive
    and must never be executed as commands.
-4. Leave verification as candidate with null evidence fields until a
+4. Set verification.status to candidate and clear tested_at, tested_version
+   and evidence to null until a
    clean-host test qualifies the exact version. Record the tested version,
    UTC date and evidence reference when changing status to verified.
    Qualification should cover the documented setup, observable result,

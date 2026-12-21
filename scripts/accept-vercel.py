@@ -41,6 +41,8 @@ key = "{certs / 'default.key'}"
         for path in sorted(origin.rglob("expected.json")):
             expected = json.loads(path.read_text())
             alias = path.parent.name
+            if self.only and alias not in self.only:
+                continue
             if (railpack_next or browser_dir or self.tui_next) and alias != "next":
                 continue
             repo = self.path / ("source-" + alias)
@@ -65,6 +67,8 @@ vercel = true
 preview_env_file = "{env_path}"
 '''
             examples.append((alias, sha, expected))
+        if self.only:
+            require(set(self.only) == {alias for alias, _, _ in examples}, "Selected fixture missing")
         self.config.write_text(text)
         self.start()
         login = urllib.request.Request(self.base + "/api/auth/login",
@@ -120,6 +124,10 @@ preview_env_file = "{env_path}"
             pid = item["id"]
             self.ids.add(pid)
             require(item["status"] == "ready" and item["commit"] == sha, f"Preview unavailable: {alias}")
+            container = "kaien-preview-" + pid + "-web"
+            info = json.loads(run("docker", "inspect", container))[0]
+            require(info["Image"] == item["image_digest"] and not info["HostConfig"]["PortBindings"],
+                    "Wrong preview image or exposed port")
             replay = self.api(action="migration_create",source=alias,expected_commit=sha,plan_hash=plan["plan_hash"],confirm=True)
             require(replay["id"] == pid, "Replayed migration built a second container")
             self.api(action="request",id=pid,expected=400)
@@ -150,7 +158,8 @@ preview_env_file = "{env_path}"
                 require(r.status==200 and expected["native"]["/"][1] in r.read().decode(),"Wrong migration rewrite")
             self.api(action="destroy",id=pid,confirm=True)
             with get("/",cookie) as r:require(r.status==404,"Discarded preview still accessible")
-            print("PASS migrated",alias,sha,flush=True)
+            wait_for(lambda: not run("docker", "ps", "-aq", "--filter", "name=^/" + container + "$"), 60)
+            print("PASS migrated", alias, sha, item["image_digest"], flush=True)
 
 
     def tui_migration(self, alias, sha):
@@ -216,6 +225,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("--railpack-next", action="store_true")
+    parser.add_argument("--only", choices=["astro", "next", "nuxt", "sveltekit", "web", "unsupported"],
+                        action="append", help="Run selected example aliases only")
     operator = parser.add_mutually_exclusive_group()
     operator.add_argument("--tui-next", action="store_true", help="Exercise Next migration through tmux")
     operator.add_argument("--browser-dir", type=Path, help="Private browser handoff directory on this host")
@@ -223,6 +234,7 @@ if __name__ == "__main__":
     os.umask(0o077)
     with tempfile.TemporaryDirectory() as tmp:
         f=MigrationFixture(Path(tmp),args.binary.resolve())
+        f.only = args.only
         f.railpack_next = args.railpack_next
         f.tui_next = args.tui_next
         f.browser_dir = args.browser_dir

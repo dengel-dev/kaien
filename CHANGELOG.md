@@ -9,6 +9,9 @@ Notable changes to kaien. Format follows [Keep a Changelog](https://keepachangel
   and verified states. Browse and filter the catalog in the Web panel.
 - Add qualified Nginx, Apache, Caddy, Traefik Whoami, LangGraph, Mastra, queue
   worker, PostgreSQL, Valkey and customer-operated SurrealDB templates.
+- Expand the verified catalog to twenty entries with Node.js, Python and Go
+  source apps, Astro, Vite, Next.js and SvelteKit private previews, and three
+  network-free agent jobs. Show the verified count when browsing templates.
 - Attach private service networks before container startup for compatibility
   with older Docker engines and remove incomplete containers if attachment fails.
 - Include a read-only deployment status example that reports the exact observed

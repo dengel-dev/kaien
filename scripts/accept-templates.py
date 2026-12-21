@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise pinned Score templates and the status receiver on disposable Linux."""
+"""Exercise pinned Score and local source templates on disposable Linux."""
 import argparse
 import base64
 import importlib.util
@@ -42,9 +42,14 @@ def main():
                         help="Only check the actual public publication and receiver")
     parser.add_argument("--extra-apps", action="store_true", help=(
         "Only qualify the catalog's pinned httpd, caddy and whoami app candidates."))
+    parser.add_argument("--hello-apps", action="store_true", help=(
+        "Only qualify the catalog's Node, Python and Go source app candidates."))
     args = parser.parse_args()
-    if args.extra_apps and (args.publication_repository or args.publication_only):
-        parser.error("--extra-apps must run separately from publication testing")
+    if args.extra_apps and args.hello_apps:
+        parser.error("--hello-apps must run separately from --extra-apps")
+    source_only = args.extra_apps or args.hello_apps
+    if source_only and (args.publication_repository or args.publication_only):
+        parser.error("app qualification modes must run separately from publication testing")
     if args.publication_only and not args.publication_repository:
         parser.error("--publication-only requires --publication-repository")
     if not args.publication_repository and (args.publication_subdirectory != "."
@@ -77,6 +82,8 @@ def main():
     nginx = catalog["nginx"]["source"]["image"]
     if args.extra_apps:
         names = ("httpd", "caddy", "whoami")
+    elif args.hello_apps:
+        names = ("hello-node", "hello-python", "hello-go")
     elif args.publication_only:
         names = ("git",)
     else:
@@ -108,7 +115,7 @@ http_port = 18080
 https_port = 18443
 admin_port = 13900
 ''')
-            if not args.extra_apps:
+            if not source_only:
                 if args.publication_repository:
                     repository = args.publication_repository
                     require(repository.startswith("https://git.dengel.dev/")
@@ -139,12 +146,30 @@ admin_port = 13900
                     return json.loads(command(binary, *parts, "--config", str(config.resolve())))
                 return json.loads(command(binary, *parts))
 
-            def deploy(*parts):
+            def deploy(*parts, timeout=600):
                 result = json.loads(command(binary, "deploy", *parts, "--yes",
                                             "--view", "developer", "--config",
-                                            str(config.resolve()), timeout=600))
+                                            str(config.resolve()), timeout=timeout))
                 require(result.get("verified") is True, "deployment receipt not verified")
                 return result
+
+            def verify_app(name, domain, result, markers):
+                app = read("apps", "status", name)
+                harness.ids[name] = app["id"]
+                deployment_id = result["deployment_id"]
+                receipt = next(item for item in read("apps", "receipts", name)
+                               if item["id"] == deployment_id)
+                container, = linux.containers(app["id"])
+                actual_image = docker("inspect", "-f", "{{.Image}}", container)
+                require(receipt["image_digest"] == actual_image, "receipt/runtime image differs")
+                require(app["status"]["health"] == "Healthy", name + " not healthy")
+                proof = read("apps", "verify-receipt", name, deployment_id)
+                require(proof["verified"] is True and proof["receipt_id"] == deployment_id,
+                        "receipt signature or identity mismatch")
+                response = linux.serving(domain)
+                require(all(marker in response for marker in markers),
+                        "expected " + name + " response markers absent on HTTPS")
+                return deployment_id, actual_image, container
 
             def score_app(template, name, markers):
                 image = catalog[template]["source"]["image"]
@@ -168,24 +193,61 @@ service:
                 domain = name + ".test"
                 result = deploy("--score-file", str(score), "--name", name,
                                 "--domain", domain)
-                app = read("apps", "status", name)
-                harness.ids[name] = app["id"]
-                deployment_id = result["deployment_id"]
-                receipt = next(item for item in read("apps", "receipts", name)
-                               if item["id"] == deployment_id)
-                container, = linux.containers(app["id"])
-                actual_image = docker("inspect", "-f", "{{.Image}}", container)
-                require(receipt["image_digest"] == actual_image, "receipt/runtime image differs")
-                require(app["status"]["health"] == "Healthy", name + " not healthy")
-                proof = read("apps", "verify-receipt", name, deployment_id)
-                require(proof["verified"] is True and proof["receipt_id"] == deployment_id,
-                        "receipt signature or identity mismatch")
-                response = linux.serving(domain)
-                require(all(marker in response for marker in markers),
-                        "expected " + name + " response markers absent on HTTPS")
+                deployment_id, actual_image, _ = verify_app(name, domain, result, markers)
                 print(json.dumps({"test": template + "_score", "result": "pass", "source": image,
                                   "deployment_id": deployment_id,
                                   "image_digest": actual_image}), flush=True)
+
+            if args.hello_apps:
+                command(binary, "doctor", "--builder", "railpack")
+                for name, runtime, marker in (
+                    ("hello-node", "node", "kaien-node-ready"),
+                    ("hello-python", "python", "kaien-python-ready"),
+                    ("hello-go", "go", "kaien-go-ready"),
+                ):
+                    template = catalog[name]
+                    source = template["source"]
+                    require(source["type"] == "example" and not source["image_input"],
+                            "expected a local source example")
+                    project = (ROOT / source["path"]).resolve(strict=True)
+                    require(project == ROOT / "examples" / name,
+                            "unexpected source directory")
+                    domain = name + ".test"
+                    builder = "dockerfile" if runtime == "go" else "railpack"
+                    result = deploy(str(project), "--builder", builder,
+                                    "--name", name, "--domain", domain, "--port", "8080",
+                                    "--health-path", "/", timeout=2400)
+                    deployment_id, actual_image, container = verify_app(
+                        name, domain, result, (marker,))
+                    require(linux.serving(domain) == marker, "unexpected response body")
+                    if runtime == "go":
+                        actual_version = command("curl", "--silent", "--show-error", "--fail",
+                            "--resolve", f"{domain}:18443:127.0.0.1",
+                            "--cacert", "data/certs/default.crt", f"https://{domain}:18443/version")
+                        expected = "go" + template["version"]
+                    else:
+                        version_args = ("--version",) if runtime == "node" else (
+                            "-c", "import platform; print(platform.python_version())")
+                        expected = ("v" if runtime == "node" else "") + template["version"]
+                        actual_version = docker("exec", container, runtime, *version_args)
+                    require(actual_version == expected, "runtime version differs from catalog")
+                    command(binary, "apps", "stop", name)
+                    require(not linux.containers(harness.ids[name]), "app containers remain after stop")
+                    command(binary, "apps", "delete", name, "--yes")
+                    require(not any(app["name"] == name for app in harness.cli("list")),
+                            "app registration remains after delete")
+                    response_status = command(
+                        "curl", "--silent", "--noproxy", "*", "--max-time", "3",
+                        "--resolve", f"{domain}:18443:127.0.0.1",
+                        "--cacert", "data/certs/default.crt", "--output", "/dev/null",
+                        "--write-out", "%{http_code}", f"https://{domain}:18443/")
+                    require(response_status == "502",
+                            "deleted app did not return Linux proxy's no-route status: " + response_status)
+                    print(json.dumps({"test": name + "_" + builder, "result": "pass",
+                                      "runtime_version": actual_version,
+                                      "deployment_id": deployment_id,
+                                      "image_digest": actual_image, "teardown": "pass"}), flush=True)
+                return
 
             if args.extra_apps:
                 score_app("httpd", "httpd", ("It works!",))

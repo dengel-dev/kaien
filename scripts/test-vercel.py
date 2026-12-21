@@ -22,7 +22,8 @@ def verify_native(source, expected):
         env = dict(os.environ, HOST="127.0.0.1", NITRO_HOST="127.0.0.1",
                    NEXT_TELEMETRY_DISABLED="1", NUXT_TELEMETRY_DISABLED="1",
                    ASTRO_TELEMETRY_DISABLED="1", **expected.get("preview_env", {}))
-        subprocess.run(["npm", "install", "--no-audit", "--no-fund", "--ignore-scripts"],
+        install = "ci" if (app / "package-lock.json").is_file() else "install"
+        subprocess.run(["npm", install, "--no-audit", "--no-fund", "--ignore-scripts"],
                            check=True, cwd=app, env=env)
         subprocess.run(["npm", "run", "build"], check=True, cwd=app, env=env)
         with socket.socket() as sock:
