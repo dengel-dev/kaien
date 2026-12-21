@@ -176,6 +176,77 @@ not measure actual allocation. Unbounded apps are counted separately. Local
 jobs, schedules and workers are counted from controller state. Remote job
 execution is a separate follow-up.
 
+## Planned maintenance and deliberate recovery
+
+Maintenance prevents new app registrations and deployment attempts on an
+explicit enrolled server. Existing applications keep serving until stopped,
+and an already running deployment can finish. Review the fleet and wait for
+any builds or deploys to settle before draining.
+
+```bash
+kaien server fleet
+kaien server maintenance frankfurt-1 --enabled true --yes
+kaien apps status demo
+kaien apps receipts demo
+```
+
+To recover an existing app, select a different verified enrolled agent. This
+operation supports a single-replica image app with no host volumes or managed
+service bindings. Verify the app's external data ownership and any required
+backup or restore independently. A recovered image alone does not restore data.
+
+For planned maintenance, stop the app explicitly and confirm all its former
+containers have been removed from the source. Check for older orphaned
+containers on the host using the exact app UUID and Kaien labels. For an
+unavailable host, power it off or otherwise externally fence it against running
+the workload or writing to its external services. Loss of contact alone is
+insufficient. Record the source identity, actual fencing action and evidence.
+Keep the source fenced when it returns until its runtime state is reconciled.
+
+```bash
+kaien apps stop demo                 # when the source is reachable
+kaien apps recover-plan demo frankfurt-2
+```
+
+The review shows the source and destination UUIDs and pinned signing keys,
+application domain, current signed deployment receipt, and exact Docker image ID.
+Compare the review with the known serving release. Ensure the reviewed image ID
+is available on the destination Docker host before applying. Pull an immutable
+registry reference or transfer a retained image with `docker save` and
+`docker load`, then compare the destination `docker image inspect` ID to the
+reviewed digest. A mutable tag or a different platform image is insufficient.
+
+```bash
+kaien apps recover-apply demo PLAN_ID --fence-evidence 'Reviewed source shutdown or container-removal evidence' --yes
+kaien apps status demo
+kaien apps deploy demo
+kaien apps receipts demo
+kaien apps verify-receipt demo NEW_RECEIPT_ID
+```
+
+Apply challenges the destination agent with a fresh signed nonce. A reachable
+source agent must also sign that no managed containers for the exact app remain.
+If the source cannot be reached, the recovery record explicitly records the
+operator's external fencing assertion. A stale plan, changed pin or application
+configuration, or an active remaining container blocks recovery.
+
+A successful apply durably records the review and fencing evidence, changes the
+explicit target to the selected host, removes the old route, and leaves the app
+stopped with automatic updates disabled. Repeating the same applied plan does
+not move or stop the app again. Submit a separate manual deployment from the
+reviewed image, confirm its destination receipt and HTTPS route, and verify any
+external data and write ownership. If startup fails, investigate on the chosen
+host. To return to the original host, perform a new reviewed recovery in the
+opposite direction after verifying and fencing the current owner. Never restore
+an old writer while the replacement can still write.
+
+```bash
+kaien server maintenance frankfurt-1 --enabled false --yes
+```
+
+Disable maintenance when the operator has reconciled the host and it is ready
+for new deployments. No app is moved back automatically.
+
 ## Scope
 
 The agent will only stop, remove, or stream logs from containers labelled `kaien.managed=true`. Treat the token as highly privileged. It can start containers and access managed logs.
@@ -186,4 +257,4 @@ The agent will only stop, remove, or stream logs from containers labelled `kaien
 
 Remote deploys use bridge networking with a Docker-assigned port on the configured private address. The agent does not apply host bind mounts or provision services on behalf of the controller.
 
-The control node routes public traffic to the remote host's address. If the control node is down, existing containers keep running but nothing routes to them.
+The control node routes public traffic to the remote host's address. If the control node is down, existing containers keep running but nothing routes to them. On restart or `kaien routes reload`, the controller restores remote routes only after the pinned agent signs a fresh observation matching the current successful receipt, image, container and published port, and the listener is reachable. Both sides must support this observation.

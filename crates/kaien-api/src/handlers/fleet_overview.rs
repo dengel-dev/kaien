@@ -68,6 +68,7 @@ pub struct FleetHost {
     hostname: Option<String>,
     agent_url: Option<String>,
     local: bool,
+    maintenance: bool,
     status: ServerStatus,
     identity: FleetIdentity,
     version: Option<String>,
@@ -158,6 +159,7 @@ fn empty_remote(server: kaien_state::models::Server, counts: AppCounts) -> Fleet
         hostname: Some(server.hostname),
         agent_url: Some(server.agent_url),
         local: false,
+        maintenance: false,
         status: server.status,
         identity: FleetIdentity::Unavailable,
         version: None,
@@ -212,6 +214,7 @@ fn build_overview(state: &AppState, now: DateTime<Utc>) -> anyhow::Result<FleetO
         hostname: None,
         agent_url: None,
         local: true,
+        maintenance: false,
         status: ServerStatus::Online { latency_ms: 0 },
         identity: FleetIdentity::Local,
         version: Some(env!("CARGO_PKG_VERSION").into()),
@@ -250,6 +253,7 @@ fn build_overview(state: &AppState, now: DateTime<Utc>) -> anyhow::Result<FleetO
             > 1
             || pin.is_some_and(|key| key_counts.get(key).copied().unwrap_or(0) > 1);
         let mut host = empty_remote(server, counts.remove(&Some(id)).unwrap_or_default());
+        host.maintenance = state.db.server_in_maintenance(id)?;
         host.observe(state.db.get_fleet_status(&host.id)?, pin, ambiguous, now);
         hosts.push(host);
     }

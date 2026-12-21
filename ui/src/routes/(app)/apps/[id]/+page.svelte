@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import Recovery from './Recovery.svelte';
 	import ViewSwitch from '#lib/components/ViewSwitch.svelte';
 	import { controllerDefault, developer } from '#lib/deploymentView.ts';
 	import { priorSource, projectAddress, providers, sameAutomaticSource, updatePolicy, type Source } from '../new/project.ts';
@@ -67,6 +68,11 @@
 		} finally {
 			deploying = false;
 		}
+	}
+
+	async function refreshApp() {
+		try { app = await api.get(`/api/apps/${id}`, lifetime.signal); }
+		catch (cause) { if (!lifetime.signal.aborted) error = String(cause); }
 	}
 
 	async function stop() {
@@ -185,6 +191,10 @@
 				<div class="info-value" style="font-size:13px">{formatDate(app.last_deployed_at)}</div>
 			</div>
 		</div>
+
+		{#if app.server_id && app.source?.type === 'Image' && Array.isArray(app.volumes) && app.volumes.length === 0}
+			<Recovery appId={app.id} sourceId={app.server_id} onApplied={refreshApp} />
+		{/if}
 
 		{#if previous}
 			<div class="detail-card card">

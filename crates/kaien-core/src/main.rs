@@ -261,6 +261,17 @@ enum AppsCommand {
     Export { name: String },
     /// Rollback an app to the previous successful deployment
     Rollback { name: Option<String> },
+    /// Prepare a reviewed recovery to a different enrolled host
+    RecoverPlan { name: String, target: String },
+    /// Rebind a fenced source application without starting it
+    RecoverApply {
+        name: String,
+        plan_id: uuid::Uuid,
+        #[arg(long)]
+        fence_evidence: String,
+        #[arg(long)]
+        yes: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -298,6 +309,14 @@ enum ServerCommand {
     List,
     /// Observe local and enrolled host identities, capacity and workload counts
     Fleet,
+    /// Enable or disable new deployments to an enrolled host during maintenance
+    Maintenance {
+        name: String,
+        #[arg(long, action = clap::ArgAction::Set)]
+        enabled: bool,
+        #[arg(long)]
+        yes: bool,
+    },
     /// Add a new server
     Add { name: String, url: String },
     /// Remove a server
@@ -645,7 +664,8 @@ async fn start() -> Result<()> {
     // Restore routes for running apps. The same walk runs again on SIGHUP
     // and on `kaien routes reload`, so a routing row can be picked up
     // without a restart.
-    let restored = kaien_orchestrator::reload_routes(&db, &docker, &proxy).await?;
+    let restored =
+        kaien_orchestrator::reload_routes_with_config(&db, &docker, &proxy, &config).await?;
     info!(
         "Routes restored: {} registered, {} unresolved",
         restored.registered.len(),
@@ -867,10 +887,11 @@ async fn start() -> Result<()> {
                 };
             while hangup.recv().await.is_some() {
                 info!("SIGHUP received — reloading routes");
-                match kaien_orchestrator::reload_routes(
+                match kaien_orchestrator::reload_routes_with_config(
                     &state_for_reload.db,
                     &state_for_reload.docker,
                     &state_for_reload.proxy,
+                    &state_for_reload.config,
                 )
                 .await
                 {
@@ -1015,6 +1036,40 @@ async fn handle_apps(cmd: AppsCommand, preference: Option<View>) -> Result<()> {
                 Operator::send(api.request(Method::GET, &format!("{path}/config?redact_env=true")))
                     .await?;
             print!("{}", response.text().await?);
+        }
+        AppsCommand::RecoverPlan { name, target } => {
+            let path = app_path(&api, &name).await?;
+            let target_id = api.find("/servers", &target).await?;
+            print_json(
+                api.post(
+                    &format!("{path}/recovery/prepare"),
+                    serde_json::json!({"target_id": target_id}),
+                )
+                .await?
+                .json()
+                .await?,
+            )?;
+        }
+        AppsCommand::RecoverApply {
+            name,
+            plan_id,
+            fence_evidence,
+            yes,
+        } => {
+            anyhow::ensure!(
+                yes,
+                "Pass --yes after reviewing the plan and externally fencing the former app or host"
+            );
+            let path = app_path(&api, &name).await?;
+            print_json(
+                api.post(
+                    &format!("{path}/recovery/{plan_id}/apply"),
+                    serde_json::json!({"confirm": true, "fence_evidence": fence_evidence}),
+                )
+                .await?
+                .json()
+                .await?,
+            )?;
         }
         AppsCommand::Validate => unreachable!(),
     }
@@ -1223,6 +1278,20 @@ async fn handle_server(cmd: ServerCommand) -> Result<()> {
         }
         ServerCommand::List => print_json(api.get("/servers").await?),
         ServerCommand::Fleet => print_json(api.get("/fleet").await?),
+        ServerCommand::Maintenance { name, enabled, yes } => {
+            anyhow::ensure!(yes, "Pass --yes to confirm the maintenance change");
+            let id = api.find("/servers", &name).await?;
+            print_json(
+                api.post(
+                    &format!("/servers/{id}/maintenance"),
+                    serde_json::json!({"enabled": enabled, "confirm": true}),
+                )
+                .await?
+                .json()
+                .await?,
+            )
+        }
+
         ServerCommand::Add { name, url } => {
             let token = rpassword::prompt_password("Agent token: ")?;
             print_json(api.add_server(&name, &url, &token).await?)

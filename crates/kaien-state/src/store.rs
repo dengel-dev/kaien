@@ -152,7 +152,15 @@ impl StateStore {
     ) -> Result<()> {
         tokio::task::block_in_place(|| {
             let mut connection = self.pool.get()?;
-            let conn = connection.transaction()?;
+            let conn =
+                connection.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+            if let Some(server_id) = app.server_id {
+                let eligible: bool = conn.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM servers WHERE id=?1) AND NOT EXISTS(SELECT 1 FROM server_maintenance WHERE server_id=?1)",
+                    [server_id.to_string()], |r| r.get(0)
+                )?;
+                anyhow::ensure!(eligible, "server missing or in maintenance");
+            }
             conn.execute(
             "INSERT INTO apps (id, server_id, name, domain, source, build, port, replicas, auto_deploy, health_check, status, deploy_token, volumes, created_at, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
@@ -565,6 +573,7 @@ impl StateStore {
                     "UPDATE deployments SET is_current = 1 WHERE id = ?1",
                     params![log.id.to_string()],
                 )?;
+                self.complete_fleet_recovery(&tx, log)?;
             }
 
             tx.commit()?;
@@ -1103,6 +1112,10 @@ impl StateStore {
         if bound {
             return Ok(false);
         }
+        tx.execute(
+            "DELETE FROM fleet_recoveries WHERE applied=0 AND (source_id=?1 OR target_id=?1)",
+            [id.to_string()],
+        )?;
         let deleted = tx.execute("DELETE FROM servers WHERE id=?1", [id.to_string()])?;
         tx.execute(
             "DELETE FROM fleet_status WHERE server_id=?1",

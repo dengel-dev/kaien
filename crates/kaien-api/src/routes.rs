@@ -7,8 +7,8 @@ use axum::{
 use crate::{
     auth::auth_middleware,
     handlers::{
-        apps, architecture, cloudflare_preview, job_management, jobs, previews, projects, servers,
-        services, system,
+        apps, architecture, cloudflare_preview, job_management, jobs, maintenance, previews,
+        projects, servers, services, system,
     },
     state::AppState,
     webhooks,
@@ -63,6 +63,8 @@ pub fn admin_router(state: AppState) -> Router {
         .route("/api/apps/:id/deploy-token", get(apps::get_deploy_token))
         .route("/api/apps/:id/config", get(apps::get_app_config))
         .route("/api/apps/:id/deploy", post(apps::trigger_deploy))
+        .route("/api/apps/:id/recovery/prepare", post(maintenance::prepare_recovery))
+        .route("/api/apps/:id/recovery/:plan_id/apply", post(maintenance::apply_recovery))
         .route("/api/apps/:id/stop", post(apps::stop_app))
         .route("/api/apps/:id/restart", post(apps::restart_app))
         .route("/api/apps/:id/logs", get(apps::stream_logs))
@@ -104,6 +106,7 @@ pub fn admin_router(state: AppState) -> Router {
         )
         .route("/api/fleet", get(crate::handlers::fleet_overview::get_fleet))
         .route("/api/servers/:id/ping", post(servers::ping_server))
+        .route("/api/servers/:id/maintenance", post(maintenance::set_maintenance))
         .route("/api/servers/:id/metrics/history", get(servers::get_server_metrics))
         // ── Webhooks ───────────────────────────────────────────────────────
         .route("/webhooks/projects/:name",post(projects::queue::push::receive))

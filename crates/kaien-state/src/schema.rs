@@ -257,6 +257,21 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     // Migration 016 - persistent worker desired state and attempt identities.
     include_str!("job_workers.sql"),
     "CREATE TABLE IF NOT EXISTS fleet_status (server_id TEXT PRIMARY KEY, status TEXT NOT NULL);",
+    r#"
+    CREATE TABLE IF NOT EXISTS server_maintenance (
+        server_id TEXT PRIMARY KEY REFERENCES servers(id) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS fleet_recoveries (
+        id TEXT PRIMARY KEY,
+        app_id TEXT NOT NULL,
+        source_id TEXT NOT NULL,
+        target_id TEXT NOT NULL,
+        plan TEXT NOT NULL,
+        snapshot TEXT NOT NULL,
+        applied INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_fleet_recoveries_app ON fleet_recoveries(app_id, applied);
+    "#,
 ];
 
 /// Run all pending migrations. Idempotent — safe to call on every startup.

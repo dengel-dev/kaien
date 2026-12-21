@@ -125,6 +125,15 @@ impl StateStore {
             )?;
             ensure!(!duplicate, "duplicate agent signing key");
         }
+        let previous: Option<Option<String>> = {
+            use rusqlite::OptionalExtension;
+            tx.query_row(
+                "SELECT signing_key_id FROM servers WHERE id=?1",
+                [server_id.to_string()],
+                |r| r.get(0),
+            )
+            .optional()?
+        };
         let count = tx.execute(
             "UPDATE servers SET signing_key_id=?1 WHERE id=?2 AND
              (?1 IS NULL OR signing_key_id IS NULL OR signing_key_id=?1)",
@@ -134,6 +143,12 @@ impl StateStore {
             count == 1,
             "server not found or key changed, revoke before re-pinning"
         );
+        if previous.flatten().as_deref() != key {
+            tx.execute(
+                "DELETE FROM fleet_recoveries WHERE applied=0 AND (source_id=?1 OR target_id=?1)",
+                [server_id.to_string()],
+            )?;
+        }
         tx.commit()?;
         Ok(())
     }

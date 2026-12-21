@@ -111,6 +111,21 @@ pub(super) fn register_with_revision(
         }
     }
     if let Some(server_id) = req.server_id {
+        match state.db.server_in_maintenance(server_id) {
+            Ok(false) => (),
+            Ok(true) => {
+                return Err((
+                    StatusCode::CONFLICT,
+                    "Remote server is in maintenance".into(),
+                ))
+            }
+            Err(_) => {
+                return Err((
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Could not check server maintenance".into(),
+                ))
+            }
+        }
         if !matches!(req.source, AppSource::Image { .. }) {
             return Err((
                 StatusCode::BAD_REQUEST,
@@ -687,6 +702,15 @@ pub async fn trigger_deploy(
 }
 
 fn queue_deployment(app: App, state: AppState, trigger: DeployTrigger) -> axum::response::Response {
+    if let Some(server_id) = app.server_id {
+        match state.db.server_in_maintenance(server_id) {
+            Ok(false) => (),
+            Ok(true) => {
+                return (StatusCode::CONFLICT, "Target server is in maintenance").into_response()
+            }
+            Err(_) => return StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        }
+    }
     let deployment_id = Uuid::new_v4();
     tokio::spawn(async move {
         if let Err(error) = kaien_orchestrator::deploy::deploy_with_id(

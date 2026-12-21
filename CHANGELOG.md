@@ -11,6 +11,12 @@ Notable changes to kaien. Format follows [Keep a Changelog](https://keepachangel
   configured memory limits and local job, schedule and worker counts.
 - Reject duplicate agent URLs and signing keys and prevent removal of hosts
   with registered applications.
+- Add operator-confirmed maintenance mode for enrolled hosts and reviewed
+  recovery of single-replica image apps to a different verified host after
+  source fencing. Recovery preserves the exact image ID, records evidence,
+  leaves the app stopped and requires an explicit deployment.
+- Restore remote application routes on controller restart only after a fresh
+  signed runtime observation matches the current successful deployment receipt.
 
 ## [0.14.0]
 

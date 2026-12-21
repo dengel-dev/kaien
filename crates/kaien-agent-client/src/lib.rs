@@ -1,7 +1,38 @@
 use anyhow::{bail, Context, Result};
 use kaien_config::types::{HealthResponse, ServerMetrics};
+use kaien_state::app_fence::{AppFenceRequest, SignedAppFence};
 use kaien_state::fleet::{AgentJob, AgentResult, FleetObservationRequest, SignedFleetObservation};
 use reqwest::{Client, StatusCode};
+
+pub enum AppFenceProbe {
+    Observed(SignedAppFence),
+    Unreachable,
+}
+
+// Restrict connection failures to transport errors. TLS and other handshake
+// failures must remain errors, since they do not establish host unreachability.
+fn unreachable_transport(error: &reqwest::Error) -> bool {
+    if error.is_timeout() {
+        return true;
+    }
+    if !error.is_connect() {
+        return false;
+    }
+    let mut cause: &(dyn std::error::Error + 'static) = error;
+    while let Some(next) = cause.source() {
+        if let Some(io) = next.downcast_ref::<std::io::Error>() {
+            return matches!(
+                io.kind(),
+                std::io::ErrorKind::ConnectionRefused
+                    | std::io::ErrorKind::NetworkUnreachable
+                    | std::io::ErrorKind::HostUnreachable
+                    | std::io::ErrorKind::TimedOut
+            );
+        }
+        cause = next;
+    }
+    false
+}
 
 #[derive(Clone)]
 pub struct AgentClient {
@@ -100,6 +131,30 @@ impl AgentClient {
         }
 
         res.json::<T>().await.context("Failed to parse response")
+    }
+
+    pub async fn check_app_fence(&self, request: &AppFenceRequest) -> Result<AppFenceProbe> {
+        let response = match self
+            .client
+            .post(format!("{}/app-fence", self.url))
+            .bearer_auth(&self.token)
+            .timeout(std::time::Duration::from_secs(7))
+            .json(request)
+            .send()
+            .await
+        {
+            Ok(response) => response,
+            Err(error) if unreachable_transport(&error) => return Ok(AppFenceProbe::Unreachable),
+            Err(error) => return Err(error).context("App fence request failed"),
+        };
+        if !response.status().is_success() {
+            bail!("App fence request failed: {}", response.status());
+        }
+        let observation = response
+            .json()
+            .await
+            .context("Invalid app fence response")?;
+        Ok(AppFenceProbe::Observed(observation))
     }
 
     pub async fn check_health(&self) -> Result<HealthResponse> {

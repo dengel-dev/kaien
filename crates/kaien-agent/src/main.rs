@@ -25,6 +25,7 @@ use futures_util::StreamExt;
 use guard::{check_container_access, ContainerAccess};
 use kaien_config::types::{DeployResponse, HealthResponse, ServerMetrics};
 use kaien_state::{
+    app_fence::{AppFenceRequest, AppRuntime, SignedAppFence},
     fleet::{is_digest, AgentJob, AgentResult, FleetObservationRequest, SignedFleetObservation},
     receipts::ReceiptSigner,
 };
@@ -81,6 +82,7 @@ async fn main() -> Result<()> {
         .route("/logs/:id", get(handle_logs))
         .route("/metrics", get(handle_metrics))
         .route("/observe", post(handle_observation))
+        .route("/app-fence", post(handle_app_fence))
         .route("/health", get(handle_health))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
@@ -471,6 +473,88 @@ async fn handle_metrics(
         .as_legacy()
         .map(Json)
         .ok_or(StatusCode::SERVICE_UNAVAILABLE)
+}
+
+async fn handle_app_fence(
+    State(state): State<Arc<AppState>>,
+    Json(request): Json<AppFenceRequest>,
+) -> Result<Json<SignedAppFence>, StatusCode> {
+    let opts = bollard::query_parameters::ListContainersOptionsBuilder::default()
+        .all(true)
+        .build();
+    let containers = tokio::time::timeout(
+        std::time::Duration::from_secs(4),
+        state.docker.list_containers(Some(opts)),
+    )
+    .await
+    .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+    .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let app_id = request.app_id.to_string();
+    let matches: Vec<_> = containers
+        .iter()
+        .filter(|container| {
+            container.labels.as_ref().is_some_and(|labels| {
+                labels.get("kaien.managed").is_some_and(|v| v == "true")
+                    && labels.get("kaien.app_id").is_some_and(|v| v == &app_id)
+            })
+        })
+        .collect();
+    let count = u32::try_from(matches.len()).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let runtime = if let [container] = matches.as_slice() {
+        if let Some(id) = container.id.as_deref() {
+            tokio::time::timeout(
+                std::time::Duration::from_secs(2),
+                state.docker.inspect_container(
+                    id,
+                    None::<bollard::query_parameters::InspectContainerOptions>,
+                ),
+            )
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .and_then(|info| {
+                let labels = info.config.as_ref()?.labels.as_ref()?;
+                if labels.get("kaien.managed")? != "true"
+                    || labels.get("kaien.app_id")? != &app_id
+                    || info.id.as_deref()? != id
+                    || info.state.as_ref()?.running != Some(true)
+                {
+                    return None;
+                }
+                let port: u16 = labels.get("kaien.port")?.parse().ok()?;
+                if port == 0 {
+                    return None;
+                }
+                let digest = info.image?;
+                if !is_digest(&digest) {
+                    return None;
+                }
+                let bindings = info
+                    .network_settings?
+                    .ports?
+                    .remove(&format!("{port}/tcp"))??;
+                let mut ports = bindings
+                    .iter()
+                    .map(|b| b.host_port.as_ref()?.parse::<u16>().ok());
+                let host_port = ports.next()??;
+                if host_port == 0 || !ports.all(|p| p == Some(host_port)) {
+                    return None;
+                }
+                Some(AppRuntime {
+                    container_id: id.to_string(),
+                    image_digest: digest,
+                    host_port,
+                })
+            })
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    SignedAppFence::sign_with_runtime(&request, count, runtime, &state.signer)
+        .map(Json)
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
 }
 
 async fn handle_observation(

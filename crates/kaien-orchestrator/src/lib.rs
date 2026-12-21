@@ -7,6 +7,6 @@ pub mod sleep;
 
 pub use containers::{ensure_network, resolve_container_addr, start_containers, stop_containers};
 pub use deploy::deploy;
-pub use reload::{reload_routes, ReloadReport};
+pub use reload::{reload_routes, reload_routes_with_config, ReloadReport};
 
 pub mod services;

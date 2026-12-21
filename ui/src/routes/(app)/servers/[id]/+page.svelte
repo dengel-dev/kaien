@@ -13,6 +13,7 @@
 	let error = $state('');
 	let probe = $state('');
 	let probing = $state(false);
+	let changing = $state(false);
 	let fetching = false;
 	let id = $derived(page.params.id);
 	let host = $derived(hosts.find((item) => item.id === id));
@@ -61,6 +62,25 @@
 		return () => clearInterval(interval);
 	});
 
+	async function maintenance() {
+		if (!host || host.local || error || changing) return;
+		const target = host.id;
+		const enabled = !host.maintenance;
+		if (!confirm(`${enabled ? 'Enable' : 'Disable'} maintenance for ${host.name}?`)) return;
+		changing = true;
+		probe = '';
+		try {
+			const result = await api.post(`/api/servers/${target}/maintenance`, { enabled, confirm: true });
+			hosts = hosts.map(item => item.id === target ? { ...item, maintenance: result.maintenance } : item);
+			probe = result.maintenance ? 'Maintenance enabled' : 'Maintenance disabled';
+			await loadFleet();
+		} catch (err: any) {
+			probe = err.message || 'Maintenance change failed';
+		} finally {
+			changing = false;
+		}
+	}
+
 	async function ping() {
 		probing = true;
 		probe = '';
@@ -83,6 +103,7 @@
 		{#if host && !host.local}
 			<div class="header-actions">
 				<span role="status">{probe}</span>
+				<button class="btn btn-ghost" onclick={maintenance} disabled={changing || !!error}>{host.maintenance ? 'Disable maintenance' : 'Enable maintenance'}</button>
 				<button class="btn btn-ghost" onclick={ping} disabled={probing}>{probing ? 'Checking...' : 'Ping agent'}</button>
 			</div>
 		{/if}
@@ -97,6 +118,7 @@
 	{:else}
 		<div class="card panel">
 			<h3>Host identity</h3>
+			{#if host.maintenance && !host.local}<p>Maintenance enabled</p>{/if}
 			<p>Status: <strong>{host.status.state}</strong>{#if !host.local && host.status.latency_ms != null} · {host.status.latency_ms} ms{/if}</p>
 			<p>Identity: {host.identity} · Version: {host.version || 'Unknown'}</p>
 			<p>Hostname: {host.hostname || 'Unknown'} · {host.local ? 'Local host' : host.agent_url || 'Agent URL unknown'}</p>

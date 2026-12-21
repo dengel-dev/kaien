@@ -63,7 +63,14 @@ pub async fn routes(State(state): State<AppState>) -> impl IntoResponse {
 /// restart. See `kaien_orchestrator::reload_routes` for what it does and,
 /// just as importantly, what it refuses to do (remove anything).
 pub async fn reload_routes(State(state): State<AppState>) -> impl IntoResponse {
-    match kaien_orchestrator::reload_routes(&state.db, &state.docker, &state.proxy).await {
+    match kaien_orchestrator::reload_routes_with_config(
+        &state.db,
+        &state.docker,
+        &state.proxy,
+        &state.config,
+    )
+    .await
+    {
         Ok(report) => (StatusCode::OK, Json(report.to_json())),
         Err(e) => (
             StatusCode::INTERNAL_SERVER_ERROR,

@@ -98,7 +98,7 @@
 					{#each hosts as host (host.id)}
 						<tr>
 							<td><a href="/servers/{host.id}">{host.name}</a><small>{host.local ? 'Local' : host.hostname || host.agent_url || 'Hostname unknown'}</small></td>
-							<td><span class="badge badge-{host.status.state === 'Online' ? 'running' : 'failed'}">{host.status.state}</span>
+							<td><span class="badge badge-{host.status.state === 'Online' ? 'running' : 'failed'}">{host.status.state}</span>{#if host.maintenance && !host.local}<small>Maintenance</small>{/if}
 								{#if !host.local && host.status.latency_ms != null}<small>{host.status.latency_ms} ms</small>{/if}</td>
 							<td>{host.identity}<small>{host.version || 'Version unknown'}</small><small>Last contact: {host.last_contact_at || 'Unknown'}</small></td>
 							<td>{host.sample ? (host.sample_stale || loadError ? 'Stale' : 'Latest') : 'Unavailable'}<small>Age {age(host.sample_age_seconds)}</small></td>

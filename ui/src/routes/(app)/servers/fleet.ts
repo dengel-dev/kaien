@@ -1,5 +1,5 @@
 export type FleetHost = {
-	id: string; name: string; hostname: string | null; agent_url: string | null; local: boolean;
+	id: string; name: string; hostname: string | null; agent_url: string | null; local: boolean; maintenance: boolean;
 	status: { state: 'Online' | 'Offline' | 'Unknown'; latency_ms?: number; since?: string };
 	identity: 'local' | 'verified' | 'unpinned' | 'legacy' | 'mismatch' | 'unavailable';
 	version: string | null; key_id: string | null; last_contact_at: string | null; last_attempt_at: string | null;

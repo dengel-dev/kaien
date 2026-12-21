@@ -4,6 +4,7 @@ pub mod cloudflare_preview;
 pub mod fleet_overview;
 pub mod job_management;
 pub mod jobs;
+pub mod maintenance;
 pub mod previews;
 pub mod projects;
 pub mod servers;

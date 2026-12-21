@@ -1,10 +1,12 @@
 pub mod agents;
+pub mod app_fence;
 pub mod crypto;
 pub mod fleet;
 pub mod job_permissions;
 pub mod job_schedules;
 pub mod job_workers;
 pub mod jobs;
+pub mod maintenance;
 pub mod models;
 pub mod notify;
 pub mod project;

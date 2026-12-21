@@ -309,6 +309,29 @@ pub async fn deploy_candidate(
     let mut log = DeploymentLog::new(log_id, app.id, trigger);
     let serving = !gated || proxy.routes.read().await.contains_key(&app.domain);
     let operation = deployment_app(state, app.id, &log.trigger).and_then(|mut current| {
+        ensure!(
+            current.server_id == app.server_id,
+            "Application target changed while deployment was queued. Review and retry"
+        );
+        if let Some(server_id) = current.server_id {
+            ensure!(
+                !state.server_in_maintenance(server_id)?,
+                "Target server is in maintenance"
+            );
+            if let Some(recovery) = state.pending_fleet_recovery(current.id)? {
+                ensure!(
+                    matches!(log.trigger, DeployTrigger::Manual { .. }),
+                    "Deploy the reviewed recovery manually before enabling automation"
+                );
+                ensure!(
+                    server_id == recovery.target_id
+                        && matches!(&current.source,
+                    AppSource::Image { registry: None, image, tag }
+                        if image == &recovery.image_digest && tag.is_empty()),
+                    "Deployment no longer matches the reviewed recovery target and immutable image"
+                );
+            }
+        }
         if let Err(error) = &active {
             anyhow::bail!("{error:#}");
         }
