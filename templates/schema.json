@@ -1,0 +1,291 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Filesystem references, unique IDs, Dockerfile pins, and credential checks also require scripts/validate-templates.py.",
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "type": "integer"
+    },
+    "templates": {
+      "items": {
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "job",
+                    "worker"
+                  ]
+                },
+                "source": {
+                  "properties": {
+                    "type": {
+                      "enum": [
+                        "example"
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "source": {
+                  "properties": {
+                    "image_input": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "properties": {
+          "health_check": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "app",
+              "job",
+              "worker"
+            ]
+          },
+          "maintainer": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "permissions": {
+            "additionalProperties": false,
+            "properties": {
+              "network": {
+                "enum": [
+                  "none",
+                  "bridge"
+                ]
+              },
+              "secrets": {
+                "items": {
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_.-]*$",
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "volumes": {
+                "items": {
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_.-]*$",
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "network",
+              "secrets",
+              "volumes"
+            ],
+            "type": "object"
+          },
+          "resources": {
+            "additionalProperties": false,
+            "properties": {
+              "cpu_millis": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "memory_mb": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "pids": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "memory_mb",
+              "cpu_millis",
+              "pids"
+            ],
+            "type": "object"
+          },
+          "setup": {
+            "items": {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "source": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "image": {
+                    "pattern": "^(?:localhost|[a-z0-9]+(?:[.-][a-z0-9]+)+)(?::[0-9]+)?/[a-z0-9]+(?:[._-]+[a-z0-9]+)*(?:/[a-z0-9]+(?:[._-]+[a-z0-9]+)*)*(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?@sha256:[a-f0-9]{64}$",
+                    "type": "string"
+                  },
+                  "type": {
+                    "enum": [
+                      "image"
+                    ]
+                  }
+                },
+                "required": [
+                  "type",
+                  "image"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "image_input": {
+                    "type": "boolean"
+                  },
+                  "path": {
+                    "pattern": "^examples/[^\\\\]+$",
+                    "type": "string"
+                  },
+                  "type": {
+                    "enum": [
+                      "example"
+                    ]
+                  }
+                },
+                "required": [
+                  "type",
+                  "path",
+                  "image_input"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "summary": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "teardown": {
+            "items": {
+              "minLength": 1,
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "title": {
+            "minLength": 1,
+            "pattern": "\\S",
+            "type": "string"
+          },
+          "verification": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "evidence": {
+                    "type": "null"
+                  },
+                  "status": {
+                    "enum": [
+                      "candidate"
+                    ]
+                  },
+                  "tested_at": {
+                    "type": "null"
+                  },
+                  "tested_version": {
+                    "type": "null"
+                  }
+                },
+                "required": [
+                  "status",
+                  "tested_version",
+                  "tested_at",
+                  "evidence"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "evidence": {
+                    "minLength": 1,
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "status": {
+                    "enum": [
+                      "verified"
+                    ]
+                  },
+                  "tested_at": {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  "tested_version": {
+                    "minLength": 1,
+                    "pattern": "\\S",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "status",
+                  "tested_version",
+                  "tested_at",
+                  "evidence"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "version": {
+            "pattern": "^v?[0-9]+(?:\\.[0-9]+)*(?:[-+][A-Za-z0-9.-]+)*$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "summary",
+          "kind",
+          "maintainer",
+          "version",
+          "source",
+          "resources",
+          "permissions",
+          "health_check",
+          "setup",
+          "teardown",
+          "verification"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "templates"
+  ],
+  "title": "Kaien template catalog",
+  "type": "object"
+}

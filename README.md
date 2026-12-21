@@ -64,6 +64,12 @@ I've been using it in production since early 2026 and decided to open source it.
 
 You can use it via the web UI, CLI, TUI or MCP — or you can let your agents handle it.
 
+## Templates and integrations
+
+Browse the [template catalog](docs/templates.md) for application and agent
+examples and the [deployment status integration](examples/deployment-status/README.md).
+Catalog candidates require review and clean-host qualification before verified status.
+
 ## Status
 
 Kaien 0.15.0 adds [fleet visibility, planned maintenance and reviewed recovery](docs/fleet.md#fleet-visibility-015). Kaien distributes signed Linux x86_64 and arm64 binaries under [AGPL-3.0](LICENSE). Self-hosting works independently of Dengel. The optional [Dengel connection](docs/fleet.md) lets a registered node accept signed commands.

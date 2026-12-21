@@ -1,0 +1,154 @@
+{
+  "schema_version": 1,
+  "templates": [
+    {
+      "health_check": "Check the job exit status and expected JSON output.",
+      "id": "langgraph",
+      "kind": "job",
+      "maintainer": "Kaien maintainers",
+      "permissions": {
+        "network": "none",
+        "secrets": [],
+        "volumes": []
+      },
+      "resources": {
+        "cpu_millis": 1000,
+        "memory_mb": 512,
+        "pids": 128
+      },
+      "setup": [
+        "Build the image from examples/agent-jobs/langgraph and publish its reviewed digest. Replace the image placeholder in a copy of job.json and supply a JSON text argument.",
+        "Review resource limits and permissions before submitting."
+      ],
+      "source": {
+        "image_input": true,
+        "path": "examples/agent-jobs/langgraph",
+        "type": "example"
+      },
+      "summary": "Offline Python text classification job using LangGraph.",
+      "teardown": [
+        "Stop the run or worker if still active. Remove only resources created for this test after reviewing retained data."
+      ],
+      "title": "LangGraph classifier",
+      "verification": {
+        "evidence": null,
+        "status": "candidate",
+        "tested_at": null,
+        "tested_version": null
+      },
+      "version": "0.16.0"
+    },
+    {
+      "health_check": "Check the job exit status and expected JSON output.",
+      "id": "mastra",
+      "kind": "job",
+      "maintainer": "Kaien maintainers",
+      "permissions": {
+        "network": "none",
+        "secrets": [],
+        "volumes": []
+      },
+      "resources": {
+        "cpu_millis": 1000,
+        "memory_mb": 512,
+        "pids": 128
+      },
+      "setup": [
+        "Build the image from examples/agent-jobs/mastra and publish its reviewed digest. Replace the image placeholder in a copy of job.json and supply a JSON text argument.",
+        "Review resource limits and permissions before submitting."
+      ],
+      "source": {
+        "image_input": true,
+        "path": "examples/agent-jobs/mastra",
+        "type": "example"
+      },
+      "summary": "Offline TypeScript text classification job using Mastra.",
+      "teardown": [
+        "Stop the run or worker if still active. Remove only resources created for this test after reviewing retained data."
+      ],
+      "title": "Mastra classifier",
+      "verification": {
+        "evidence": null,
+        "status": "candidate",
+        "tested_at": null,
+        "tested_version": null
+      },
+      "version": "0.16.0"
+    },
+    {
+      "health_check": "Check container liveness and audit expected result files in the queue volume.",
+      "id": "queue-worker",
+      "kind": "worker",
+      "maintainer": "Kaien maintainers",
+      "permissions": {
+        "network": "none",
+        "secrets": [],
+        "volumes": [
+          "queue"
+        ]
+      },
+      "resources": {
+        "cpu_millis": 1000,
+        "memory_mb": 256,
+        "pids": 128
+      },
+      "setup": [
+        "Follow the example README to build and configure the worker. Publish the reviewed image and use its registry digest in the worker manifest.",
+        "Review resource limits and permissions before submitting."
+      ],
+      "source": {
+        "image_input": true,
+        "path": "examples/agent-jobs/queue-worker",
+        "type": "example"
+      },
+      "summary": "Bounded Python queue consumer example.",
+      "teardown": [
+        "Stop the run or worker if still active. Remove only resources created for this test after reviewing retained data."
+      ],
+      "title": "Queue worker",
+      "verification": {
+        "evidence": null,
+        "status": "candidate",
+        "tested_at": null,
+        "tested_version": null
+      },
+      "version": "0.16.0"
+    },
+    {
+      "health_check": "HTTP GET / on port 80 returns the default Nginx page.",
+      "id": "nginx",
+      "kind": "app",
+      "maintainer": "Kaien maintainers",
+      "permissions": {
+        "network": "bridge",
+        "secrets": [],
+        "volumes": []
+      },
+      "resources": {
+        "cpu_millis": 500,
+        "memory_mb": 128,
+        "pids": 64
+      },
+      "setup": [
+        "Choose a unique app name and an operator-controlled hostname.",
+        "Plan the pinned image on port 80 with health path /. Review the route and resource limits before confirming."
+      ],
+      "source": {
+        "image": "docker.io/library/nginx@sha256:15306c4d74667b1bc983f3683fd35331b2eceb1325c860df6905b568b3a0ebbb",
+        "type": "image"
+      },
+      "summary": "Static HTTP server using the upstream Nginx image.",
+      "teardown": [
+        "Stop the test app. Delete its registration only after confirming it contains no needed state."
+      ],
+      "title": "Nginx web server",
+      "verification": {
+        "evidence": null,
+        "status": "candidate",
+        "tested_at": null,
+        "tested_version": null
+      },
+      "version": "0.16.0"
+    }
+  ]
+}

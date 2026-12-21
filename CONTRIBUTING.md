@@ -50,6 +50,13 @@ cargo fmt --all --check
 
 CI runs all three, plus `cargo audit` and an npm audit.
 
+## Template contributions
+
+Follow the [template guide](docs/templates.md) and catalog schema. Run
+`make check-templates` to validate the catalog and run the offline tests.
+Submit candidate entries with reproducible setup and teardown instructions.
+Record independent qualification evidence before marking a template verified.
+
 ## Tests
 
 Security-relevant changes need an adversarial test — one that asserts the attack

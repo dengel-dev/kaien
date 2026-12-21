@@ -2,6 +2,15 @@
 
 Notable changes to kaien. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning is [SemVer](https://semver.org/).
 
+## [0.16.0] - Unreleased
+
+- Add a versioned application and agent template catalog with inert metadata,
+  digest and permissions validation, a contribution guide and explicit candidate
+  and verified states. Browse and filter the catalog in the Web panel.
+- Include a read-only deployment status example that reports the exact observed
+  serving revision and verifies its receipt before writing an idempotent local
+  observation.
+
 ## [0.15.0]
 
 - Add a fleet inventory in the panel and `kaien server fleet`, including
