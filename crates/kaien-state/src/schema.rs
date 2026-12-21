@@ -256,6 +256,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     include_str!("job_schedules.sql"),
     // Migration 016 - persistent worker desired state and attempt identities.
     include_str!("job_workers.sql"),
+    "CREATE TABLE IF NOT EXISTS fleet_status (server_id TEXT PRIMARY KEY, status TEXT NOT NULL);",
 ];
 
 /// Run all pending migrations. Idempotent — safe to call on every startup.

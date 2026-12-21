@@ -34,6 +34,20 @@ fn parse_dt(s: &str) -> Option<DateTime<Utc>> {
 
 use r2d2_sqlite::SqliteConnectionManager;
 
+fn canonical_agent_url(url: &str) -> Result<String> {
+    let parsed = reqwest::Url::parse(url).context("invalid agent URL")?;
+    anyhow::ensure!(
+        matches!(parsed.scheme(), "http" | "https")
+            && parsed.host_str().is_some()
+            && parsed.username().is_empty()
+            && parsed.password().is_none()
+            && parsed.query().is_none()
+            && parsed.fragment().is_none(),
+        "invalid agent URL"
+    );
+    Ok(parsed.as_str().trim_end_matches('/').to_owned())
+}
+
 /// Thread-safe SQLite state store.
 #[derive(Clone)]
 pub struct StateStore {
@@ -971,24 +985,35 @@ impl StateStore {
     // ── Servers ───────────────────────────────────────────────────────────────
 
     pub fn add_server(&self, server: &Server) -> Result<()> {
-        tokio::task::block_in_place(|| {
-            let conn = self.pool.get().unwrap();
-            conn.execute(
+        let mut conn = self.pool.get()?;
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let canonical = canonical_agent_url(&server.agent_url)?;
+        {
+            let mut stmt = tx.prepare("SELECT agent_url FROM servers")?;
+            let urls = stmt.query_map([], |r| r.get::<_, String>(0))?;
+            for url in urls {
+                let url = url?;
+                if canonical_agent_url(&url).ok().as_ref() == Some(&canonical) {
+                    anyhow::bail!("duplicate agent URL");
+                }
+            }
+        }
+        tx.execute(
             "INSERT INTO servers (id, name, hostname, agent_url, agent_token, status, last_seen, created_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![
                 server.id.to_string(),
                 server.name,
                 server.hostname,
-                server.agent_url,
+                canonical,
                 server.agent_token,
                 serde_json::to_string(&server.status)?,
                 server.last_seen.map(|d| d.to_rfc3339()),
                 server.created_at.to_rfc3339(),
             ],
         )?;
-            Ok(())
-        })
+        tx.commit()?;
+        Ok(())
     }
 
     pub fn list_servers(&self) -> Result<Vec<Server>> {
@@ -1067,33 +1092,52 @@ impl StateStore {
         })
     }
 
-    pub fn delete_server(&self, id: Uuid) -> Result<()> {
-        tokio::task::block_in_place(|| {
-            let conn = self.pool.get().unwrap();
-            // Server ID nullification is handled automatically if foreign keys handle it,
-            // but let's be explicit and update apps to remove server_id first.
-            conn.execute(
-                "UPDATE apps SET server_id = NULL WHERE server_id = ?1",
-                params![id.to_string()],
-            )?;
-            conn.execute("DELETE FROM servers WHERE id = ?1", params![id.to_string()])?;
-            Ok(())
-        })
+    pub fn delete_server(&self, id: Uuid) -> Result<bool> {
+        let mut conn = self.pool.get()?;
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let bound: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM apps WHERE server_id=?1)",
+            [id.to_string()],
+            |r| r.get(0),
+        )?;
+        if bound {
+            return Ok(false);
+        }
+        let deleted = tx.execute("DELETE FROM servers WHERE id=?1", [id.to_string()])?;
+        tx.execute(
+            "DELETE FROM fleet_status WHERE server_id=?1",
+            [id.to_string()],
+        )?;
+        tx.commit()?;
+        Ok(deleted != 0)
     }
 
     pub fn update_server_status(&self, id: Uuid, status: ServerStatus) -> Result<()> {
-        tokio::task::block_in_place(|| {
-            let conn = self.pool.get().unwrap();
-            conn.execute(
-                "UPDATE servers SET status = ?1, last_seen = ?2 WHERE id = ?3",
-                params![
-                    serde_json::to_string(&status)?,
-                    Utc::now().to_rfc3339(),
-                    id.to_string(),
-                ],
-            )?;
-            Ok(())
-        })
+        let mut conn = self.pool.get()?;
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        use rusqlite::OptionalExtension;
+        let old: Option<String> = tx
+            .query_row(
+                "SELECT status FROM servers WHERE id=?1",
+                [id.to_string()],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let status = match (
+            status,
+            old.and_then(|s| serde_json::from_str::<ServerStatus>(&s).ok()),
+        ) {
+            (ServerStatus::Offline { .. }, Some(ServerStatus::Offline { since })) => {
+                ServerStatus::Offline { since }
+            }
+            (status, _) => status,
+        };
+        tx.execute(
+            "UPDATE servers SET status=?1, last_seen=CASE WHEN ?2 THEN ?3 ELSE last_seen END WHERE id=?4",
+            params![serde_json::to_string(&status)?, matches!(status, ServerStatus::Online { .. }), Utc::now().to_rfc3339(), id.to_string()],
+        )?;
+        tx.commit()?;
+        Ok(())
     }
 
     pub fn update_server_token(&self, id: Uuid, encrypted_token: &str) -> Result<()> {
@@ -1150,7 +1194,12 @@ impl StateStore {
             let conn = self.pool.get().unwrap();
             let mut stmt = conn.prepare(
             "SELECT id, cpu_percent, memory_used_mb, memory_total_mb, disk_used_gb, disk_total_gb, container_count, recorded_at
-             FROM server_metrics_history WHERE server_id = ?1 ORDER BY recorded_at DESC LIMIT 60"
+             FROM server_metrics_history WHERE server_id = ?1
+             AND cpu_percent BETWEEN 0 AND 100
+             AND memory_total_mb > 0 AND memory_used_mb BETWEEN 0 AND memory_total_mb
+             AND disk_total_gb > 0 AND disk_total_gb <= 3.4028235e38 AND disk_used_gb BETWEEN 0 AND disk_total_gb
+             AND container_count BETWEEN 0 AND 4294967295
+             ORDER BY recorded_at DESC LIMIT 60"
         )?;
 
             let logs = stmt

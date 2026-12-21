@@ -5,6 +5,7 @@ mod connect;
 mod doctor;
 #[cfg(target_os = "linux")]
 mod fd_table;
+mod fleet_monitor;
 mod init;
 mod jobs;
 mod mcp_tls;
@@ -295,6 +296,8 @@ enum ServerCommand {
     RevokeTrust { name: String },
     /// List all servers
     List,
+    /// Observe local and enrolled host identities, capacity and workload counts
+    Fleet,
     /// Add a new server
     Add { name: String, url: String },
     /// Remove a server
@@ -833,12 +836,12 @@ async fn start() -> Result<()> {
     let state_for_monitor = state.clone();
     let notifier_for_monitor = notifier.clone();
     tokio::spawn(async move {
-        agent_health_loop(state_for_monitor, notifier_for_monitor).await;
+        fleet_monitor::agent_health_loop(state_for_monitor, notifier_for_monitor).await;
     });
 
     let state_for_local_metrics = state.clone();
     tokio::spawn(async move {
-        local_metrics_loop(state_for_local_metrics).await;
+        fleet_monitor::local_metrics_loop(state_for_local_metrics).await;
     });
 
     info!(
@@ -1219,6 +1222,7 @@ async fn handle_server(cmd: ServerCommand) -> Result<()> {
             db.pin_agent_key(id, None)
         }
         ServerCommand::List => print_json(api.get("/servers").await?),
+        ServerCommand::Fleet => print_json(api.get("/fleet").await?),
         ServerCommand::Add { name, url } => {
             let token = rpassword::prompt_password("Agent token: ")?;
             print_json(api.add_server(&name, &url, &token).await?)
@@ -1231,291 +1235,6 @@ async fn handle_server(cmd: ServerCommand) -> Result<()> {
 }
 
 // ── Background Tasks ──────────────────────────────────────────────────────────
-
-async fn agent_health_loop(state: AppState, notifier: kaien_state::notify::Notifier) {
-    use chrono::Utc;
-    use kaien_agent_client::AgentClient;
-    use kaien_state::models::ServerStatus;
-    use kaien_state::notify::Alert;
-    use std::time::Duration;
-
-    let mut interval = tokio::time::interval(Duration::from_secs(60)); // Check every minute
-    loop {
-        interval.tick().await;
-
-        let servers = match state.db.list_servers() {
-            Ok(s) => s,
-            Err(e) => {
-                tracing::error!("Failed to list servers for health check: {}", e);
-                continue;
-            }
-        };
-
-        for server in servers {
-            let state_clone = state.clone();
-            let notifier_clone = notifier.clone();
-            let previous_status = server.status.clone();
-            tokio::spawn(async move {
-                let client =
-                    kaien_state::crypto::decode_encryption_key(&state_clone.config.encryption_key)
-                        .and_then(|key| {
-                            kaien_state::crypto::decrypt_secret(&server.agent_token, &key)
-                        })
-                        .and_then(|token| AgentClient::new(server.agent_url.clone(), token));
-                let start = tokio::time::Instant::now();
-                let new_status = match &client {
-                    Ok(client) => match client.check_health().await {
-                        Ok(health) if health.ok => {
-                            let latency_ms = std::cmp::max(1, start.elapsed().as_millis() as u32);
-                            ServerStatus::Online { latency_ms }
-                        }
-                        _ => ServerStatus::Offline { since: Utc::now() },
-                    },
-                    Err(error) => {
-                        tracing::error!(
-                            "Invalid agent client configuration for {}: {error:#}",
-                            server.name
-                        );
-                        ServerStatus::Offline { since: Utc::now() }
-                    }
-                };
-
-                // Alert on the transition, not on every poll — a server that
-                // stays offline for an hour should not page anyone 60 times.
-                match (&previous_status, &new_status) {
-                    (
-                        ServerStatus::Online { .. } | ServerStatus::Unknown,
-                        ServerStatus::Offline { .. },
-                    ) => {
-                        notifier_clone.fire(Alert::ServerOffline {
-                            server: server.name.clone(),
-                        });
-                    }
-                    (ServerStatus::Offline { .. }, ServerStatus::Online { .. }) => {
-                        notifier_clone.fire(Alert::ServerRecovered {
-                            server: server.name.clone(),
-                        });
-                    }
-                    _ => {}
-                }
-
-                if let Err(e) = state_clone
-                    .db
-                    .update_server_status(server.id, new_status.clone())
-                {
-                    tracing::error!("Failed to update server status: {}", e);
-                }
-
-                // Fetch metrics if online
-                if matches!(new_status, ServerStatus::Online { .. }) {
-                    if let Ok(client) = &client {
-                        if let Ok(metrics) = client.get_metrics().await {
-                            let record = kaien_state::models::ServerMetricsRecord {
-                                id: None,
-                                server_id: server.id.to_string(),
-                                cpu_percent: metrics.cpu_percent as f64,
-                                memory_used_mb: metrics.memory_used_mb as f64,
-                                memory_total_mb: metrics.memory_total_mb as f64,
-                                disk_used_gb: metrics.disk_used_gb as f64,
-                                disk_total_gb: metrics.disk_total_gb as f64,
-                                container_count: metrics.container_count as i64,
-                                recorded_at: Utc::now(),
-                            };
-                            if let Err(e) = state_clone
-                                .db
-                                .insert_server_metrics(&server.id.to_string(), &record)
-                            {
-                                tracing::error!(
-                                    "Failed to save metrics for server {}: {}",
-                                    server.id,
-                                    e
-                                );
-                            }
-                        }
-                    }
-                }
-            });
-        }
-    }
-}
-
-async fn local_metrics_loop(state: AppState) {
-    use chrono::Utc;
-    use std::time::Duration;
-
-    let mut interval = tokio::time::interval(Duration::from_secs(60));
-    loop {
-        interval.tick().await;
-
-        let metrics = read_local_metrics(&state.docker).await;
-
-        let record = kaien_state::models::ServerMetricsRecord {
-            id: None,
-            server_id: "local".to_string(),
-            cpu_percent: metrics.cpu_percent as f64,
-            memory_used_mb: metrics.memory_used_mb as f64,
-            memory_total_mb: metrics.memory_total_mb as f64,
-            disk_used_gb: metrics.disk_used_gb as f64,
-            disk_total_gb: metrics.disk_total_gb as f64,
-            container_count: metrics.container_count as i64,
-            recorded_at: Utc::now(),
-        };
-
-        if let Err(e) = state.db.insert_server_metrics("local", &record) {
-            tracing::error!("Failed to save local metrics: {}", e);
-        }
-    }
-}
-
-#[cfg(target_os = "linux")]
-async fn read_local_metrics(docker: &bollard::Docker) -> kaien_config::types::ServerMetrics {
-    use tokio::fs;
-
-    // CPU
-    let cpu_percent = if let Ok(stat1) = fs::read_to_string("/proc/stat").await {
-        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-        if let Ok(stat2) = fs::read_to_string("/proc/stat").await {
-            calculate_cpu_percent(&stat1, &stat2)
-        } else {
-            0.0
-        }
-    } else {
-        0.0
-    };
-
-    // Memory
-    let (memory_used_mb, memory_total_mb) =
-        if let Ok(meminfo) = fs::read_to_string("/proc/meminfo").await {
-            let parsed = parse_meminfo(&meminfo);
-            (parsed.0 as u64, parsed.1 as u64)
-        } else {
-            (0, 0)
-        };
-
-    // Disk
-    let (disk_used_gb, disk_total_gb) = match tokio::process::Command::new("df")
-        .arg("-k")
-        .arg("/")
-        .output()
-        .await
-    {
-        Ok(out) => {
-            let out_str = String::from_utf8_lossy(&out.stdout);
-            parse_df(&out_str)
-        }
-        Err(_) => (0.0, 0.0),
-    };
-
-    // Containers
-    let container_count = docker
-        .list_containers(None::<bollard::query_parameters::ListContainersOptions>)
-        .await
-        .unwrap_or_default()
-        .len() as u32;
-
-    kaien_config::types::ServerMetrics {
-        cpu_percent,
-        memory_used_mb,
-        memory_total_mb,
-        disk_used_gb,
-        disk_total_gb,
-        container_count,
-    }
-}
-
-#[cfg(not(target_os = "linux"))]
-async fn read_local_metrics(docker: &bollard::Docker) -> kaien_config::types::ServerMetrics {
-    tracing::warn!("Local metrics not available on this platform");
-
-    // Attempt to get container count still
-    let container_count = docker
-        .list_containers(None::<bollard::query_parameters::ListContainersOptions>)
-        .await
-        .unwrap_or_default()
-        .len() as u32;
-
-    kaien_config::types::ServerMetrics {
-        cpu_percent: 0.0,
-        memory_used_mb: 0,
-        memory_total_mb: 0,
-        disk_used_gb: 0.0,
-        disk_total_gb: 0.0,
-        container_count,
-    }
-}
-
-#[cfg(target_os = "linux")]
-fn calculate_cpu_percent(stat1: &str, stat2: &str) -> f32 {
-    let parse_line = |s: &str| -> Option<(f32, f32)> {
-        let line = s.lines().find(|l| l.starts_with("cpu "))?;
-        let parts: Vec<&str> = line.split_whitespace().skip(1).collect();
-        if parts.len() >= 7 {
-            let idle: f32 = parts[3].parse().unwrap_or(0.0) + parts[4].parse().unwrap_or(0.0);
-            let non_idle: f32 = parts[0].parse().unwrap_or(0.0)
-                + parts[1].parse().unwrap_or(0.0)
-                + parts[2].parse().unwrap_or(0.0)
-                + parts[5].parse().unwrap_or(0.0)
-                + parts[6].parse().unwrap_or(0.0);
-            Some((idle, non_idle))
-        } else {
-            None
-        }
-    };
-
-    if let (Some((idle1, non_idle1)), Some((idle2, non_idle2))) =
-        (parse_line(stat1), parse_line(stat2))
-    {
-        let total1 = idle1 + non_idle1;
-        let total2 = idle2 + non_idle2;
-        let totald = total2 - total1;
-        let idled = idle2 - idle1;
-
-        if totald > 0.0 {
-            return ((totald - idled) / totald) * 100.0;
-        }
-    }
-    0.0
-}
-
-#[cfg(target_os = "linux")]
-fn parse_meminfo(meminfo: &str) -> (f32, f32) {
-    let mut total = 0.0;
-    let mut available = 0.0;
-    for line in meminfo.lines() {
-        if line.starts_with("MemTotal:") {
-            total = line
-                .split_whitespace()
-                .nth(1)
-                .unwrap_or("0")
-                .parse()
-                .unwrap_or(0.0);
-        }
-        if line.starts_with("MemAvailable:") {
-            available = line
-                .split_whitespace()
-                .nth(1)
-                .unwrap_or("0")
-                .parse()
-                .unwrap_or(0.0);
-        }
-    }
-    let total_mb = total / 1024.0;
-    let used_mb = (total - available) / 1024.0;
-    (used_mb, total_mb)
-}
-
-#[cfg(target_os = "linux")]
-fn parse_df(df: &str) -> (f32, f32) {
-    for line in df.lines().skip(1) {
-        let parts: Vec<&str> = line.split_whitespace().collect();
-        if parts.len() >= 6 {
-            let total: f32 = parts[1].parse().unwrap_or(0.0);
-            let used: f32 = parts[2].parse().unwrap_or(0.0);
-            return (used / 1024.0 / 1024.0, total / 1024.0 / 1024.0); // KB to GB
-        }
-    }
-    (0.0, 0.0)
-}
 
 #[test]
 fn routes_metrics_is_a_distinct_read_command() {

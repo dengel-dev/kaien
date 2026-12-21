@@ -61,7 +61,8 @@ git2 = { version = "0.21", features = ["https", "ssh"] }
 
 # Serialization
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# Signed metric observations must preserve IEEE-754 values across JSON.
+serde_json = { version = "1", features = ["float_roundtrip"] }
 toml = "0.8"
 
 # Embedded UI

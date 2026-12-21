@@ -17,6 +17,13 @@ enum Phase {
     Sleeping,
     Failed(Instant),
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IdleObservation {
+    Ready,
+    Sleeping,
+    Transitioning,
+    Failed,
+}
 pub struct Active {
     gate: Arc<Gate>,
     _guard: OwnedRwLockReadGuard<Phase>,
@@ -56,6 +63,18 @@ impl Gate {
             rx,
         )
     }
+    /// Observation only: reading a gate never wakes or suspends an app.
+    pub fn observation(&self) -> IdleObservation {
+        match self.state.try_read() {
+            Ok(phase) => match &*phase {
+                Phase::Ready => IdleObservation::Ready,
+                Phase::Sleeping => IdleObservation::Sleeping,
+                Phase::Failed(_) => IdleObservation::Failed,
+            },
+            Err(_) => IdleObservation::Transitioning,
+        }
+    }
+
     // Route repair may resolve an awake app after a transient Docker
     // outage. A sleeping, waking or failed gate owns its own recovery.
     pub fn is_ready(&self) -> bool {
@@ -111,6 +130,18 @@ impl Gate {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn observing_sleeping_or_transitioning_apps_does_not_wake_them() {
+        let (gate, mut wake) = Gate::new(false);
+        assert_eq!(gate.observation(), IdleObservation::Ready);
+        let mut transition = gate.idle(Duration::ZERO).unwrap();
+        assert_eq!(gate.observation(), IdleObservation::Transitioning);
+        transition.asleep();
+        drop(transition);
+        assert_eq!(gate.observation(), IdleObservation::Sleeping);
+        assert!(wake.try_recv().is_err());
+    }
+
     #[tokio::test]
     async fn concurrent_wake_drains_and_retries() {
         let (gate, mut rx) = Gate::new(true);

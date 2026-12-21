@@ -2,6 +2,16 @@
 
 Notable changes to kaien. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning is [SemVer](https://semver.org/).
 
+## [0.15.0] - Unreleased
+
+- Add a fleet inventory in the panel and `kaien server fleet`, including
+  signed agent identity, version, contact time, real Linux host metrics and
+  explicit missing and stale observations.
+- Show controller-recorded application counts by host, local sleeping apps,
+  configured memory limits and local job, schedule and worker counts.
+- Reject duplicate agent URLs and signing keys and prevent removal of hosts
+  with registered applications.
+
 ## [0.14.0]
 
 - Add reviewed local one-shot agent jobs in the CLI and Web panel with

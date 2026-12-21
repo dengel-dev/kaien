@@ -1,6 +1,6 @@
 use anyhow::{bail, Context, Result};
 use kaien_config::types::{HealthResponse, ServerMetrics};
-use kaien_state::fleet::{AgentJob, AgentResult};
+use kaien_state::fleet::{AgentJob, AgentResult, FleetObservationRequest, SignedFleetObservation};
 use reqwest::{Client, StatusCode};
 
 #[derive(Clone)]
@@ -110,6 +110,34 @@ impl AgentClient {
                 .timeout(std::time::Duration::from_secs(5)),
         )
         .await
+    }
+
+    /// Older agents do not implement signed observations. Only an explicit
+    /// unsupported endpoint permits the controller to fall back to health.
+    pub async fn observe(
+        &self,
+        request: &FleetObservationRequest,
+    ) -> Result<Option<SignedFleetObservation>> {
+        let response = self
+            .client
+            .post(format!("{}/observe", self.url))
+            .bearer_auth(&self.token)
+            .timeout(std::time::Duration::from_secs(8))
+            .json(request)
+            .send()
+            .await?;
+        if matches!(
+            response.status(),
+            StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED
+        ) {
+            return Ok(None);
+        }
+        if !response.status().is_success() {
+            bail!("Agent observation request failed: {}", response.status());
+        }
+        Ok(Some(
+            response.json().await.context("Invalid agent observation")?,
+        ))
     }
 
     pub async fn get_metrics(&self) -> Result<ServerMetrics> {

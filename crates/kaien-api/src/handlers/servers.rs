@@ -151,7 +151,9 @@ pub async fn create_server(
         Ok(_) => Json(ServerResponse::from(server)).into_response(),
         Err(e) => {
             let msg = e.to_string();
-            if msg.contains("UNIQUE constraint failed") {
+            if msg.contains("duplicate agent URL") {
+                (StatusCode::CONFLICT, "Agent URL is already registered").into_response()
+            } else if msg.contains("UNIQUE constraint failed") {
                 (StatusCode::CONFLICT, "Server name must be unique").into_response()
             } else {
                 (StatusCode::INTERNAL_SERVER_ERROR, "Failed to create server").into_response()
@@ -173,7 +175,14 @@ pub async fn delete_server(
     Path(id): Path<Uuid>,
 ) -> impl IntoResponse {
     match state.db.delete_server(id) {
-        Ok(_) => StatusCode::NO_CONTENT.into_response(),
+        Ok(true) => StatusCode::NO_CONTENT.into_response(),
+        Ok(false) => match state.db.get_server(id) {
+            Ok(None) => StatusCode::NO_CONTENT.into_response(),
+            Ok(Some(_)) => {
+                (StatusCode::CONFLICT, "Server still has registered apps").into_response()
+            }
+            Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        },
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 }
@@ -208,12 +217,39 @@ pub async fn ping_server(
             )
         })?;
     let start = std::time::Instant::now();
-    let result =
-        tokio::time::timeout(std::time::Duration::from_secs(8), client.check_health()).await;
-    match result {
-        Ok(Ok(health)) if health.ok => Ok(Json(
-            serde_json::json!({"ok": true, "latency_ms": start.elapsed().as_millis()}),
-        )),
-        _ => Err((StatusCode::BAD_GATEWAY, "Agent health check failed")),
-    }
+    let pin = state.db.agent_key(id).map_err(|_| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Server trust lookup failed",
+        )
+    })?;
+    let request = kaien_state::fleet::FleetObservationRequest {
+        server_id: id,
+        nonce: Uuid::new_v4(),
+    };
+    let identity = match client.observe(&request).await {
+        Ok(Some(signed)) => {
+            signed
+                .verify(&request, pin.as_deref().unwrap_or(&signed.key_id))
+                .map_err(|_| {
+                    (
+                        StatusCode::CONFLICT,
+                        "Agent signing identity does not match",
+                    )
+                })?;
+            if pin.is_some() {
+                "verified"
+            } else {
+                "unpinned"
+            }
+        }
+        Ok(None) => match client.check_health().await {
+            Ok(health) if health.ok => "legacy",
+            _ => return Err((StatusCode::BAD_GATEWAY, "Agent health check failed")),
+        },
+        Err(_) => return Err((StatusCode::BAD_GATEWAY, "Agent observation failed")),
+    };
+    Ok(Json(
+        serde_json::json!({"ok": true, "latency_ms": start.elapsed().as_millis(), "identity": identity}),
+    ))
 }

@@ -102,6 +102,7 @@ pub fn admin_router(state: AppState) -> Router {
             "/api/servers/:id",
             get(servers::get_server).delete(servers::delete_server),
         )
+        .route("/api/fleet", get(crate::handlers::fleet_overview::get_fleet))
         .route("/api/servers/:id/ping", post(servers::ping_server))
         .route("/api/servers/:id/metrics/history", get(servers::get_server_metrics))
         // ── Webhooks ───────────────────────────────────────────────────────

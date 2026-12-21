@@ -154,6 +154,7 @@ async fn only_the_intended_paths_are_exempt() {
         "/api/apps",
         "/api/services",
         "/api/servers",
+        "/api/fleet",
         "/api/system/config",
     ] {
         let status = status_of(harness.admin_router(), admin_get(path, &[])).await;

@@ -25,7 +25,7 @@ use futures_util::StreamExt;
 use guard::{check_container_access, ContainerAccess};
 use kaien_config::types::{DeployResponse, HealthResponse, ServerMetrics};
 use kaien_state::{
-    fleet::{is_digest, AgentJob, AgentResult},
+    fleet::{is_digest, AgentJob, AgentResult, FleetObservationRequest, SignedFleetObservation},
     receipts::ReceiptSigner,
 };
 use serde::Deserialize;
@@ -80,6 +80,7 @@ async fn main() -> Result<()> {
         .route("/container/:id", delete(handle_remove))
         .route("/logs/:id", get(handle_logs))
         .route("/metrics", get(handle_metrics))
+        .route("/observe", post(handle_observation))
         .route("/health", get(handle_health))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),
@@ -446,16 +447,40 @@ async fn handle_logs(
     Ok(Sse::new(sse_stream).keep_alive(axum::response::sse::KeepAlive::default()))
 }
 
-async fn handle_metrics() -> Json<ServerMetrics> {
-    // Stub implementation for metrics. In a real environment, you would use sysinfo to fetch actual data.
-    Json(ServerMetrics {
-        cpu_percent: 0.0,
-        memory_used_mb: 0,
-        memory_total_mb: 0,
-        disk_used_gb: 0.0,
-        disk_total_gb: 0.0,
-        container_count: 0,
+async fn measured_metrics(docker: &Docker) -> kaien_config::fleet_metrics::HostMetrics {
+    let containers = tokio::time::timeout(
+        std::time::Duration::from_secs(3),
+        docker.list_containers(None::<bollard::query_parameters::ListContainersOptions>),
+    )
+    .await
+    .ok()
+    .and_then(Result::ok)
+    .and_then(|containers| u32::try_from(containers.len()).ok());
+    tokio::task::spawn_blocking(move || {
+        kaien_config::fleet_metrics::collect_host_metrics(containers)
     })
+    .await
+    .unwrap_or_default()
+}
+
+async fn handle_metrics(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<ServerMetrics>, StatusCode> {
+    measured_metrics(&state.docker)
+        .await
+        .as_legacy()
+        .map(Json)
+        .ok_or(StatusCode::SERVICE_UNAVAILABLE)
+}
+
+async fn handle_observation(
+    State(state): State<Arc<AppState>>,
+    Json(request): Json<FleetObservationRequest>,
+) -> Result<Json<SignedFleetObservation>, StatusCode> {
+    let metrics = measured_metrics(&state.docker).await;
+    SignedFleetObservation::sign(&request, env!("CARGO_PKG_VERSION"), metrics, &state.signer)
+        .map(Json)
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
 }
 
 async fn handle_health() -> Json<HealthResponse> {

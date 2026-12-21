@@ -147,6 +147,35 @@ the controller and confirm the new public key separately. Unpinned
 deployments and rollbacks without a trusted previous observing agent fail
 closed. Keep the prior image available in Docker for immutable rollback.
 
+## Fleet visibility (0.15)
+
+Open Servers in the panel or run `kaien server fleet`. The inventory includes
+both the local controller and enrolled agents. Each row has an explicit host
+identity, last successful contact, agent version and last observation time.
+
+New agents answer a fresh controller nonce with a signed observation using
+their existing receipt key. The controller checks the enrolled server ID,
+nonce, signature and pinned key before accepting host metrics. Older agents
+can still report authenticated health and version. Unpinned agents can report
+contact and version, but capacity is unavailable until their key is trusted.
+A mismatched key is a failed identity check. Duplicate agent URLs and signing
+keys are rejected during enrollment.
+
+CPU utilization is sampled over an interval. Memory uses Linux MemAvailable,
+disk measures the root filesystem and container count measures all running
+Docker containers on the observed host. Unavailable measurements are shown
+as unavailable, including hosts without Linux metrics or a reachable Docker
+daemon. A genuine zero is a valid measurement. Samples older than three
+minutes, or from disconnected or no-longer-trusted hosts, are marked stale.
+The last measured value remains visible for diagnosis.
+
+Application counts reflect controller records for each explicit target. The
+local sleep gate distinguishes running, sleeping and transitional apps without
+waking them. Configured memory limits are the sum of replica limits and do
+not measure actual allocation. Unbounded apps are counted separately. Local
+jobs, schedules and workers are counted from controller state. Remote job
+execution is a separate follow-up.
+
 ## Scope
 
 The agent will only stop, remove, or stream logs from containers labelled `kaien.managed=true`. Treat the token as highly privileged. It can start containers and access managed logs.

@@ -96,6 +96,15 @@ impl ReceiptSigner {
         ))
     }
 
+    pub(crate) fn sign_fleet_observation(
+        &self,
+        observation: &crate::fleet::FleetObservation,
+    ) -> Result<String> {
+        Ok(hex_encode(
+            &self.key.sign(&observation.signing_bytes()?).to_bytes(),
+        ))
+    }
+
     /// Sign a receipt in place.
     pub fn sign(&self, receipt: &mut DeploymentReceipt) {
         let payload = receipt.signing_payload();

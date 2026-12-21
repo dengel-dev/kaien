@@ -220,6 +220,6 @@ credentials, volumes, recurring framework jobs and persistent worker
 recovery. Release acceptance also covers clean installation, upgrade and
 restore (NMA-3252).
 
-Remote fleet operations are tracked for 0.15. The existing self-hosted
-controller and Docker daemon are sufficient for this release. No additional
-hosting service or separate VM runtime is required.
+Fleet visibility and operator-controlled recovery are tracked for 0.15.
+Remote job and worker execution is a separate follow-up. The existing
+self-hosted controller and Docker daemon are sufficient for this release.

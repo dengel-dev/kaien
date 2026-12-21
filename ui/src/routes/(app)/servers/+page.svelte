@@ -1,27 +1,38 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { api } from '#lib/api.ts';
+	import { type FleetHost, age, measurement } from './fleet';
 
-	let servers: any[] = [];
+	let hosts: FleetHost[] = [];
 	let loading = true;
 	let newServerName = '';
 	let newServerUrl = '';
 	let newServerToken = '';
 	let adding = false;
 	let error = '';
+	let loadError = '';
+	let fetching = false;
 
-	async function loadServers() {
+	async function loadFleet() {
+		if (fetching) return;
+		fetching = true;
 		try {
-			loading = true;
-			servers = await api.get('/api/servers');
+			const result = await api.get('/api/fleet');
+			hosts = result.hosts;
+			loadError = '';
 		} catch (err: any) {
-			error = err.message || 'Failed to load servers';
+			loadError = err.message || 'Failed to load fleet';
 		} finally {
 			loading = false;
+			fetching = false;
 		}
 	}
 
-	onMount(loadServers);
+	onMount(() => {
+		void loadFleet();
+		const interval = setInterval(loadFleet, 30000);
+		return () => clearInterval(interval);
+	});
 
 	async function addServer() {
 		if (!newServerName || !newServerUrl || !newServerToken) return;
@@ -36,7 +47,7 @@
 			newServerName = '';
 			newServerUrl = '';
 			newServerToken = '';
-			await loadServers();
+			await loadFleet();
 		} catch (err: any) {
 			error = err.message || 'Failed to add server';
 		} finally {
@@ -45,88 +56,57 @@
 	}
 
 	async function deleteServer(id: string) {
-		if (!confirm('Are you sure you want to delete this server? Apps deployed here may stop working properly if the server is removed.')) return;
+		const host = hosts.find((item) => item.id === id);
+		if (!host || host.local || host.app_counts.registered > 0 || loadError) return;
+		if (!confirm('Are you sure you want to delete this server?')) return;
 		try {
 			await api.delete(`/api/servers/${id}`);
-			await loadServers();
+			await loadFleet();
 		} catch (err: any) {
 			error = err.message || 'Failed to delete server';
 		}
 	}
 
-	function formatLatency(status: any) {
-		if (status?.Online) {
-			return `${status.Online.latency_ms}ms`;
-		}
-		if (status?.type === 'Online') {
-			return `${status.latency_ms}ms`;
-		}
-		return 'Offline';
-	}
-	
-	function isOnline(status: any) {
-		return status?.Online !== undefined || status?.type === 'Online';
-	}
 </script>
 
-<svelte:head><title>Servers — Kaien</title></svelte:head>
-
+<svelte:head><title>Fleet - Kaien</title></svelte:head>
 <div class="page-header">
-	<h1>Servers</h1>
-	<p>Fleet agents for remote deployments</p>
+	<h1>Fleet</h1>
+	<p>Local and enrolled deployment hosts</p>
 </div>
-
 <div class="page-content">
-	{#if error}
-		<div class="error-banner">{error}</div>
-	{/if}
-
+	{#if error}<div class="error-banner">{error}</div>{/if}
+	{#if loadError}<div class="error-banner">Fleet refresh failed: {loadError}. Displayed data may be outdated.</div>{/if}
 	<div class="card add-server">
 		<h3 style="margin-top:0; margin-bottom:12px; font-size:14px;">Add Server</h3>
 		<form on:submit|preventDefault={addServer} class="server-form">
-			<input type="text" bind:value={newServerName} placeholder="Name (e.g. fra-1)" required class="input" />
-			<input type="url" bind:value={newServerUrl} placeholder="Agent URL (https://agent.internal:7700)" required class="input" />
-			<input type="password" bind:value={newServerToken} placeholder="Agent Token" required class="input" />
-			<button type="submit" class="btn btn-primary" disabled={adding}>
-				{adding ? 'Adding...' : 'Add Server'}
-			</button>
+			<input aria-label="Server name" type="text" bind:value={newServerName} placeholder="Name (e.g. fra-1)" required class="input" />
+			<input aria-label="Agent URL" type="url" bind:value={newServerUrl} placeholder="Agent URL (https://agent.internal:7700)" required class="input" />
+			<input aria-label="Agent token" type="password" bind:value={newServerToken} placeholder="Agent Token" required class="input" />
+			<button type="submit" class="btn btn-primary" disabled={adding}>{adding ? 'Adding...' : 'Add Server'}</button>
 		</form>
 	</div>
-
 	{#if loading}
 		<p style="color:var(--text-muted)">Loading...</p>
-	{:else if servers.length === 0}
-		<div class="empty-state card">
-			<p>No servers registered.</p>
-		</div>
+	{:else if hosts.length === 0 && !loadError}
+		<div class="empty-state card">No hosts available.</div>
 	{:else}
 		<div class="server-table card">
 			<table>
-				<thead>
-					<tr>
-						<th>Name</th>
-						<th>URL</th>
-						<th>Status</th>
-						<th>Latency</th>
-						<th></th>
-					</tr>
-				</thead>
+				<thead><tr><th>Host</th><th>Status</th><th>Identity / version</th><th>Sample</th><th>Measured resources</th><th>Controller applications</th><th></th></tr></thead>
 				<tbody>
-					{#each servers as server}
-						<tr class="server-row">
-							<td style="font-weight:500"><a href="/servers/{server.id}" style="text-decoration: none; color: inherit;">{server.name}</a></td>
-							<td style="color:var(--text-muted)">{server.agent_url}</td>
-							<td>
-								<span class="badge badge-{isOnline(server.status) ? 'running' : 'failed'}">
-									{isOnline(server.status) ? 'Online' : 'Offline'}
-								</span>
-							</td>
-							<td style="color:var(--text-muted); font-family:var(--font-mono); font-size:12px;">
-								{formatLatency(server.status)}
-							</td>
-							<td style="text-align:right;">
-								<button class="btn btn-ghost" style="color:var(--danger)" on:click={() => deleteServer(server.id)}>Delete</button>
-							</td>
+					{#each hosts as host (host.id)}
+						<tr>
+							<td><a href="/servers/{host.id}">{host.name}</a><small>{host.local ? 'Local' : host.hostname || host.agent_url || 'Hostname unknown'}</small></td>
+							<td><span class="badge badge-{host.status.state === 'Online' ? 'running' : 'failed'}">{host.status.state}</span>
+								{#if !host.local && host.status.latency_ms != null}<small>{host.status.latency_ms} ms</small>{/if}</td>
+							<td>{host.identity}<small>{host.version || 'Version unknown'}</small><small>Last contact: {host.last_contact_at || 'Unknown'}</small></td>
+							<td>{host.sample ? (host.sample_stale || loadError ? 'Stale' : 'Latest') : 'Unavailable'}<small>Age {age(host.sample_age_seconds)}</small></td>
+							<td>CPU {measurement(host.sample?.metrics.cpu_percent, '%', 1)}<small>Memory {measurement(host.sample?.metrics.memory_used_mb, 'MB')} / {measurement(host.sample?.metrics.memory_total_mb, 'MB')}</small><small>Disk {measurement(host.sample?.metrics.disk_used_gb, 'GB', 1)} / {measurement(host.sample?.metrics.disk_total_gb, 'GB', 1)}</small></td>
+							<td>{host.app_counts.registered} registered<small>{host.app_counts.running} running · {host.app_counts.sleeping} sleeping</small><small>{host.app_counts.configured_memory_mb} MB configured</small></td>
+							<td>{#if !host.local}
+								<button class="btn btn-ghost" style="color:var(--danger)" disabled={host.app_counts.registered > 0 || !!loadError} title={host.app_counts.registered > 0 ? 'Remove registered apps first' : 'Delete server'} on:click={() => deleteServer(host.id)}>Delete</button>
+							{/if}</td>
 						</tr>
 					{/each}
 				</tbody>
@@ -134,26 +114,15 @@
 		</div>
 	{/if}
 </div>
-
 <style>
 	.server-table { overflow-x: auto; }
 	table { width: 100%; border-collapse: collapse; }
-	th { text-align: left; padding: 10px 16px; font-size: 11px; font-weight: 600;
-		color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em;
-		border-bottom: 1px solid var(--border); }
-	td { padding: 12px 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
+	th { text-align: left; padding: 10px 16px; font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; border-bottom: 1px solid var(--border); }
+	td { padding: 12px 16px; border-bottom: 1px solid var(--border); font-size: 13px; vertical-align: top; }
 	tr:last-child td { border-bottom: none; }
+	small { display: block; color: var(--text-muted); margin-top: 4px; }
 	.empty-state { padding: 40px; text-align: center; color: var(--text-muted); }
-	
-	.add-server {
-		padding: 20px;
-		margin-bottom: 24px;
-	}
-	.server-form {
-		display: grid;
-		grid-template-columns: 1fr 2fr 2fr auto;
-		gap: 12px;
-		align-items: center;
-	}
+	.add-server { padding: 20px; margin-bottom: 24px; }
+	.server-form { display: grid; grid-template-columns: 1fr 2fr 2fr auto; gap: 12px; align-items: center; }
 	@media (max-width: 1000px) { .server-form { grid-template-columns: 1fr; } }
 </style>
