@@ -32,8 +32,13 @@ the application checkout. The command uses the existing CLI's authentication
 with no credential extraction or forwarding. Its stdout is a JSON observation
 and a delivery result (`recorded` or `duplicate`), suitable for local scripts.
 
-The example uses publication status, application status, deployment history,
-receipt history and the explicit receipt verification command. It accepts a
+The example uses publication control status and detailed source-list status,
+application status, deployment history,
+receipt history and the explicit receipt verification command. In Kaien 0.16,
+`kaien publication ALIAS status` provides the current deployment ID, state
+and drain status. `kaien deploy --list-sources --view developer` exposes the
+serving commit and receipt ID under the matching source's publication field.
+The example requires both views to agree, with no active deployment. It accepts a
 successful deployment whose recorded container set exactly matches the
 controller's healthy running container set, whose durable receipt names the
 publication's serving commit and image digest, and whose receipt verification

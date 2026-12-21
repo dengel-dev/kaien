@@ -14,8 +14,11 @@ class ExampleTest(unittest.TestCase):
     def setUp(self):
         self.data = {
             ("publication", "demo", "status"): {
-                "state": "unchanged", "commit": "c" * 40,
-                "serving_commit": SHA, "receipt_id": RECEIPT},
+                "state": "unchanged", "deployment_id": RECEIPT, "drained": True},
+            ("deploy", "--list-sources", "--view", "developer"): {
+                "sources": [{"name": "demo", "publication": {
+                    "state": "unchanged", "commit": "c" * 40,
+                    "serving_commit": SHA, "receipt_id": RECEIPT}}]},
             ("apps", "status", "demo"): {
                 "id": APP, "status": {"state": "Running", "health": "Healthy",
                                      "container_ids": ["one"]},
@@ -59,11 +62,21 @@ class ExampleTest(unittest.TestCase):
         with self.assertRaises(Unavailable):
             collect(self.read, "demo")
 
+    def test_publication_control_must_match_detailed_receipt(self):
+        self.data[("publication", "demo", "status")]["deployment_id"] = APP
+        with self.assertRaises(Unavailable):
+            collect(self.read, "demo")
+
+    def test_undrained_publication(self):
+        self.data[("publication", "demo", "status")]["drained"] = False
+        with self.assertRaises(Unavailable):
+            collect(self.read, "demo")
+
     def test_racing_publication(self):
         def read(*args):
             result = self.read(*args)
-            if args[0] == "publication":
-                self.data[args]["serving_commit"] = "d" * 40
+            if args[0] == "deploy":
+                self.data[args]["sources"][0]["publication"]["serving_commit"] = "d" * 40
             return result
         with self.assertRaises(Unavailable):
             collect(read, "demo")

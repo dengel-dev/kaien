@@ -7,9 +7,14 @@ Notable changes to kaien. Format follows [Keep a Changelog](https://keepachangel
 - Add a versioned application and agent template catalog with inert metadata,
   digest and permissions validation, a contribution guide and explicit candidate
   and verified states. Browse and filter the catalog in the Web panel.
+- Add qualified Nginx, Apache, Caddy, Traefik Whoami, LangGraph, Mastra, queue
+  worker, PostgreSQL, Valkey and customer-operated SurrealDB templates.
+- Attach private service networks before container startup for compatibility
+  with older Docker engines and remove incomplete containers if attachment fails.
 - Include a read-only deployment status example that reports the exact observed
   serving revision and verifies its receipt before writing an idempotent local
-  observation.
+  observation. Cross-check publication control and source-list status against
+  the current signed serving receipt.
 
 ## [0.15.0]
 

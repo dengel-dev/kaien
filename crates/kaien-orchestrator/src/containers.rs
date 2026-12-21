@@ -2,7 +2,7 @@ use anyhow::{Context, Result};
 use bollard::{
     models::{
         ContainerCreateBody, EndpointSettings, HostConfig, Mount, MountTypeEnum,
-        NetworkCreateRequest, NetworkingConfig,
+        NetworkConnectRequest, NetworkCreateRequest, NetworkingConfig,
     },
     query_parameters::{
         CreateContainerOptionsBuilder, InspectContainerOptionsBuilder,
@@ -11,7 +11,11 @@ use bollard::{
     Docker,
 };
 use kaien_state::models::{App, HealthCheck};
-use std::{collections::HashMap, net::SocketAddr, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    net::SocketAddr,
+    time::Duration,
+};
 use tracing::{info, warn};
 use uuid::Uuid;
 
@@ -187,7 +191,7 @@ pub(crate) async fn start_with_services(
         );
     }
 
-    let mut networking_config = alias.as_ref().map(|alias| NetworkingConfig {
+    let networking_config = alias.as_ref().map(|alias| NetworkingConfig {
         endpoints_config: Some(HashMap::from([(
             KAIEN_NETWORK.to_string(),
             EndpointSettings {
@@ -196,17 +200,6 @@ pub(crate) async fn start_with_services(
             },
         )])),
     });
-
-    if !service_networks.is_empty() {
-        let endpoints = networking_config
-            .get_or_insert_with(NetworkingConfig::default)
-            .endpoints_config
-            .get_or_insert_with(HashMap::new);
-        endpoints.entry(KAIEN_NETWORK.to_string()).or_default();
-        for network in service_networks {
-            endpoints.insert(network, EndpointSettings::default());
-        }
-    }
 
     let config = ContainerCreateBody {
         image: Some(image.to_string()),
@@ -226,25 +219,49 @@ pub(crate) async fn start_with_services(
         .await
         .context("failed to create container")?;
 
-    if let Err(error) = docker
-        .start_container(
-            &container.id,
-            None::<bollard::query_parameters::StartContainerOptions>,
-        )
-        .await
-    {
-        // Creation succeeded, so a start failure otherwise leaves a stopped
-        // managed container behind on every retry.
-        let remove = bollard::query_parameters::RemoveContainerOptionsBuilder::default()
-            .force(true)
-            .build();
+    // Docker API 1.41 permits only one network endpoint at creation.
+    // Attach every private service network before starting the process.
+    let startup: Result<()> = async {
+        let mut attached = HashSet::from([KAIEN_NETWORK]);
+        for network in &service_networks {
+            if !attached.insert(network.as_str()) {
+                continue;
+            }
+            docker
+                .connect_network(
+                    network,
+                    NetworkConnectRequest {
+                        container: container.id.clone(),
+                        endpoint_config: Some(EndpointSettings::default()),
+                    },
+                )
+                .await
+                .with_context(|| {
+                    format!("failed to attach container to service network {network}")
+                })?;
+        }
+        docker
+            .start_container(
+                &container.id,
+                None::<bollard::query_parameters::StartContainerOptions>,
+            )
+            .await
+            .context("failed to start container")?;
+        Ok(())
+    }
+    .await;
+
+    if let Err(error) = startup {
+        // Creation succeeded, so an attachment or start failure otherwise
+        // leaves a managed container behind on every retry.
+        let remove = RemoveContainerOptionsBuilder::default().force(true).build();
         if let Err(cleanup_error) = docker.remove_container(&container.id, Some(remove)).await {
             warn!(
-                "Could not remove container {} after start failure: {}",
+                "Could not remove container {} after startup failure: {}",
                 container.id, cleanup_error
             );
         }
-        return Err(error).context("failed to start container");
+        return Err(error);
     }
 
     match &alias {
@@ -517,6 +534,122 @@ mod tests {
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
             last_deployed_at: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn private_networks_attach_before_start_and_fail_closed() {
+        use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+
+        for fail_attach in [false, true] {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            let server = tokio::spawn(async move {
+                // Older Docker rejects multiple endpoints in the create body.
+                // Simulate the HTTP API and assert every operation in order.
+                for step in 0..4 {
+                    let (stream, _) = listener.accept().await.unwrap();
+                    let mut stream = BufReader::new(stream);
+                    let mut request = String::new();
+                    assert!(stream.read_line(&mut request).await.unwrap() > 0);
+                    let mut size = 0;
+                    loop {
+                        let mut header = String::new();
+                        assert!(stream.read_line(&mut header).await.unwrap() > 0);
+                        if header == "\r\n" {
+                            break;
+                        }
+                        if let Some(value) =
+                            header.to_ascii_lowercase().strip_prefix("content-length:")
+                        {
+                            size = value.trim().parse::<usize>().unwrap();
+                        }
+                    }
+                    let mut body = vec![0; size];
+                    stream.read_exact(&mut body).await.unwrap();
+                    let (status, response) = match step {
+                        0 => {
+                            assert!(request.contains("/containers/create?"), "{request}");
+                            let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                            let endpoints = body["NetworkingConfig"]["EndpointsConfig"]
+                                .as_object()
+                                .unwrap();
+                            assert_eq!(endpoints.len(), 1);
+                            assert_eq!(endpoints["kaien"]["Aliases"][0], "test-app");
+                            ("201 Created", r#"{"Id":"test-container","Warnings":[]}"#)
+                        }
+                        1 | 2 => {
+                            let network = if step == 1 {
+                                "private-db"
+                            } else {
+                                "private-cache"
+                            };
+                            assert!(
+                                request.contains(&format!("/networks/{network}/connect ")),
+                                "{request}"
+                            );
+                            let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                            assert_eq!(body["Container"], "test-container");
+                            if step == 2 && fail_attach {
+                                (
+                                    "500 Internal Server Error",
+                                    r#"{"message":"network unavailable"}"#,
+                                )
+                            } else {
+                                ("200 OK", "")
+                            }
+                        }
+                        _ if fail_attach => {
+                            assert!(request.starts_with("DELETE "), "{request}");
+                            assert!(request.contains("/containers/test-container?"), "{request}");
+                            assert!(request.contains("force=true"), "{request}");
+                            ("204 No Content", "")
+                        }
+                        _ => {
+                            assert!(
+                                request.contains("/containers/test-container/start"),
+                                "{request}"
+                            );
+                            ("204 No Content", "")
+                        }
+                    };
+                    let reply = format!(
+                        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{response}",
+                        response.len()
+                    );
+                    stream.get_mut().write_all(reply.as_bytes()).await.unwrap();
+                }
+            });
+            let docker = Docker::connect_with_http(
+                &format!("http://{addr}"),
+                2,
+                bollard::API_DEFAULT_VERSION,
+            )
+            .unwrap();
+            let result = start_with_services(
+                "test:image",
+                &test_app(vec![]),
+                Uuid::new_v4(),
+                &docker,
+                None,
+                &kaien_state::models::KaienConfig::default(),
+                vec![
+                    "private-db".into(),
+                    "kaien".into(),
+                    "private-db".into(),
+                    "private-cache".into(),
+                ],
+            )
+            .await;
+            if fail_attach {
+                assert!(result.unwrap_err().to_string().contains("private-cache"));
+            } else {
+                assert_eq!(result.unwrap(), vec!["test-container"]);
+            }
+            tokio::time::timeout(Duration::from_secs(3), server)
+                .await
+                .expect("Docker mock did not finish")
+                .unwrap();
         }
     }
 

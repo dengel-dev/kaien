@@ -95,12 +95,16 @@ def validate_entry(entry, root, where):
     for key in ("title", "summary", "maintainer", "health_check"):
         inert_text(entry[key], f"{where}.{key}")
     pattern(entry["version"], r"v?[0-9]+(?:\.[0-9]+)*(?:[-+][A-Za-z0-9.-]+)*", f"{where}.version")
-    require(entry["kind"] in ("app", "job", "worker"), f"{where}.kind", "invalid kind")
+    require(entry["kind"] in ("app", "job", "worker", "service"), f"{where}.kind", "invalid kind")
     source = entry["source"]
     require(isinstance(source, dict), f"{where}.source", "expected object")
     if source.get("type") == "image":
         fields(source, "type image", f"{where}.source")
         pattern(source["image"], IMAGE, f"{where}.source.image")
+        if entry["kind"] == "app":
+            repository = source["image"].split("@sha256:", 1)[0]
+            require(":" not in repository.rsplit("/", 1)[-1], f"{where}.source.image",
+                    "Score app images require a digest without a version tag; record the version separately")
     elif source.get("type") == "example":
         fields(source, "type path image_input", f"{where}.source")
         path = relative_path(root, source["path"], f"{where}.source.path", directory=True)

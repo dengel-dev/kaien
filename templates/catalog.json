@@ -31,10 +31,10 @@
       ],
       "title": "LangGraph classifier",
       "verification": {
-        "evidence": null,
-        "status": "candidate",
-        "tested_at": null,
-        "tested_version": null
+        "status": "verified",
+        "tested_version": "0.16 development (980c694b, Linux amd64)",
+        "tested_at": "2026-12-21",
+        "evidence": "templates/evidence/agent-jobs-2026-12-21.md"
       },
       "version": "0.16.0"
     },
@@ -68,10 +68,10 @@
       ],
       "title": "Mastra classifier",
       "verification": {
-        "evidence": null,
-        "status": "candidate",
-        "tested_at": null,
-        "tested_version": null
+        "status": "verified",
+        "tested_version": "0.16 development (980c694b, Linux amd64)",
+        "tested_at": "2026-12-21",
+        "evidence": "templates/evidence/agent-jobs-2026-12-21.md"
       },
       "version": "0.16.0"
     },
@@ -107,10 +107,10 @@
       ],
       "title": "Queue worker",
       "verification": {
-        "evidence": null,
-        "status": "candidate",
-        "tested_at": null,
-        "tested_version": null
+        "status": "verified",
+        "tested_version": "0.16 development (980c694b, Linux amd64)",
+        "tested_at": "2026-12-21",
+        "evidence": "templates/evidence/agent-jobs-2026-12-21.md"
       },
       "version": "0.16.0"
     },
@@ -143,12 +143,243 @@
       ],
       "title": "Nginx web server",
       "verification": {
-        "evidence": null,
-        "status": "candidate",
-        "tested_at": null,
-        "tested_version": null
+        "status": "verified",
+        "tested_version": "0.16 development (980c694b, Linux amd64)",
+        "tested_at": "2026-12-21",
+        "evidence": "templates/evidence/nginx-and-status-2026-12-21.md"
       },
       "version": "0.16.0"
+    },
+    {
+      "health_check": "Check the loopback /health endpoint and run an authenticated query.",
+      "id": "surrealdb",
+      "kind": "service",
+      "maintainer": "Kaien maintainers",
+      "permissions": {
+        "network": "bridge",
+        "secrets": [
+          "SURREAL_PASS"
+        ],
+        "volumes": [
+          "surrealdb-data"
+        ]
+      },
+      "resources": {
+        "cpu_millis": 1000,
+        "memory_mb": 1024,
+        "pids": 128
+      },
+      "setup": [
+        "Follow docs/surrealdb.md for private Docker setup and generated credentials.",
+        "Review the upstream BSL terms and backup plan before starting."
+      ],
+      "source": {
+        "image": "docker.io/surrealdb/surrealdb:v4.1.2@sha256:434464f9ec632a1ee250638f5b32e191b83f2636801918092aeaf33e5bc09e42",
+        "type": "image"
+      },
+      "summary": "Customer-operated single-node SurrealKV database. Source-available BSL; review licensing before use.",
+      "teardown": [
+        "Stop the container and retain the data volume. Follow docs/surrealdb.md for backup and recovery."
+      ],
+      "title": "SurrealDB Community",
+      "verification": {
+        "status": "verified",
+        "tested_version": "4.1.2 (Linux amd64, self-hosted Docker)",
+        "tested_at": "2026-12-21",
+        "evidence": "templates/evidence/surrealdb-4.1.2.md"
+      },
+      "version": "4.1.2"
+    },
+    {
+      "health_check": "HTTP GET / on port 80 returns the default Apache page.",
+      "id": "httpd",
+      "kind": "app",
+      "maintainer": "Kaien maintainers",
+      "permissions": {
+        "network": "bridge",
+        "secrets": [],
+        "volumes": []
+      },
+      "resources": {
+        "cpu_millis": 500,
+        "memory_mb": 128,
+        "pids": 64
+      },
+      "setup": [
+        "Follow the Nginx Score example in docs/templates.md with this pinned image on port 80 and readiness path /.",
+        "Choose a unique app name and an operator-controlled test hostname. Review the route and suggested resource limits before confirming."
+      ],
+      "source": {
+        "image": "docker.io/library/httpd@sha256:5f1037c652aeef1cba075073b478cccb3427c3926acf939f838f3eba33425b34",
+        "type": "image"
+      },
+      "summary": "Default Apache HTTP Server; static HTTP serving.",
+      "teardown": [
+        "Stop the test app. Delete its registration only after reviewing retained state."
+      ],
+      "title": "Apache HTTP Server",
+      "verification": {
+        "status": "verified",
+        "tested_version": "0.16 development (980c694b, Linux amd64)",
+        "tested_at": "2026-12-21",
+        "evidence": "templates/evidence/http-apps-2026-12-21.md"
+      },
+      "version": "2.4.72"
+    },
+    {
+      "health_check": "HTTP GET / on port 80 returns the default Caddy page.",
+      "id": "caddy",
+      "kind": "app",
+      "maintainer": "Kaien maintainers",
+      "permissions": {
+        "network": "bridge",
+        "secrets": [],
+        "volumes": []
+      },
+      "resources": {
+        "cpu_millis": 500,
+        "memory_mb": 128,
+        "pids": 64
+      },
+      "setup": [
+        "Follow the Nginx Score example in docs/templates.md with this pinned image on port 80 and readiness path /.",
+        "Choose a unique app name and an operator-controlled test hostname. Review the route and suggested resource limits before confirming."
+      ],
+      "source": {
+        "image": "docker.io/library/caddy@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0",
+        "type": "image"
+      },
+      "summary": "Default Caddy HTTP server behind the Kaien route.",
+      "teardown": [
+        "Stop the test app. Delete its registration only after reviewing retained state."
+      ],
+      "title": "Caddy web server",
+      "verification": {
+        "status": "verified",
+        "tested_version": "0.16 development (980c694b, Linux amd64)",
+        "tested_at": "2026-12-21",
+        "evidence": "templates/evidence/http-apps-2026-12-21.md"
+      },
+      "version": "2.11.9"
+    },
+    {
+      "health_check": "HTTP GET / on port 80 returns request diagnostics.",
+      "id": "whoami",
+      "kind": "app",
+      "maintainer": "Kaien maintainers",
+      "permissions": {
+        "network": "bridge",
+        "secrets": [],
+        "volumes": []
+      },
+      "resources": {
+        "cpu_millis": 500,
+        "memory_mb": 128,
+        "pids": 64
+      },
+      "setup": [
+        "Follow the Nginx Score example in docs/templates.md with this pinned image on port 80 and readiness path /.",
+        "Choose a unique app name and an operator-controlled test hostname. Review the route and suggested resource limits before confirming.",
+        "Use only synthetic requests without credentials or personal information. Remove the diagnostic route immediately after testing."
+      ],
+      "source": {
+        "image": "docker.io/traefik/whoami@sha256:c4717a8d1f0134a7444e24f881160e033991f23027c6c5a9a3f8fd22e70d1d44",
+        "type": "image"
+      },
+      "summary": "Diagnostic HTTP app displaying request and network information; use only for test routes.",
+      "teardown": [
+        "Stop the test app. Delete its registration only after reviewing retained state."
+      ],
+      "title": "Traefik Whoami",
+      "verification": {
+        "status": "verified",
+        "tested_version": "0.16 development (980c694b, Linux amd64)",
+        "tested_at": "2026-12-21",
+        "evidence": "templates/evidence/http-apps-2026-12-21.md"
+      },
+      "version": "1.12.0"
+    },
+    {
+      "health_check": "Check service health and verify authenticated application reads and writes through DATABASE_URL.",
+      "id": "postgres",
+      "kind": "service",
+      "maintainer": "Kaien maintainers",
+      "permissions": {
+        "network": "bridge",
+        "secrets": [
+          "DATABASE_URL"
+        ],
+        "volumes": [
+          "postgres-data"
+        ]
+      },
+      "resources": {
+        "cpu_millis": 1000,
+        "memory_mb": 512,
+        "pids": 128
+      },
+      "setup": [
+        "Read examples/services/postgres/README.md and docs/services.md before registering the service with its exact version tag.",
+        "Review the suggested resource limits, private app attachment, retention requirements and backup plan. The managed provisioner uses a version tag."
+      ],
+      "source": {
+        "image_input": false,
+        "path": "examples/services/postgres",
+        "type": "example"
+      },
+      "summary": "Private managed service using PostgreSQL License-licensed upstream software and an exact version tag.",
+      "teardown": [
+        "Make a final backup, detach bound apps and deprovision only after reviewing retention. Keep the durable volume."
+      ],
+      "title": "PostgreSQL 16",
+      "verification": {
+        "status": "verified",
+        "tested_version": "0.16 development (Docker 20.10 fix, Linux amd64)",
+        "tested_at": "2026-12-21",
+        "evidence": "templates/evidence/managed-services-2026-12-21.md"
+      },
+      "version": "16.16"
+    },
+    {
+      "health_check": "Check service health and verify authenticated application reads and writes through REDIS_URL.",
+      "id": "valkey",
+      "kind": "service",
+      "maintainer": "Kaien maintainers",
+      "permissions": {
+        "network": "bridge",
+        "secrets": [
+          "REDIS_URL"
+        ],
+        "volumes": [
+          "valkey-data"
+        ]
+      },
+      "resources": {
+        "cpu_millis": 500,
+        "memory_mb": 256,
+        "pids": 128
+      },
+      "setup": [
+        "Read examples/services/valkey/README.md and docs/services.md before registering the service with its exact version tag.",
+        "Review the suggested resource limits, private app attachment, retention requirements and backup plan. The managed provisioner uses a version tag."
+      ],
+      "source": {
+        "image_input": false,
+        "path": "examples/services/valkey",
+        "type": "example"
+      },
+      "summary": "Private managed service using BSD-3-Clause-licensed upstream software and an exact version tag.",
+      "teardown": [
+        "Make a final backup, detach bound apps and deprovision only after reviewing retention. Keep the durable volume."
+      ],
+      "title": "Valkey 8",
+      "verification": {
+        "status": "verified",
+        "tested_version": "0.16 development (Docker 20.10 fix, Linux amd64)",
+        "tested_at": "2026-12-21",
+        "evidence": "templates/evidence/managed-services-2026-12-21.md"
+      },
+      "version": "8.1.13"
     }
   ]
 }

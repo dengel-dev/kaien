@@ -42,6 +42,33 @@
                 }
               }
             }
+          },
+          {
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "app"
+                },
+                "source": {
+                  "properties": {
+                    "type": {
+                      "const": "image"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "source": {
+                  "properties": {
+                    "image": {
+                      "pattern": "/[^/:@]+@sha256:[a-f0-9]{64}$"
+                    }
+                  }
+                }
+              }
+            }
           }
         ],
         "properties": {
@@ -58,7 +85,8 @@
             "enum": [
               "app",
               "job",
-              "worker"
+              "worker",
+              "service"
             ]
           },
           "maintainer": {

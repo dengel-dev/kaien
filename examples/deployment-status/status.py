@@ -27,9 +27,23 @@ def commit(value):
     return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{40}", value) is not None
 
 
+def publication_snapshot(read, alias):
+    control = read("publication", alias, "status")
+    sources = read("deploy", "--list-sources", "--view", "developer")
+    matching = [item for item in sources.get("sources", []) if item.get("name") == alias]
+    require(len(matching) == 1)
+    publication = matching[0].get("publication", {})
+    allowed = {"watching", "unchanged", "review_required"}
+    require(control.get("state") in allowed and control.get("drained") is True)
+    require(control["state"] == publication.get("state"))
+    require(full_id(control.get("deployment_id")))
+    require(control["deployment_id"] == publication.get("receipt_id"))
+    require(commit(publication.get("serving_commit")))
+    return publication
+
+
 def collect(read, alias):
-    publication = read("publication", alias, "status")
-    require(publication.get("state") in {"watching", "unchanged", "review_required"})
+    publication = publication_snapshot(read, alias)
     before = read("apps", "status", alias)
     app_id = before.get("id")
     receipt_id = publication.get("receipt_id")
@@ -56,7 +70,7 @@ def collect(read, alias):
     require(proof.get("receipt_id") == receipt_id and proof.get("verified") is True)
     # Recheck both identities after verifying; a transition can invalidate the snapshot.
     after = read("apps", "status", alias)
-    current = read("publication", alias, "status")
+    current = publication_snapshot(read, alias)
     require(after.get("id") == app_id and after.get("status") == running)
     require(current == publication)
     return {
@@ -104,7 +118,7 @@ def main():
 
     def read(*command):
         arguments = ["kaien", *command]
-        if command[0] == "publication":
+        if command[0] in {"publication", "deploy"}:
             arguments.extend(["--config", str(config)])
         process = subprocess.run(arguments, cwd=directory, capture_output=True,
                                  timeout=30, check=True)

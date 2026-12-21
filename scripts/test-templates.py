@@ -56,6 +56,22 @@ class TemplatesTest(unittest.TestCase):
                                  "tested_version": "0.16.0", "evidence": "evidence.md"}
         self.check([entry], True)
 
+    def test_score_app_image(self):
+        entry = copy.deepcopy(self.entry)
+        entry["kind"] = "app"
+        entry["source"] = {"type": "image", "image": IMAGE}
+        self.check([entry], False)
+        entry["source"]["image"] = "docker.io/library/python@sha256:" + "a" * 64
+        self.check([entry], True)
+
+    def test_service(self):
+        entry = copy.deepcopy(self.entry)
+        entry["kind"] = "service"
+        entry["source"] = {"type": "image", "image": IMAGE}
+        self.check([entry], True)
+        entry["source"]["image"] = "python:latest"
+        self.check([entry], False)
+
     def test_invalid_metadata(self):
         mutations = [
             ("permissions", {"network": "host", "secrets": [], "volumes": []}),

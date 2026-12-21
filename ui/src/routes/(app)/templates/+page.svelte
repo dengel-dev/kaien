@@ -1,7 +1,7 @@
 <script lang="ts">
 	import catalog from '../../../../../templates/catalog.json';
 
-	type Kind = 'app' | 'job' | 'worker';
+	type Kind = 'app' | 'job' | 'worker' | 'service';
 	let filter = $state<'all' | Kind>('all');
 	let entries = $derived(catalog.templates.filter(t => filter === 'all' || t.kind === filter));
 </script>
@@ -22,6 +22,7 @@
 			<option value="app">Apps</option>
 			<option value="job">Jobs</option>
 			<option value="worker">Workers</option>
+			<option value="service">Services</option>
 		</select>
 		<span aria-live="polite">{entries.length} {entries.length === 1 ? 'template' : 'templates'}</span>
 	</div>
@@ -35,6 +36,7 @@
 				</div>
 				<p class="muted">{entry.kind} · {entry.version} · {entry.maintainer}</p>
 				<p>{entry.summary}</p>
+				{#if entry.kind === 'service'}<p class="muted">Private service. Follow its setup instructions.</p>{/if}
 				<dl>
 					<dt>Source</dt>
 					<dd><code>{entry.source.type === 'image' ? entry.source.image : entry.source.path}</code></dd>

@@ -1,7 +1,7 @@
 # Template catalog
 
 The catalog in [templates/catalog.json](../templates/catalog.json) describes
-starting points for reviewed deployments. All initial entries are candidates.
+starting points for reviewed deployments and records their qualification state.
 A pinned base image and existing example tests do not establish clean-host
 qualification. Build and publish the actual workload image and use its
 registry digest before submitting a manifest.
@@ -23,6 +23,7 @@ For the queue worker, follow its README and the
 
 1. Add a unique slug and explicit version. Link an existing example directory
    under examples/ or provide a fully qualified OCI image pinned by digest.
+   Score app images use repository@sha256:digest. Record the version separately.
 2. Record resource limits and the minimum network, secret names and volume
    names required. Never include secret values. Explain setup, teardown and
    the observable health check in plain text.
@@ -35,7 +36,7 @@ For the queue worker, follow its README and the
    Qualification should cover the documented setup, observable result,
    permissions and cleanup.
 
-## Nginx app candidate
+## Nginx app
 
 In a dedicated example directory, create `score.yaml` with the following
 content, choosing a unique name.
@@ -76,3 +77,12 @@ The [validator](../scripts/validate-templates.py) additionally checks repository
 Dockerfile base-image pins, evidence references, unique IDs and potential literal
 credentials. A reviewer must inspect workload source and evidence. The credential
 check is heuristic and the metadata does not grant workload permissions.
+
+## Services
+
+Service entries describe operator-managed workloads with no automatic public
+app route. See the [SurrealDB recipe](surrealdb.md) for private setup,
+licensing and recovery. PostgreSQL and Valkey use the existing private
+managed-service workflow. See the [PostgreSQL example](../examples/services/postgres/README.md)
+and [Valkey example](../examples/services/valkey/README.md). Qualification
+remains required for candidate entries.

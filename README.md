@@ -66,7 +66,7 @@ You can use it via the web UI, CLI, TUI or MCP — or you can let your agents ha
 
 ## Templates and integrations
 
-Browse the [template catalog](docs/templates.md) for application and agent
+Browse the [template catalog](docs/templates.md) for application, agent and service
 examples and the [deployment status integration](examples/deployment-status/README.md).
 Catalog candidates require review and clean-host qualification before verified status.
 
