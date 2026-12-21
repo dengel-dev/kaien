@@ -1,6 +1,7 @@
 pub mod apps;
 pub mod architecture;
 pub mod cloudflare_preview;
+pub mod drift;
 pub mod fleet_overview;
 pub mod job_management;
 pub mod jobs;

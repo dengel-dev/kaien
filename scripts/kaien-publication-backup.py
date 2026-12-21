@@ -34,6 +34,13 @@ def validate(directory, data):
         require(set(obj) == {"paused", "generation"} and type(obj["paused"]) is bool,
                 "invalid publication gate")
         ids = ["generation"]
+    elif set(obj) == {"baseline", "candidates"}:
+        require(isinstance(obj["candidates"], dict) and len(obj["candidates"]) <= 32,
+                "invalid scheduled push candidates")
+        for commit, job in obj["candidates"].items():
+            require(re.fullmatch("[0-9a-f]{40}", commit) and commit != "0" * 40
+                    and str(uuid.UUID(job)) == job, "invalid scheduled push candidate")
+        ids = ["baseline"]
     else:
         require(set(obj) - {"independent"} == {"baseline", "commit", "job"}
                 and type(obj.get("independent", False)) is bool

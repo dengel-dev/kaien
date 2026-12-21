@@ -55,6 +55,18 @@ class Archive(unittest.TestCase):
         backup.unpack(self.archive(), target, legacy)
         return target / "var"
 
+    def test_scheduled_push_candidates_are_included_and_validated(self):
+        record = {"baseline": str(uuid.uuid4()), "candidates": {"c" * 40: str(uuid.uuid4())}}
+        path = self.source / "publication-attempts" / ("e" * 64 + ".json")
+        path.write_text(json.dumps(record))
+        backup.snapshot(self.source, self.staged)
+        self.assertEqual(json.loads((self.staged / "publication-attempts" / path.name).read_text()), record)
+        restored = self.unpack()
+        self.assertEqual(json.loads((restored / "publication-attempts" / path.name).read_text()), record)
+        record["candidates"]["invalid"] = str(uuid.uuid4())
+        with self.assertRaises(ValueError):
+            backup.validate("publication-attempts", json.dumps(record).encode())
+
     def test_pre_index_records_seed_only_the_copy(self):
         backup.snapshot(self.source, self.staged)
         restored = self.unpack()

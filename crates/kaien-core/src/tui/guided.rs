@@ -23,7 +23,33 @@ pub(super) fn overview(tab: Tab, data: &Value) -> Option<String> {
             } else {
                 "Port check".to_owned()
             };
-            Some(format!("{name}    {status}\n\nWebsite    {domain}\nPort       {port}\nHealth     {check}\n\nD  Review a project or update\n2  Deployment history\n3  Signed receipts\n5  Live logs\n\nb  Review rollback"))
+            Some(format!("{name}    {status}\n\nWebsite    {domain}\nPort       {port}\nHealth     {check}\n\nD  Review a project or update\n2  Deployment history\n3  Signed receipts\n5  Live logs\ng  Check deployment drift\n\nb  Review rollback"))
+        }
+        Tab::Drift => {
+            let status = match data["status"].as_str() {
+                Some("in_sync") => "In sync",
+                Some("drift") => "Drift detected",
+                Some("inactive") => "Inactive",
+                Some("sleeping") => "Sleeping",
+                Some("transitioning") => "Transitioning",
+                _ => "Observation unavailable",
+            };
+            let mut text = format!(
+                "{}    {status}\nChecked: {}\n\n",
+                get(data, "app_name"),
+                get(data, "checked_at")
+            );
+            if let Some(findings) = data["findings"].as_array() {
+                for finding in findings.iter().filter_map(Value::as_str) {
+                    let safe: String = finding
+                        .chars()
+                        .filter(|c| !c.is_control())
+                        .take(200)
+                        .collect();
+                    text += &format!("{safe}\n");
+                }
+            }
+            Some(text)
         }
         Tab::Deployments | Tab::Receipts => {
             let receipts = tab == Tab::Receipts;

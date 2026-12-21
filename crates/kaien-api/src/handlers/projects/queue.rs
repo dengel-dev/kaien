@@ -2,6 +2,7 @@
 //! frozen checkout and private variables. Neither crosses the review boundary.
 pub mod publication;
 pub mod push;
+mod scheduled_push;
 use super::{super::services, *};
 use crate::workload::{self, Request, Review};
 use axum::{extract::rejection::JsonRejection, Extension};
@@ -24,6 +25,11 @@ pub enum Actor {
     Session([u8; 32]),
     Agent(AgentKey),
     Push(String),
+    ScheduledPush {
+        baseline: Uuid,
+        commit: String,
+        job: Uuid,
+    },
     Publication {
         baseline: Uuid,
         commit: String,
@@ -38,7 +44,8 @@ impl Actor {
     fn same(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Cli, Self::Cli) => true,
-            (Self::Publication { job: a, .. }, Self::Publication { job: b, .. }) => a == b,
+            (Self::Publication { job: a, .. }, Self::Publication { job: b, .. })
+            | (Self::ScheduledPush { job: a, .. }, Self::ScheduledPush { job: b, .. }) => a == b,
             (Self::Push(a), Self::Push(b)) => a == b,
             (Self::Session(a), Self::Session(b)) => a == b,
             (Self::Agent(a), Self::Agent(b)) => a.id == b.id && a.token_hash == b.token_hash,
@@ -56,7 +63,7 @@ impl Actor {
             Self::Publication { commit, .. } => DeployTrigger::DengelPublication {
                 commit: commit.clone(),
             },
-            Self::Push(commit) => DeployTrigger::Webhook {
+            Self::Push(commit) | Self::ScheduledPush { commit, .. } => DeployTrigger::Webhook {
                 provider: WebhookProvider::GitHub,
                 commit: commit.clone(),
                 author: "signed project push".into(),
@@ -137,6 +144,9 @@ pub fn sources(state: &AppState, actor: &Actor) -> Result<Value> {
                 tracing::warn!(source=name,%error,"Cannot determine publication state");
                 item["publication"] = json!({"state":"unavailable"});
             }
+        }
+        if scheduled_push::enabled(src) {
+            item["publication"] = scheduled_push::status(state, name, src, actor);
         }
         names.push(item);
     }
@@ -368,6 +378,18 @@ pub async fn plan(state: &AppState, actor: &Actor, mut request: Request) -> Resu
                 !git_project::is_dengel(&src.repository) && git.identity["commit"] == *commit,
                 "Pushed commit is no longer the branch tip"
             ),
+            Actor::ScheduledPush {
+                baseline,
+                commit,
+                job,
+            } => {
+                ensure!(
+                    scheduled_push::enabled(&src) && git.identity["commit"] == *commit,
+                    "Pushed commit is no longer the branch tip"
+                );
+                publication::record(state, &alias, *baseline, commit, *job)?;
+                git.identity["publication_from"] = json!(baseline);
+            }
             Actor::Publication {
                 baseline,
                 commit,
@@ -425,17 +447,25 @@ pub async fn plan(state: &AppState, actor: &Actor, mut request: Request) -> Resu
         }
     }
     let current = check(state, actor, &review)?;
-    if let Actor::Publication { baseline, .. } = actor {
+    if let Actor::Publication { baseline, .. } | Actor::ScheduledPush { baseline, .. } = actor {
         ensure!(
             current["deployment_id"] == json!(baseline),
             "Approval changed during publication check"
         );
     }
-    if matches!(actor, Actor::Push(_) | Actor::Publication { .. }) {
+    if matches!(
+        actor,
+        Actor::Push(_) | Actor::Publication { .. } | Actor::ScheduledPush { .. }
+    ) {
         push::check_policy(state, &review.summary, &current)?;
         let prior = push::approved(state, &alias, &current)?;
         if push::independent(&prior, &review.summary) {
             if let Actor::Publication {
+                baseline,
+                commit,
+                job,
+            }
+            | Actor::ScheduledPush {
                 baseline,
                 commit,
                 job,
@@ -718,8 +748,10 @@ pub fn status(state: &AppState, actor: &Actor, id: Uuid) -> Result<Value> {
         .get(&id)
         .filter(|j| {
             j.owner.same(actor)
-                || (matches!(j.owner, Actor::Push(_) | Actor::Publication { .. })
-                    && matches!(actor, Actor::Cli | Actor::Session(_)))
+                || (matches!(
+                    j.owner,
+                    Actor::Push(_) | Actor::Publication { .. } | Actor::ScheduledPush { .. }
+                ) && matches!(actor, Actor::Cli | Actor::Session(_)))
         })
         .map(|j| j.value.clone())
         .context("Unknown or expired job")

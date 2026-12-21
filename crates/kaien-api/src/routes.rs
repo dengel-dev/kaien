@@ -62,6 +62,8 @@ pub fn admin_router(state: AppState) -> Router {
         )
         .route("/api/apps/:id/deploy-token", get(apps::get_deploy_token))
         .route("/api/apps/:id/config", get(apps::get_app_config))
+        .route("/api/drift", get(crate::handlers::drift::list))
+        .route("/api/apps/:id/drift", get(crate::handlers::drift::get))
         .route("/api/apps/:id/deploy", post(apps::trigger_deploy))
         .route("/api/apps/:id/recovery/prepare", post(maintenance::prepare_recovery))
         .route("/api/apps/:id/recovery/:plan_id/apply", post(maintenance::apply_recovery))

@@ -163,6 +163,13 @@ pub async fn receive(
     let Ok(event) = authenticate(src, &headers, &body) else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
+    if src.deployment_windows.is_some() {
+        return match scheduled_push::accept(&state, &name, src, &event.after) {
+            Ok(Some(value)) => (StatusCode::ACCEPTED, Json(value)).into_response(),
+            Ok(None) => StatusCode::NO_CONTENT.into_response(),
+            Err(status) => status.into_response(),
+        };
+    }
     let Ok(policy) = lookup(&state, &name).and_then(|current| approved(&state, &name, &current))
     else {
         return (
@@ -195,7 +202,7 @@ pub(super) fn enqueue(
     }
     let id = match &actor {
         Actor::Push(_) => Uuid::new_v4(),
-        Actor::Publication { job, .. } => *job,
+        Actor::Publication { job, .. } | Actor::ScheduledPush { job, .. } => *job,
         _ => return Err(StatusCode::FORBIDDEN),
     };
     // Deduplicate simultaneous deliveries. A distinct push while busy must be

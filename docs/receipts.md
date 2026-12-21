@@ -77,6 +77,15 @@ running container. The controller checks application readiness separately.
 The Docker image ID identifies the local runtime image; a registry manifest
 digest belongs in the digest-qualified `image_ref`.
 
+Local Compose receipts use `kaien-compose-receipt-v3`. They sign the source
+branch, Compose file, selected service and route container, published app
+port, full inventory of service container IDs, immutable image IDs,
+Compose config hashes and lifecycle states. One-off run containers are
+excluded and no environment values are recorded. The single-image digest
+field is empty because a Compose release can contain several images. Existing
+v1/v2 signatures and receipt verification remain compatible. Older Compose
+receipts remain verifiable but require a new deployment for drift assessment.
+
 **Treat the payload format as a wire format.** Changing field order or adding a
 field to it invalidates every receipt already issued.
 

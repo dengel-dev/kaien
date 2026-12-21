@@ -165,8 +165,13 @@ pub(crate) fn publication_status(status: &Value, details: bool) -> String {
             "Awaiting approval. Deploy this source manually to start updates."
         }
         Some("watching") => "Watching published main.",
+        Some("waiting_for_push") => "Waiting for an authenticated Git push.",
         Some("unchanged") => "Only independent folders changed. No deployment needed.",
+        Some("deploying") if status["provider"] == "github" => {
+            "Deploying an authenticated Git push."
+        }
         Some("deploying") => "Deploying published main.",
+        Some("deferred") => "Update deferred until a deployment window opens.",
         Some("review_required") => "Review required. Check the source and deploy manually.",
         Some("unavailable") => "Publication status unavailable. Check source access.",
         _ => return "Publication status unavailable. Check source access.".into(),
@@ -190,6 +195,18 @@ pub(crate) fn publication_status(status: &Value, details: bool) -> String {
             message += &format!("\n{title}  {hash}");
         }
     }
+    if let Some(count) = status["pending_count"].as_u64() {
+        message += &format!("\nPending authenticated candidates  {count}");
+    }
+    if let Some(time) = status["next_window_at"]
+        .as_str()
+        .and_then(|value| chrono::DateTime::parse_from_rfc3339(value).ok())
+    {
+        message += &format!(
+            "\nNext window  {} UTC",
+            time.with_timezone(&chrono::Utc).format("%Y-%m-%d %H:%M")
+        );
+    }
     if details {
         for (field, title) in [("receipt_id", "Serving receipt"), ("job_id", "Job")] {
             if let Some(id) = status[field].as_str().and_then(|v| Uuid::parse_str(v).ok()) {
@@ -205,6 +222,9 @@ fn cli_policy(git: &Value) -> String {
     let mut text =
         update_policy(git["repository"].as_str().unwrap_or_default(), automatic).to_owned();
     if automatic {
+        if git["deployment_windows"].is_array() {
+            text += "\nAutomatic admission is limited to the configured UTC deployment windows.";
+        }
         text += "\n";
         text += REAPPROVAL;
     } else {
@@ -506,9 +526,10 @@ async fn remote(
             eprintln!("{}", cli_policy(git));
         }
         if git["auto_deploy"] == true
-            && git["repository"]
-                .as_str()
-                .is_some_and(kaien_build::git_project::is_dengel)
+            && (git["deployment_windows"].is_array()
+                || git["repository"]
+                    .as_str()
+                    .is_some_and(kaien_build::git_project::is_dengel))
         {
             if let Some(alias) = request.source.as_deref() {
                 let listing = api

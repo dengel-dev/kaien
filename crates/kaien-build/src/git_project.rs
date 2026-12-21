@@ -113,6 +113,7 @@ pub fn direct(
         _ => bail!("Choose dengel or github"),
     };
     let src = GitSource {
+        deployment_windows: None,
         impact: None,
         repository: format!("{origin}{owner}/{name}.git"),
         branch,
@@ -128,6 +129,13 @@ pub fn direct(
 
 pub fn metadata(src: &GitSource) -> Result<Value> {
     let remote = &src.repository;
+    if src.deployment_windows.is_some() {
+        ensure!(
+            src.auto_deploy && (is_dengel(remote) || src.webhook_secret_file.is_some()),
+            "Deployment windows require automatic publication tracking or a signed push source"
+        );
+        src.validate_windows()?;
+    }
     if is_dengel(remote) {
         ensure!(
             remote.starts_with(DENGEL),
@@ -187,9 +195,11 @@ pub fn metadata(src: &GitSource) -> Result<Value> {
                     .all(|part| segment(part) && !part.eq_ignore_ascii_case(".git"))),
         "Choose a repository-relative directory"
     );
-    Ok(
-        json!({"repository":repository,"branch":src.branch,"subdirectory":src.subdirectory,"auto_deploy":src.auto_deploy,"pinned":src.auto_deploy || src.env_file.is_some() || src.token_file.is_some()}),
-    )
+    let mut metadata = json!({"repository":repository,"branch":src.branch,"subdirectory":src.subdirectory,"auto_deploy":src.auto_deploy,"pinned":src.auto_deploy || src.env_file.is_some() || src.token_file.is_some()});
+    if let Some(windows) = &src.deployment_windows {
+        metadata["deployment_windows"] = json!(windows);
+    }
+    Ok(metadata)
 }
 
 fn open(src: &GitSource, storage: &Path, reference: &str) -> Result<Repository> {
@@ -336,6 +346,29 @@ pub async fn published_main(src: &GitSource) -> Result<String> {
         .context("Publication check interrupted")?
 }
 
+/// Resolve the configured branch tip with the same bounded fetch and credentials
+/// as deployment, without exporting a worktree or interpreting its contents.
+pub async fn branch_tip(src: GitSource) -> Result<String> {
+    metadata(&src)?;
+    tokio::time::timeout(
+        Duration::from_secs(95),
+        tokio::task::spawn_blocking(move || {
+            let reference = format!("refs/heads/{}", src.branch);
+            let storage = tempfile::tempdir()?;
+            let repo = open(&src, storage.path(), &reference)?;
+            let tip = repo
+                .find_reference(&reference)?
+                .peel_to_commit()?
+                .id()
+                .to_string();
+            Ok(tip)
+        }),
+    )
+    .await
+    .context("Git branch fetch timed out")?
+    .context("Git branch check interrupted")?
+}
+
 pub async fn resolve(src: GitSource) -> Result<Checkout> {
     metadata(&src)?;
     let published = is_dengel(&src.repository) && src.token_file.is_none();
@@ -409,6 +442,23 @@ mod tests {
             assert!(direct(bad, Some("dengel"), None, None).is_err(), "{bad}");
         }
         assert!(direct("owner/repo", Some("unknown"), None, None).is_err());
+    }
+
+    #[test]
+    fn windows_require_automatic_publication_or_signed_push_sources() {
+        let mut source = direct("studio/site", Some("dengel"), None, None).unwrap();
+        source.deployment_windows = Some(vec![kaien_state::models::DeploymentWindow {
+            days: vec![1],
+            start: "09:00".into(),
+            end: "17:00".into(),
+        }]);
+        assert!(metadata(&source).is_err());
+        source.auto_deploy = true;
+        assert!(metadata(&source).is_ok());
+        source.repository = "https://github.com/studio/site.git".into();
+        assert!(metadata(&source).is_err());
+        source.webhook_secret_file = Some("/etc/kaien/push-secret".into());
+        assert!(metadata(&source).is_ok());
     }
 
     #[test]

@@ -66,6 +66,7 @@ impl AgentJob {
             deployed_at: Utc::now(),
             signature: None,
             signing_key_id: None,
+            compose: None,
             remote: Some(Observation {
                 server_id: self.server_id,
                 container_id,

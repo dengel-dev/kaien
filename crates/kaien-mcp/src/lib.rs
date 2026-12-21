@@ -104,6 +104,19 @@ impl Server {
         Ok(serde_json::to_string_pretty(&app.status).unwrap_or_default())
     }
 
+    pub async fn kaien_app_drift(&self, app_name: String) -> Result<String, String> {
+        let app = self
+            .api_state
+            .db
+            .get_app_by_name(&app_name)
+            .map_err(|_| "Cannot read app".to_owned())?
+            .ok_or_else(|| "App not found".to_owned())?;
+        let report = kaien_api::handlers::drift::check(&self.api_state, &app)
+            .await
+            .map_err(|_| "Drift observation failed".to_owned())?;
+        serde_json::to_string_pretty(&report).map_err(|_| "Cannot render drift report".to_owned())
+    }
+
     pub async fn kaien_create_app(
         &self,
         name: String,
@@ -540,6 +553,11 @@ fn tools() -> Vec<Tool> {
             tool_schema(&[("app_name", "string")]),
         ),
         Tool::new(
+            "kaien_app_drift",
+            "Compare the live app runtime and route against its current signed deployment (read only)",
+            tool_schema(&[("app_name", "string")]),
+        ),
+        Tool::new(
             "kaien_create_app",
             "Register a new app from a git repository",
             tool_schema(&[
@@ -774,6 +792,10 @@ impl ServerHandler for Server {
             "kaien_list_apps" => self.kaien_list_apps().await,
             "kaien_app_status" => {
                 self.kaien_app_status(argument(&arguments, "app_name")?)
+                    .await
+            }
+            "kaien_app_drift" => {
+                self.kaien_app_drift(argument(&arguments, "app_name")?)
                     .await
             }
             "kaien_create_app" => {
@@ -1250,7 +1272,7 @@ mod tests {
     fn tool_discovery_advertises_every_dispatchable_tool_once() {
         let advertised = tools();
         let names: HashSet<_> = advertised.iter().map(|tool| tool.name.as_ref()).collect();
-        assert_eq!(advertised.len(), 47);
+        assert_eq!(advertised.len(), 48);
         assert_eq!(names.len(), advertised.len(), "tool names must be unique");
         for expected in [
             "kaien_connection_status",
@@ -1274,6 +1296,7 @@ mod tests {
             "kaien_score_preview",
             "kaien_list_apps",
             "kaien_app_status",
+            "kaien_app_drift",
             "kaien_create_app",
             "kaien_create_image_app",
             "kaien_deployments",

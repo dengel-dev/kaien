@@ -604,7 +604,7 @@ impl Project {
         }
         self.error.clear();
         match self.stage {
-            Stage::Edit if key == KeyCode::Char('R') && self.form.follows_publication() => {
+            Stage::Edit if key == KeyCode::Char('R') && self.form.has_update_status() => {
                 self.send(
                     Request::Publication,
                     api.request(Method::GET, "/projects/sources"),

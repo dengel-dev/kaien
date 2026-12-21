@@ -8,7 +8,7 @@ it dies:
 | `kaien.toml` | The encryption key, CLI credential and admin configuration are lost. |
 | `receipt.key` | Every deployment receipt ever issued becomes unverifiable. |
 | `kaien.db` | Every app definition, deploy history, and receipt record. |
-| `publication-control/` and `publication-attempts/` | A pause or a previous attempt could be lost, allowing an unwanted deployment. |
+| `publication-control/` and `publication-attempts/` | A pause, deferred candidate or previous attempt could be lost, allowing an unwanted deployment. |
 | `certs/` | Every TLS certificate — re-issuable, but not instantly, and ACME rate-limits retries. |
 
 None of that is recoverable by redeploying kaien itself. This is what backs

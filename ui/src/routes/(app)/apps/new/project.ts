@@ -1,11 +1,13 @@
-export type GitSource = { repository: string; branch: string; subdirectory: string; auto_deploy: boolean; pinned?: boolean };
+export type GitSource = { repository: string; branch: string; subdirectory: string; auto_deploy: boolean; pinned?: boolean; deployment_windows?: Array<{days: number[]; start: string; end: string}> };
 export type GitRevision = GitSource & { commit: string; tree: string; selected_tree?: string };
 export type Publication = {
-	state: 'awaiting_approval' | 'watching' | 'unchanged' | 'deploying' | 'review_required' | 'unavailable';
+	state: 'awaiting_approval' | 'watching' | 'waiting_for_push' | 'unchanged' | 'deploying' | 'deferred' | 'review_required' | 'unavailable';
 	job_id?: string;
 	commit?: string;
 	serving_commit?: string;
 	receipt_id?: string;
+	next_window_at?: string;
+	pending_count?: number;
 };
 export type Source = { name: string; has_score: boolean; has_inputs: boolean; git?: GitSource; publication?: Publication };
 export type Builder = 'auto' | 'dockerfile' | 'railpack';
@@ -45,8 +47,10 @@ export function sameAutomaticSource(expected: GitSource, reported?: GitSource) {
 const publicationStates = {
 	awaiting_approval: 'Waiting for approval',
 	watching: 'Watching published main',
+	waiting_for_push: 'Waiting for an authenticated Git push',
 	unchanged: 'No deployment needed',
-	deploying: 'Deploying a published change',
+	deploying: 'Deploying an automatic Git update',
+	deferred: 'Waiting for deployment window',
 	review_required: 'Review required',
 	unavailable: 'Status unavailable'
 };
@@ -61,7 +65,9 @@ export function publicationStatus(info?: Publication) {
 		commit: revision(info?.commit),
 		serving: revision(info?.serving_commit),
 		receipt: identifier(info?.receipt_id),
-		job: identifier(info?.job_id)
+		job: identifier(info?.job_id),
+		pendingCount: Number.isSafeInteger(info?.pending_count) && (info?.pending_count ?? 0) > 0 ? info?.pending_count : undefined,
+		nextWindow: typeof info?.next_window_at === 'string' && Number.isFinite(Date.parse(info.next_window_at)) ? new Date(info.next_window_at).toISOString() : undefined
 	};
 }
 

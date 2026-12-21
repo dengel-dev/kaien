@@ -181,6 +181,26 @@ test('publication status is read-only and unrecognized states do not imply activ
 	assert.equal(publicationStatus({ state: 'deploying', commit: 'credentials' }).commit, undefined);
 });
 
+test('scheduled GitHub push state exposes pending count without guessing a candidate', () => {
+	assert.equal(publicationStatus({ state: 'waiting_for_push' }).label, 'Waiting for an authenticated Git push');
+	const report = publicationStatus({ state: 'deferred', pending_count: 2, serving_commit: 'b'.repeat(40) });
+	assert.equal(report.pendingCount, 2);
+	assert.equal(report.commit, undefined);
+	assert.equal(publicationStatus({ state: 'deferred', pending_count: -1 }).pendingCount, undefined);
+});
+
+test('a deferred publication keeps its serving revision and exposes a valid UTC window', () => {
+	const candidate = 'a'.repeat(40);
+	const serving = 'b'.repeat(40);
+	const report = publicationStatus({ state: 'deferred', commit: candidate, serving_commit: serving, next_window_at: '2026-12-23T09:00:00Z' });
+	assert.equal(report.state, 'deferred');
+	assert.equal(report.commit, candidate);
+	assert.equal(report.serving, serving);
+	assert.equal(report.job, undefined);
+	assert.equal(report.nextWindow, '2026-12-23T09:00:00.000Z');
+	assert.equal(publicationStatus({ state: 'deferred', next_window_at: 'bad' }).nextWindow, undefined);
+});
+
 test('history distinguishes publications, node deployments, webhooks and rollback', () => {
 	const commit = 'a'.repeat(40);
 	assert.equal(deploymentTrigger({ type: 'DengelPublication', commit }), 'Dengel Git publication · aaaaaaaaaaaa');

@@ -239,6 +239,7 @@ mod tests {
             deployed_at: Utc::now(),
             signature: None,
             signing_key_id: None,
+            compose: None,
             remote: None,
         }
     }

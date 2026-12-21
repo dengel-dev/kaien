@@ -41,6 +41,7 @@ price quote. Check costs before confirming.
 | Deploy and restart | `apps deploy`, `apps restart` | **d**, **t** | App actions | `kaien_deploy`, `kaien_restart` |
 | Roll back | `apps rollback` | **b** | Deployments | `kaien_rollback` |
 | Stop | `apps stop` | **s** | App actions | `kaien_stop` |
+| Check runtime drift | `apps drift`, `apps drift NAME` | **g** | App details → Check drift | `kaien_app_drift` |
 | Check deployment outcomes | `apps deployments` | **2** | Deployments | `kaien_deployments` |
 | List and verify receipts | `apps receipts`, `apps verify-receipt` | **3**, **v** | Deployments → signed receipts | `kaien_deployment_receipts`, `kaien_verify_receipt` |
 | List, set and remove environment variables | `env list`, `env set`, `env delete` | **4**, **e**, **u** | Env vars | `kaien_env_keys`, `kaien_set_env`, `kaien_unset_env` |

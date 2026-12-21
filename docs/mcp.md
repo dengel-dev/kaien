@@ -73,6 +73,7 @@ dashboard certificate alone will not authenticate this listener.
 | `kaien_score_preview` | read | Validate Score YAML and show variable names, required inputs and bindings |
 | `kaien_list_apps` | read | Every registered app |
 | `kaien_app_status` | read | Status of one app |
+| `kaien_app_drift` | read | Fresh comparison of runtime image, container and route against the signed deployment receipt |
 | `kaien_create_app` | create_app | Register a Git app |
 | `kaien_create_image_app` | create_app | Register an image app |
 | `kaien_deployments` | read | List deployment IDs and outcomes |

@@ -133,6 +133,8 @@ retract a submitted request.
 kaien apps list
 kaien apps create app.json
 kaien apps status <name>
+kaien apps drift               # latest observations for all registered apps
+kaien apps drift <name>         # perform a fresh read-only check
 kaien apps deploy [name]        # defaults to the name in ./kaien.yaml
 kaien apps sync-routing --file <vertical-kaien.yaml>
 kaien apps rollback <name>
@@ -149,6 +151,28 @@ kaien tui
 
 `deploy` returns once the deployment is **queued**.
 Use the returned deployment ID with `kaien apps deployments` to see its outcome.
+`apps drift` compares the recorded serving release with fresh Docker or
+pinned-agent observations and the controller's proxy route. The daemon
+also samples registered apps periodically, with a one-minute tick and
+bounded parallelism. The report contains a timestamp, signed receipt ID,
+expected immutable image and observed images. `in_sync` means the checked
+runtime and route match. `drift` identifies a confirmed discrepancy.
+`unavailable` includes an incomplete or stale (over three minutes old)
+observation, missing receipt, a legacy Compose deployment without a signed
+service inventory, or an unavailable host.
+`inactive`, `sleeping` and `transitioning` describe lifecycle states.
+The check does not wake applications, pull images or reconcile changes.
+Compose checks compare every service container, including non-routed workers,
+against the signed inventory from the successful deployment. It detects missing,
+unexpected and replaced containers, image changes, changed service labels or
+Compose config hashes, lifecycle changes and proxy routing mismatches. An
+intentional one-shot service that exited successfully is recorded as such.
+One-off `docker compose run` jobs are excluded. Redeploy a legacy Compose app
+to establish its first signed service inventory. Environment values, volume
+contents and external dependencies remain outside the scope. The Web app detail page offers the
+same fresh check. In the TUI, select an app and press `g`. Agents can
+call `kaien_app_drift` over MCP.
+
 `apps export` writes YAML to stdout with environment values omitted.
 See [Operator interfaces](interfaces.md) for a registration manifest and TUI keys.
 

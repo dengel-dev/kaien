@@ -178,6 +178,7 @@ async fn recovery_refuses_a_remaining_source_container_and_rebinds_only_after_fe
         deployed_at: now,
         signature: None,
         signing_key_id: None,
+        compose: None,
         remote: Some(Observation {
             server_id: source,
             container_id: "source-container".into(),

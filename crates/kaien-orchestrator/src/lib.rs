@@ -1,3 +1,4 @@
+pub mod compose;
 pub mod containers;
 pub mod deploy;
 pub mod egress;

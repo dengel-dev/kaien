@@ -219,6 +219,8 @@ enum AppsCommand {
     Create { file: PathBuf },
     /// Show app configuration and status
     Status { name: String },
+    /// Compare the live runtime against the current signed deployment
+    Drift { name: Option<String> },
     /// List deployments and their outcomes
     Deployments { name: String },
     /// List signed deployment receipts
@@ -852,6 +854,7 @@ async fn start() -> Result<()> {
     tokio::spawn(kaien_api::handlers::projects::queue::publication::watch(
         state.clone(),
     ));
+    tokio::spawn(kaien_api::handlers::drift::watch(state.clone()));
     tokio::spawn(connect::run(state.clone()));
     let state_for_monitor = state.clone();
     let notifier_for_monitor = notifier.clone();
@@ -964,6 +967,13 @@ async fn handle_apps(cmd: AppsCommand, preference: Option<View>) -> Result<()> {
             print_json(api.post("/apps", manifest).await?.json().await?)?;
         }
         AppsCommand::Status { name } => print_json(api.get(&app_path(&api, &name).await?).await?)?,
+        AppsCommand::Drift { name } => {
+            let path = match name {
+                Some(name) => format!("{}/drift", app_path(&api, &name).await?),
+                None => "/drift".into(),
+            };
+            print_json(api.get(&path).await?)?;
+        }
         AppsCommand::Deployments { name } => {
             let path = app_path(&api, &name).await?;
             print_json(api.get(&format!("{path}/deployments")).await?)?;

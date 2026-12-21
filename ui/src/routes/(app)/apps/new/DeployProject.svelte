@@ -64,8 +64,8 @@
 	$: verified = job?.status === 'success' && job?.result?.verified === true;
 	$: policy = updatePolicy(revision ?? source?.git);
 	$: automatic = policy !== 'manual';
-	$: publicationSource = policy === 'publication' ? sources.find(item =>
-		item.name === (current?.source || source?.name || current?.name) && item.git &&
+	$: publicationSource = automatic ? sources.find(item =>
+		item.name === (current?.source || source?.name || current?.name) && item.git && item.publication && (policy === 'publication' || item.git.deployment_windows) &&
 		sameAutomaticSource(item.git, revision ?? source?.git)) : undefined;
 	$: overrides = [
 		branch && 'Branch ' + branch, subdirectory && 'Folder ' + subdirectory, builder !== 'auto' && builder,
@@ -540,6 +540,7 @@
 							<strong>Future pushes will deploy automatically</strong>
 							<p>After success, authenticated pushes to {revision?.branch} deploy without another confirmation. Only continue if you trust everyone who can push to this branch.</p>
 						{/if}
+						{#if revision?.deployment_windows || source?.git?.deployment_windows}<p>Automatic admission is limited to the configured UTC deployment windows.</p>{/if}
 						<p>Rollback stops automatic updates. To resume, review and publish this configured source again.</p>
 					</div>
 				{/if}

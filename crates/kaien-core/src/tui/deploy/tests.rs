@@ -481,5 +481,18 @@ fn direct_urls_are_manual_and_github_aliases_require_authenticated_pushes() -> R
         assert!(text.contains("authenticated pushes"));
         assert!(!text.contains("published main"));
     }
+    f.sources.push(serde_json::from_value(json!({"name":"windowed","has_inputs":false,"has_score":false,
+        "git":{"repository":"https://github.com/demo/site.git","branch":"main","subdirectory":"site",
+        "auto_deploy":true,"pinned":true,"deployment_windows":[{"days":[1],"start":"09:00","end":"17:00"}]},
+        "publication":{"state":"deferred","provider":"github","pending_count":2}}))?);
+    f.set(Field::Source, "windowed")?;
+    for text in [f.guided(false), f.summary(true)] {
+        assert!(
+            text.contains("authenticated pushes")
+                && text.contains("Pending authenticated candidates  2")
+        );
+        assert!(text.contains("UTC deployment windows"));
+        assert!(!text.contains("published main"));
+    }
     Ok(())
 }

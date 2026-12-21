@@ -447,6 +447,7 @@ mod tests {
             deployed_at: Utc::now(),
             signature: None,
             signing_key_id: None,
+            compose: None,
             remote: Some(Observation {
                 server_id: source,
                 container_id: "container".into(),

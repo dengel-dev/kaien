@@ -13,6 +13,24 @@
 	let app: any = null;
 	let loading = true;
 	let deploying = false;
+	let checkingDrift = false;
+	let drift: { status: string; checked_at: string; findings: string[] } | undefined;
+	const driftLabels: Record<string, string> = {
+		in_sync: 'In sync', drift: 'Drift detected', unavailable: 'Observation unavailable',
+		transitioning: 'Application is transitioning', inactive: 'Inactive', sleeping: 'Sleeping'
+	};
+	async function checkDrift() {
+		checkingDrift = true;
+		drift = undefined;
+		try {
+			drift = await api.get(`/api/apps/${id}/drift`, lifetime.signal);
+		} catch {
+			if (!lifetime.signal.aborted) drift = {status: 'unavailable', checked_at: new Date().toISOString(), findings: ['Could not retrieve a drift observation.']};
+		} finally {
+			checkingDrift = false;
+		}
+	}
+
 	let notice = '';
 	let error = '';
 	const lifetime = new AbortController();
@@ -192,6 +210,19 @@
 			</div>
 		</div>
 
+		<div class="detail-card card">
+			<div class="detail-label">Deployment drift</div>
+			<p>Compare the running app and proxy route with the signed release.</p>
+			<button class="btn btn-ghost" disabled={checkingDrift} on:click={checkDrift}>{checkingDrift ? 'Checking…' : 'Check drift'}</button>
+			{#if drift}
+				<div aria-live="polite">
+					<strong>{driftLabels[drift.status] ?? 'Observation unavailable'}</strong>
+					<p>Checked {formatDate(drift.checked_at)}</p>
+					{#each drift.findings as finding}<p>{finding}</p>{/each}
+				</div>
+			{/if}
+		</div>
+
 		{#if app.server_id && app.source?.type === 'Image' && Array.isArray(app.volumes) && app.volumes.length === 0}
 			<Recovery appId={app.id} sourceId={app.server_id} onApplied={refreshApp} />
 		{/if}
@@ -200,7 +231,7 @@
 			<div class="detail-card card">
 				<div class="detail-label">Latest verified Git deployment</div>
 				<strong>{origin ? providers[origin.provider] + ' · ' + origin.slug : previous.alias || 'Git source'}</strong>
-				{#if automatic && updatePolicy(automatic.git) === 'publication'}
+				{#if automatic && automatic.publication && (updatePolicy(automatic.git) === 'publication' || automatic.git?.deployment_windows)}
 					<PublicationStatus source={automatic} />
 				{/if}
 				{#if $developer}<GitRevision git={previous.git} />{:else}<p>{previous.git.branch} · {previous.git.commit.slice(0,12)}</p>{/if}

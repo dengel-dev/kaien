@@ -776,6 +776,7 @@ async fn run_deploy(
             let list = docker.list_containers(Some(containers)).await?;
             let ids: Vec<String> = list
                 .into_iter()
+                .filter(|c| !c.labels.as_ref().is_some_and(crate::compose::one_off))
                 .filter(|c| {
                     if let Some(target) = service_name {
                         c.labels
@@ -1324,6 +1325,11 @@ async fn issue_receipt(
         },
     };
     let identified = source.as_deref().is_some_and(|s| s.starts_with("project:"));
+    let compose = if matches!(app.source, AppSource::Compose { .. }) {
+        Some(crate::compose::baseline(docker, app, &log.new_containers).await?)
+    } else {
+        None
+    };
 
     let mut receipt = DeploymentReceipt {
         id: log.id,
@@ -1332,7 +1338,9 @@ async fn issue_receipt(
         domain: app.domain.clone(),
         commit: log.commit.clone(),
         source,
-        image_digest: if identified || matches!(log.trigger, DeployTrigger::Dengel { .. }) {
+        image_digest: if compose.is_some() {
+            None
+        } else if identified || matches!(log.trigger, DeployTrigger::Dengel { .. }) {
             Some(inspect_runtime(docker, image_ref, &log.new_containers).await?)
         } else {
             kaien_build::image_digest(image_ref, docker).await
@@ -1343,6 +1351,7 @@ async fn issue_receipt(
         deployed_at: Utc::now(),
         signature: None,
         signing_key_id: None,
+        compose,
         remote: None,
     };
     if let DeployTrigger::Rollback { to_deploy_id, .. } = &log.trigger {
@@ -1495,6 +1504,7 @@ mod tests {
             deployed_at: chrono::Utc::now(),
             signature: None,
             signing_key_id: None,
+            compose: None,
             remote: None,
         };
         for host in ["git.dengel.dev", "github.com"] {

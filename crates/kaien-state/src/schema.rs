@@ -272,6 +272,8 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     );
     CREATE INDEX IF NOT EXISTS idx_fleet_recoveries_app ON fleet_recoveries(app_id, applied);
     "#,
+    // Migration 019 - signed full-service Compose observations.
+    "ALTER TABLE deployment_receipts ADD COLUMN compose TEXT;",
 ];
 
 /// Run all pending migrations. Idempotent — safe to call on every startup.

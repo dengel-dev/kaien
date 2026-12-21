@@ -180,6 +180,7 @@ fn source(s: &AppState, name: &str) -> Result<(PreviewSource, GitSource, Value)>
         "Preview inputs require a Vercel migration source"
     );
     let git = GitSource {
+        deployment_windows: None,
         impact: None,
         repository: cfg.repository.clone(),
         branch: cfg.branch.clone(),
@@ -1278,6 +1279,7 @@ fn valid_pr_branch(branch: &str) -> bool {
 fn git2_valid_branch(branch: &str) -> bool {
     // Reuse the same metadata validation as configured Git branches.
     let git = GitSource {
+        deployment_windows: None,
         impact: None,
         repository: "https://github.com/example/example.git".into(),
         branch: branch.into(),

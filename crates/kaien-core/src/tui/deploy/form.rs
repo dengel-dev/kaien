@@ -20,6 +20,7 @@ pub(super) struct GitSource {
     pub branch: String,
     pub subdirectory: String,
     pub auto_deploy: bool,
+    pub deployment_windows: Option<Value>,
     #[serde(default)]
     pub pinned: bool,
 }
@@ -180,8 +181,15 @@ impl Form {
         }
     }
 
+    pub fn has_update_status(&self) -> bool {
+        self.follows_publication()
+            || self.git().is_some_and(|git| {
+                git.auto_deploy && git.deployment_windows.as_ref().is_some_and(Value::is_array)
+            })
+    }
+
     fn publication(&self, details: bool) -> String {
-        if !self.follows_publication() {
+        if !self.has_update_status() {
             return String::new();
         }
         let status = self
@@ -561,6 +569,14 @@ impl Form {
                 }
                 text.push_str(&self.publication(false));
                 text.push_str(&super::policy(repo, self.automatic()));
+                if self
+                    .git()
+                    .is_some_and(|git| git.deployment_windows.is_some())
+                {
+                    text.push_str(
+                        "Automatic admission follows configured UTC deployment windows.\n",
+                    );
+                }
             } else {
                 text.push_str("Future changes need your approval.\n");
             }
@@ -659,7 +675,13 @@ impl Form {
             };
             let (r, u) = if self.fixed() { (" ", " ") } else { ("r", "u") };
             let r = if self.public_dengel() { " " } else { r };
-            let policy = super::policy(repo, self.automatic());
+            let mut policy = super::policy(repo, self.automatic());
+            if self
+                .git()
+                .is_some_and(|git| git.deployment_windows.is_some())
+            {
+                policy.push_str("Automatic admission follows configured UTC deployment windows.\n");
+            }
             text.push_str(&format!(
                 "   Repository   {repo}\n{r}  Branch       {branch}\n{u}  Subdirectory {folder}\n"
             ));

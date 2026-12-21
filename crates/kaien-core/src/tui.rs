@@ -26,6 +26,7 @@ enum Tab {
     Details,
     Deployments,
     Receipts,
+    Drift,
     Environment,
     Logs,
     Config,
@@ -42,6 +43,7 @@ impl Tab {
             Self::Details => "App details",
             Self::Deployments => "Deployments",
             Self::Receipts => "Receipts",
+            Self::Drift => "Deployment drift",
             Self::Environment => "Environment",
             Self::Logs => "Live logs",
             Self::Fleet => "Fleet",
@@ -369,6 +371,7 @@ impl Dashboard {
                 Tab::Services => "a Register  m Manage  x Remove registration",
                 Tab::Routes => "l Reload routes",
                 Tab::Receipts => "v Verify receipt signature",
+                Tab::Drift => "r Check drift again",
                 Tab::Environment => "e Set variable  u Unset",
                 Tab::Config => "c Sync routing from kaien.yaml",
                 _ if compact => "a Add d Deploy b Rollback t Restart s Stop x Delete",
@@ -377,13 +380,13 @@ impl Dashboard {
             let mut lines = if compact {
                 vec![
                     Line::styled("1 App  2 Deploys  3 Receipts  4 Env  5 Logs", muted),
-                    Line::styled("6 Config 7 Fleet 8 Services 9 Routes", muted),
+                    Line::styled("6 Config 7 Fleet 8 Services 9 Routes g Drift", muted),
                     Line::styled("0 Sys w Score D App P Previews r Sync q Quit", muted),
                 ]
             } else {
                 vec![
                     Line::styled("1 App  2 Deployments  3 Receipts  4 Env  5 Logs  6 Config  w Score",muted),
-                    Line::styled("7 Fleet 8 Services 9 Routes 0 System D Project P Previews r Refresh q Quit",muted),
+                    Line::styled("7 Fleet 8 Services 9 Routes 0 System D Project P Previews g Drift r Refresh q Quit",muted),
                 ]
             };
             if guided && self.tab == Tab::Details {
@@ -496,6 +499,7 @@ impl Dashboard {
             Tab::Details => "",
             Tab::Deployments => "/deployments",
             Tab::Receipts => "/receipts",
+            Tab::Drift => "/drift",
             Tab::Environment => "/env",
             Tab::Config => {
                 self.content = Operator::send(
@@ -796,6 +800,10 @@ impl Dashboard {
                     KeyCode::Char('8') => Tab::Services,
                     _ => Tab::Routes,
                 };
+                self.load_tab().await?;
+            }
+            KeyCode::Char('g') => {
+                self.tab = Tab::Drift;
                 self.load_tab().await?;
             }
             KeyCode::Char('P') => {

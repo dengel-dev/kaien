@@ -1256,8 +1256,8 @@ impl StateStore {
         conn.execute(
             "INSERT OR IGNORE INTO deployment_receipts
              (id, app_id, app_name, domain, commit_sha, source, image_digest, image_ref,
-              trigger, previous_image_digest, deployed_at, signature, signing_key_id, remote)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+              trigger, previous_image_digest, deployed_at, signature, signing_key_id, remote, compose)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
             params![
                 receipt.id.to_string(),
                 receipt.app_id.to_string(),
@@ -1277,6 +1277,7 @@ impl StateStore {
                     .as_ref()
                     .map(serde_json::to_string)
                     .transpose()?,
+                receipt.compose.as_ref().map(serde_json::to_string).transpose()?,
             ],
         )?;
         Ok(())
@@ -1303,7 +1304,7 @@ impl StateStore {
         let conn = self.pool.get()?;
         let mut stmt = conn.prepare(
             "SELECT id, app_id, app_name, domain, commit_sha, source, image_digest, image_ref,
-                    trigger, previous_image_digest, deployed_at, signature, signing_key_id, remote
+                    trigger, previous_image_digest, deployed_at, signature, signing_key_id, remote, compose
              FROM deployment_receipts WHERE app_id = ?1 AND (?3 IS NULL OR id = ?3)
              ORDER BY deployed_at DESC LIMIT ?2",
         )?;
@@ -1330,6 +1331,7 @@ impl StateStore {
                     row.get::<_, Option<String>>(11)?,
                     row.get::<_, Option<String>>(12)?,
                     row.get::<_, Option<String>>(13)?,
+                    row.get::<_, Option<String>>(14)?,
                 ))
             },
         )?;
@@ -1371,6 +1373,7 @@ impl StateStore {
                 signature: r.11,
                 signing_key_id: r.12,
                 remote: r.13.as_deref().map(serde_json::from_str).transpose()?,
+                compose: r.14.as_deref().map(serde_json::from_str).transpose()?,
             });
         }
         Ok(out)

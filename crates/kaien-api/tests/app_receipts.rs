@@ -36,6 +36,7 @@ async fn receipts_are_listed_and_verified_only_for_the_requested_app() {
         deployed_at: Utc::now(),
         signature: None,
         signing_key_id: None,
+        compose: None,
         remote: None,
     };
     signer.sign(&mut receipt);

@@ -401,6 +401,33 @@ pub struct DeploymentReceipt {
     /// Present only on an agent-signed container start observation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remote: Option<crate::fleet::Observation>,
+    /// Present on a signed local Compose deployment observation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compose: Option<ComposeObservation>,
+}
+
+/// Signed snapshot of the managed services in a local Compose project. The
+/// inventory deliberately omits environment values and volume contents.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ComposeContainer {
+    pub container_id: String,
+    pub service: String,
+    pub image_digest: String,
+    pub config_hash: Option<String>,
+    pub state: String,
+    pub exit_code: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ComposeObservation {
+    pub branch: String,
+    pub compose_file: String,
+    pub service_name: Option<String>,
+    pub port: u16,
+    pub route_container_id: String,
+    pub containers: Vec<ComposeContainer>,
 }
 
 impl DeploymentReceipt {
@@ -411,6 +438,26 @@ impl DeploymentReceipt {
     /// invalidates every previously issued receipt, so treat it as a wire
     /// format rather than an implementation detail.
     pub fn signing_payload(&self) -> String {
+        if let Some(compose) = &self.compose {
+            // Preserve v1 and v2 signing bytes for every prior receipt.
+            let payload = serde_json::to_string(&(
+                self.id,
+                self.app_id,
+                &self.app_name,
+                &self.domain,
+                &self.commit,
+                &self.source,
+                &self.image_digest,
+                &self.image_ref,
+                &self.trigger,
+                &self.previous_image_digest,
+                self.deployed_at,
+                &self.remote,
+                compose,
+            ))
+            .expect("serializing Compose receipt fields");
+            return format!("kaien-compose-receipt-v3\n{payload}");
+        }
         if let Some(remote) = &self.remote {
             // The v2 tuple includes trigger and destination, with unambiguous
             // lengths and escaping. Keep the v1 bytes unchanged for local records.
@@ -621,6 +668,9 @@ pub struct RegistryAuth {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GitSource {
+    /// Optional UTC weekly windows for automatic publication admission.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deployment_windows: Option<Vec<DeploymentWindow>>,
     /// Directory roots and direct dependencies. An absent graph disables skipping.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub impact: Option<std::collections::BTreeMap<String, Vec<String>>>,
@@ -635,6 +685,123 @@ pub struct GitSource {
     pub auto_deploy: bool,
     pub webhook_secret_file: Option<PathBuf>,
 }
+/// Monday is 1 and Sunday is 7. A window crossing midnight belongs to
+/// the day on which it starts. The start is inclusive, the end exclusive.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeploymentWindow {
+    pub days: Vec<u8>,
+    pub start: String,
+    pub end: String,
+}
+
+impl DeploymentWindow {
+    fn bounds(&self) -> anyhow::Result<(u32, u32)> {
+        use chrono::{NaiveTime, Timelike};
+        let parse = |value: &str| -> anyhow::Result<u32> {
+            anyhow::ensure!(
+                value.len() == 5
+                    && value.as_bytes()[2] == b':'
+                    && value
+                        .bytes()
+                        .enumerate()
+                        .all(|(i, b)| i == 2 || b.is_ascii_digit()),
+                "Use HH:MM UTC"
+            );
+            let time = NaiveTime::parse_from_str(value, "%H:%M")?;
+            Ok(time.hour() * 60 + time.minute())
+        };
+        let (start, end) = (parse(&self.start)?, parse(&self.end)?);
+        anyhow::ensure!(
+            start != end,
+            "Deployment window must have a nonzero duration"
+        );
+        anyhow::ensure!(
+            !self.days.is_empty() && self.days.iter().all(|d| (1..=7).contains(d)),
+            "Use ISO weekdays 1 through 7"
+        );
+        Ok((start, end))
+    }
+
+    pub fn validate(&self) -> anyhow::Result<()> {
+        self.bounds().map(|_| ())
+    }
+
+    pub fn contains(&self, now: DateTime<Utc>) -> anyhow::Result<bool> {
+        use chrono::{Datelike, Timelike};
+        let (start, end) = self.bounds()?;
+        let today = now.weekday().number_from_monday() as u8;
+        let yesterday = now.weekday().pred().number_from_monday() as u8;
+        let minute = now.hour() * 60 + now.minute();
+        Ok(if start < end {
+            self.days.contains(&today) && (start..end).contains(&minute)
+        } else {
+            (self.days.contains(&today) && minute >= start)
+                || (self.days.contains(&yesterday) && minute < end)
+        })
+    }
+}
+
+impl GitSource {
+    pub fn validate_windows(&self) -> anyhow::Result<()> {
+        if let Some(windows) = &self.deployment_windows {
+            anyhow::ensure!(
+                !windows.is_empty() && windows.len() <= 32,
+                "Configure 1 to 32 deployment windows"
+            );
+            for window in windows {
+                window.validate()?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn window_open(&self, now: DateTime<Utc>) -> anyhow::Result<bool> {
+        let Some(windows) = &self.deployment_windows else {
+            return Ok(true);
+        };
+        anyhow::ensure!(
+            !windows.is_empty() && windows.len() <= 32,
+            "Configure 1 to 32 deployment windows"
+        );
+        let mut open = false;
+        for window in windows {
+            open |= window.contains(now)?;
+        }
+        Ok(open)
+    }
+
+    /// None means admission is already open (including an unscheduled source).
+    pub fn next_window_open(&self, now: DateTime<Utc>) -> anyhow::Result<Option<DateTime<Utc>>> {
+        use chrono::{Datelike, Days};
+        if self.window_open(now)? {
+            return Ok(None);
+        }
+        let mut next = None;
+        for window in self.deployment_windows.as_deref().unwrap_or_default() {
+            let (start, _) = window.bounds()?;
+            for days in 0..=7 {
+                let Some(date) = now.date_naive().checked_add_days(Days::new(days)) else {
+                    continue;
+                };
+                if window
+                    .days
+                    .contains(&(date.weekday().number_from_monday() as u8))
+                {
+                    let candidate = date
+                        .and_hms_opt(start / 60, start % 60, 0)
+                        .unwrap()
+                        .and_utc();
+                    if candidate > now && next.is_none_or(|old| candidate < old) {
+                        next = Some(candidate);
+                    }
+                }
+            }
+        }
+        Ok(next)
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WebPreviewListener {
@@ -1156,5 +1323,100 @@ mod tests {
             result.is_err(),
             "an unresolvable root must confine nothing, got {result:?}"
         );
+    }
+}
+
+#[cfg(test)]
+mod deployment_window_tests {
+    use super::*;
+
+    #[test]
+    fn weekly_windows_are_half_open_including_overnight_and_week_wrap() {
+        let window = DeploymentWindow {
+            days: vec![7],
+            start: "22:00".into(),
+            end: "02:00".into(),
+        };
+        for (now, expected) in [
+            ("2026-12-20T21:59:59Z", false),
+            ("2026-12-20T22:00:00Z", true),
+            ("2026-12-21T01:59:59Z", true),
+            ("2026-12-21T02:00:00Z", false),
+            ("2026-12-21T22:00:00Z", false),
+        ] {
+            assert_eq!(
+                window.contains(now.parse().unwrap()).unwrap(),
+                expected,
+                "{now}"
+            );
+        }
+        let window = DeploymentWindow {
+            days: vec![1],
+            start: "09:00".into(),
+            end: "17:00".into(),
+        };
+        assert!(window
+            .contains("2026-12-21T09:00:00Z".parse().unwrap())
+            .unwrap());
+        assert!(!window
+            .contains("2026-12-21T17:00:00Z".parse().unwrap())
+            .unwrap());
+    }
+
+    #[test]
+    fn next_window_and_legacy_serialization() {
+        let mut source: GitSource = serde_json::from_value(serde_json::json!({
+            "repository":"https://git.dengel.dev/demo/site.git", "auto_deploy":true
+        }))
+        .unwrap();
+        let now = "2026-12-21T18:00:00Z".parse().unwrap();
+        assert!(source.window_open(now).unwrap());
+        assert!(serde_json::to_value(&source)
+            .unwrap()
+            .get("deployment_windows")
+            .is_none());
+        source.deployment_windows = Some(vec![
+            DeploymentWindow {
+                days: vec![1],
+                start: "09:00".into(),
+                end: "17:00".into(),
+            },
+            DeploymentWindow {
+                days: vec![3],
+                start: "11:30".into(),
+                end: "12:30".into(),
+            },
+        ]);
+        assert_eq!(
+            source.next_window_open(now).unwrap(),
+            Some("2026-12-23T11:30:00Z".parse().unwrap())
+        );
+        assert_eq!(
+            source
+                .next_window_open("2026-12-23T11:30:00Z".parse().unwrap())
+                .unwrap(),
+            None
+        );
+        source.deployment_windows = Some(vec![]);
+        assert!(source.window_open(now).is_err());
+    }
+
+    #[test]
+    fn invalid_windows_fail_closed() {
+        for (days, start, end) in [
+            (vec![], "09:00", "17:00"),
+            (vec![8], "09:00", "17:00"),
+            (vec![1], "24:00", "17:00"),
+            (vec![1], "09:00", "09:00"),
+            (vec![1], "9:00", "17:00"),
+        ] {
+            assert!(DeploymentWindow {
+                days,
+                start: start.into(),
+                end: end.into()
+            }
+            .validate()
+            .is_err());
+        }
     }
 }

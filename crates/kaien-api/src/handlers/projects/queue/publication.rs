@@ -18,15 +18,15 @@ pub(super) fn enabled(src: &GitSource) -> bool {
 // manual deployment creates a different baseline, so it can explicitly retry.
 #[derive(serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Attempt {
+pub(super) struct Attempt {
     #[serde(default)]
-    independent: bool,
-    baseline: Uuid,
-    commit: String,
-    job: Uuid,
+    pub(super) independent: bool,
+    pub(super) baseline: Uuid,
+    pub(super) commit: String,
+    pub(super) job: Uuid,
 }
 
-fn path(state: &AppState, name: &str) -> PathBuf {
+pub(super) fn path(state: &AppState, name: &str) -> PathBuf {
     state
         .config
         .data_dir
@@ -35,7 +35,7 @@ fn path(state: &AppState, name: &str) -> PathBuf {
 }
 
 // Only never-indexed records may be absent on legacy installations.
-fn read_record<T: serde::de::DeserializeOwned>(
+pub(super) fn read_record<T: serde::de::DeserializeOwned>(
     state: &AppState,
     file: PathBuf,
 ) -> Result<Option<T>> {
@@ -69,7 +69,7 @@ fn read_record<T: serde::de::DeserializeOwned>(
     Ok(Some(value))
 }
 
-fn write_record(
+pub(super) fn write_record(
     state: &AppState,
     dst: PathBuf,
     record: &impl serde::Serialize,
@@ -117,7 +117,39 @@ fn write_record(
     result
 }
 
-fn last(state: &AppState, name: &str) -> Result<Option<Attempt>> {
+// A distinct, indexed record in the existing backup inventory. The NUL
+// separator cannot occur in a configured source alias. Keep the last actual
+// attempt independently so deferral cannot erase its retry suppression.
+fn deferred_path(state: &AppState, name: &str) -> PathBuf {
+    path(state, &format!("\0deferred:{name}"))
+}
+
+fn deferred(state: &AppState, name: &str) -> Result<Option<Attempt>> {
+    read_record(state, deferred_path(state, name))
+}
+
+fn defer(state: &AppState, name: &str, baseline: Uuid, commit: &str) -> Result<Uuid> {
+    if let Some(prior) = deferred(state, name)? {
+        if prior.baseline == baseline && prior.commit == commit {
+            return Ok(prior.job);
+        }
+    }
+    let job = Uuid::new_v4();
+    write_record(
+        state,
+        deferred_path(state, name),
+        &Attempt {
+            independent: false,
+            baseline,
+            commit: commit.into(),
+            job,
+        },
+        None,
+    )?;
+    Ok(job)
+}
+
+pub(super) fn last(state: &AppState, name: &str) -> Result<Option<Attempt>> {
     read_record(state, path(state, name))
 }
 
@@ -207,7 +239,7 @@ pub(super) fn status(state: &AppState, name: &str, src: &GitSource, actor: &Acto
         report["state"] = json!("unavailable");
         return report;
     };
-    if let Some(prev) = attempt {
+    if let Some(prev) = &attempt {
         if prev.baseline == baseline {
             report["state"] = json!(if prev.independent {
                 "unchanged"
@@ -223,13 +255,40 @@ pub(super) fn status(state: &AppState, name: &str, src: &GitSource, actor: &Acto
             report["job_id"] = json!(prev.job);
         }
     }
+    if src.deployment_windows.is_some() {
+        match deferred(state, name) {
+            Ok(Some(pending))
+                if pending.baseline == baseline
+                    && needs_update(
+                        baseline,
+                        &policy["git"]["commit"],
+                        &pending.commit,
+                        attempt.as_ref(),
+                    ) =>
+            {
+                report["state"] = json!("deferred");
+                report["commit"] = json!(pending.commit);
+                if let Ok(Some(next)) = src.next_window_open(chrono::Utc::now()) {
+                    report["next_window_at"] = json!(next);
+                }
+                report.as_object_mut().unwrap().remove("job_id");
+            }
+            Err(_) => report["state"] = json!("unavailable"),
+            _ => {}
+        }
+    }
     if reg.unavailable.get(name).is_some_and(|id| *id == baseline) {
         report["state"] = json!("unavailable");
     }
     report
 }
 
-fn needs_update(baseline: Uuid, served: &Value, tip: &str, attempt: Option<&Attempt>) -> bool {
+pub(super) fn needs_update(
+    baseline: Uuid,
+    served: &Value,
+    tip: &str,
+    attempt: Option<&Attempt>,
+) -> bool {
     served != tip && !attempt.is_some_and(|a| a.baseline == baseline && a.commit == tip)
 }
 
@@ -251,22 +310,12 @@ async fn check_once(state: &AppState, name: &str, src: &GitSource) -> Result<()>
         }
     };
     reg.unavailable.remove(name);
-    if !needs_update(
-        baseline,
-        &policy["git"]["commit"],
-        &tip,
-        last(state, name)?.as_ref(),
-    ) {
-        return Ok(());
-    }
-    let job = Uuid::new_v4();
     let actor = Actor::Publication {
         baseline,
-        commit: tip.clone(),
-        job,
+        commit: tip,
+        job: Uuid::new_v4(),
     };
     admit(state, name, &policy, actor)?;
-    tracing::info!(source=name,%job,commit=tip,"Queued published Dengel Git revision");
     Ok(())
 }
 
@@ -275,7 +324,7 @@ pub async fn watch(state: AppState) {
         .config
         .git_sources
         .iter()
-        .filter(|(_, src)| enabled(src))
+        .filter(|(_, src)| enabled(src) || scheduled_push::enabled(src))
         .map(|(name, _)| name.clone())
         .collect();
     if names.is_empty() {
@@ -290,8 +339,9 @@ pub async fn watch(state: AppState) {
                 let state = &state;
                 async move {
                     let src = &state.config.git_sources[&name];
-                    if let Err(err) = check_once(state, &name, src).await {
-                        tracing::warn!(source = name, error = %err, "Dengel Git publication check deferred");
+                    let result = if enabled(src) { check_once(state, &name, src).await } else { scheduled_push::check_once(state, &name, src).await };
+                    if let Err(err) = result {
+                        tracing::warn!(source = name, error = %err, "Automatic Git update check deferred");
                     }
                 }
             })
@@ -506,6 +556,16 @@ pub(super) fn project_status(
 // The network lookup may have started before a pause, resume or rollback.
 // Revalidate under the same short lock that closes writer admission.
 fn admit(state: &AppState, name: &str, policy: &Value, actor: Actor) -> Result<()> {
+    admit_at(state, name, policy, actor, None)
+}
+
+fn admit_at(
+    state: &AppState,
+    name: &str,
+    policy: &Value,
+    actor: Actor,
+    now: Option<chrono::DateTime<chrono::Utc>>,
+) -> Result<()> {
     let _guard = state.projects.admission.entry(name.to_owned()).or_default();
     let src = state
         .config
@@ -517,13 +577,51 @@ fn admit(state: &AppState, name: &str, policy: &Value, actor: Actor) -> Result<(
         matches!(&actor,Actor::Publication{baseline,..} if *baseline==id) && latest == *policy,
         "Publication approval changed"
     );
+    let Actor::Publication {
+        baseline,
+        commit,
+        job,
+    } = actor
+    else {
+        unreachable!()
+    };
+    let attempt = last(state, name)?;
+    if !needs_update(
+        baseline,
+        &policy["git"]["commit"],
+        &commit,
+        attempt.as_ref(),
+    ) {
+        // A reverted publication or previously attempted commit supersedes
+        // the deferred candidate, without deleting indexed evidence.
+        if src.deployment_windows.is_some() && deferred(state, name)?.is_some() {
+            defer(state, name, baseline, &commit)?;
+        }
+        return Ok(());
+    }
+    let job = if src.deployment_windows.is_some() {
+        let job = defer(state, name, baseline, &commit)?;
+        if !src.window_open(now.unwrap_or_else(chrono::Utc::now))? {
+            tracing::debug!(source=name,%job,%commit,"Publication deferred until deployment window");
+            return Ok(());
+        }
+        job
+    } else {
+        job
+    };
+    let actor = Actor::Publication {
+        baseline,
+        commit: commit.clone(),
+        job,
+    };
     push::enqueue(state, name.to_owned(), policy, actor)
         .map_err(|_| anyhow::anyhow!("Deployment queue busy"))?;
+    tracing::info!(source=name,%job,%commit,"Queued published Dengel Git revision");
     Ok(())
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::test_support::TestHarness;
     use kaien_state::{
@@ -539,7 +637,7 @@ mod tests {
         })
     }
 
-    fn register(state: &AppState, signed: bool, automatic: bool) -> Uuid {
+    pub(crate) fn register(state: &AppState, signed: bool, automatic: bool) -> Uuid {
         let request = serde_json::from_value(json!({
             "name":"demo","domain":"demo.localhost","port":8080,
             "builder":"dockerfile","image":format!("sha256:{}","a".repeat(64)),
@@ -556,7 +654,7 @@ mod tests {
         log.finish(DeployStatus::Success);
         state.db.save_deployment_log(&log).unwrap();
         let commit = "b".repeat(40);
-        let source = workload::git_provenance(&json!({"source":"demo","git":{
+        let source = workload::git_provenance(&json!({"source":"demo","approvals":{},"git":{
             "commit":commit,"auto_deploy":automatic,"repository":src.repository,"policy_hash":policy_hash(src).unwrap()
         }}));
         let mut receipt = DeploymentReceipt {
@@ -573,6 +671,7 @@ mod tests {
             deployed_at: chrono::Utc::now(),
             signature: None,
             signing_key_id: None,
+            compose: None,
             remote: None,
         };
         let signer =
@@ -582,6 +681,66 @@ mod tests {
         }
         state.db.save_receipt(&receipt).unwrap();
         id
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn closed_window_persists_latest_candidate_without_starting_a_job() -> Result<()> {
+        let h = TestHarness::with_config(|config| {
+            let mut src = git_project::direct("demo/site", Some("dengel"), None, None).unwrap();
+            src.auto_deploy = true;
+            src.deployment_windows = Some(vec![kaien_state::models::DeploymentWindow {
+                days: vec![1],
+                start: "09:00".into(),
+                end: "17:00".into(),
+            }]);
+            config.git_sources.insert("demo".into(), src);
+        });
+        let s = &h.state;
+        let src = &s.config.git_sources["demo"];
+        let baseline = register(s, true, true);
+        let (_, policy) = approval(s, "demo", src)?;
+        let now = "2026-12-21T18:00:00Z".parse()?;
+        let actor = |commit: String| Actor::Publication {
+            baseline,
+            commit,
+            job: Uuid::new_v4(),
+        };
+        let first = "c".repeat(40);
+        let latest = "d".repeat(40);
+        admit_at(s, "demo", &policy, actor(first.clone()), Some(now))?;
+        let job = deferred(s, "demo")?.unwrap().job;
+        admit_at(s, "demo", &policy, actor(first), Some(now))?;
+        assert_eq!(deferred(s, "demo")?.unwrap().job, job);
+        admit_at(s, "demo", &policy, actor(latest.clone()), Some(now))?;
+        assert!(s.projects.jobs.is_empty());
+        assert!(last(s, "demo")?.is_none());
+        let status = status(s, "demo", src, &Actor::Cli);
+        assert_eq!(status["state"], "deferred");
+        assert_eq!(status["commit"], latest);
+        assert!(status.get("job_id").is_none());
+        // Reopening the database reads the indexed record without a live job registry.
+        let mut restarted = s.clone();
+        restarted.db = kaien_state::StateStore::open(s.config.data_dir.join("test.db"))?;
+        restarted.projects = Default::default();
+        assert_eq!(deferred(&restarted, "demo")?.unwrap().commit, latest);
+        let open = "2026-12-21T09:00:00Z".parse()?;
+        // A newer branch tip is used on admission, never an old pending SHA.
+        let candidate = "e".repeat(40);
+        let _prevent_remote_fetch = restarted.projects.planning.try_acquire_many(2)?;
+        admit_at(
+            &restarted,
+            "demo",
+            &policy,
+            actor(candidate.clone()),
+            Some(open),
+        )?;
+        let pending = deferred(&restarted, "demo")?.unwrap();
+        assert_eq!(pending.commit, candidate);
+        assert!(restarted.projects.jobs.contains_key(&pending.job));
+        // Missing or changed evidence must stop automatic admissions.
+        fs::remove_file(deferred_path(&restarted, "demo"))?;
+        assert!(deferred(&restarted, "demo").is_err());
+        Ok(())
     }
 
     // Run on a disposable controller with the backup dependencies installed.
