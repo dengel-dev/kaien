@@ -1,6 +1,6 @@
 # Kaien MCP adapter
 
-Connect a stdio MCP client to the private MCP server included in Kaien 0.15.0.
+Connect a stdio MCP client to the private MCP server included in Kaien 0.16.0.
 Use Node.js 22.9 or newer on Linux or macOS. You need a configured Kaien
 controller, a verified SSH connection and a separate scoped token for each client.
 
@@ -11,8 +11,8 @@ Keep the SSH tunnel open. Keep the token out of command lines and chats.
 
 ```sh
 dir="$HOME/.config/kaien"
-claude mcp add --scope local --transport stdio kaien -- npx -y kaien-mcp@0.15.0 "$dir/mcp.pem" "$dir/claude.token"
-codex mcp add kaien -- npx -y kaien-mcp@0.15.0 "$dir/mcp.pem" "$dir/codex.token"
+claude mcp add --scope local --transport stdio kaien -- npx -y kaien-mcp@0.16.0 "$dir/mcp.pem" "$dir/claude.token"
+codex mcp add kaien -- npx -y kaien-mcp@0.16.0 "$dir/mcp.pem" "$dir/codex.token"
 ```
 
 The two arguments are file paths.

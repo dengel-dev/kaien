@@ -72,11 +72,11 @@ Catalog candidates require review and clean-host qualification before verified s
 
 ## Status
 
-Kaien 0.15.0 adds [fleet visibility, planned maintenance and reviewed recovery](docs/fleet.md#fleet-visibility-015). Kaien distributes signed Linux x86_64 and arm64 binaries under [AGPL-3.0](LICENSE). Self-hosting works independently of Dengel. The optional [Dengel connection](docs/fleet.md) lets a registered node accept signed commands.
+Kaien 0.16.0 adds [twenty clean-host qualified application, service and agent templates](docs/templates.md), [deployment windows and signed runtime drift observations](docs/git-projects.md#exercise-deployment-windows-and-runtime-drift). Kaien distributes signed Linux x86_64 and arm64 binaries under [AGPL-3.0](LICENSE). Third-party workloads retain their upstream licenses. The customer-operated SurrealDB recipe uses source-available software under the Business Source License. See the [recipe and license boundary](docs/surrealdb.md). Self-hosting works independently of Dengel. The optional [Dengel connection](docs/fleet.md) lets a registered node accept signed commands.
 
 [Explore the interactive demo](https://kaien.dev/demo) using fictional data and a browser-only release simulation.
 
-See [what changed in 0.15.0](CHANGELOG.md#0150), [plan a deployment](docs/planning.md), [run agent jobs](docs/agent-jobs.md), [set up a preview agent](docs/agents.md) or [upgrade from 0.14.0](docs/installation.md#controller-backups-and-upgrading-from-0140).
+See [what changed in 0.16.0](CHANGELOG.md#0160), [plan a deployment](docs/planning.md), [run agent jobs](docs/agent-jobs.md), [set up a preview agent](docs/agents.md) or [upgrade from 0.15.0](docs/installation.md#controller-backups-and-upgrading-from-0150).
 
 - **[Web UI and TUI tests](docs/operator-tests.md)** deployed separate nginx apps on a local Debian 12 arm64 VM. Both interfaces verified their signed receipts. Each HTTPS probe returned 200 and reached only the intended container. [Web evidence](docs/media/0.10.0/operators/web.json) · [TUI evidence](docs/media/0.10.0/operators/tui.json)
 - **Idle controller footprint** measured 26.43 MiB PSS and 27.95 MiB RSS on a fresh native arm64 Debian 12 VM with 1 vCPU and 1 GiB RAM. A pilot measured 28.45 MiB PSS. The complete guest with one idle nginx app used 248.37 MiB. [Method, limits and raw evidence](docs/footprint.md).

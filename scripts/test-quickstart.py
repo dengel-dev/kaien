@@ -37,7 +37,7 @@ class Bootstrap(unittest.TestCase):
                                 ("aarch64", "2.36", "aarch64-bookworm")):
             result = self.plan(cpu, libc)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn(f"kaien-0.15.0-linux-{name}.tar.gz", result.stdout)
+            self.assertIn(f"kaien-0.16.0-linux-{name}.tar.gz", result.stdout)
         self.assertIn("Stop Kaien", self.plan("arm64", "2.39", "--uninstall").stdout)
         self.assertEqual(self.plan("i686").returncode, 1)
         self.assertEqual(self.plan("x86_64", "2.39", "--insecure").returncode, 1)
@@ -168,7 +168,7 @@ class Adapter(unittest.TestCase):
 
 class Recorder(unittest.TestCase):
     def test_requires_exact_requested_release_before_continuing(self):
-        for reported in ("0.15.0", "0.14.0", "0.15.0-rc.1"):
+        for reported in ("0.16.0", "0.15.0", "0.16.0-rc.1"):
             with self.subTest(reported=reported), tempfile.TemporaryDirectory() as work:
                 out = Path(work) / "run.cast"
                 child = Mock(exitstatus=0, after="fixture")
@@ -183,14 +183,14 @@ class Recorder(unittest.TestCase):
                 pexpect = SimpleNamespace(spawn=Mock(return_value=child), EOF=object(),
                                           TIMEOUT=object(), ExceptionPexpect=RuntimeError)
                 argv = [str(RECORDER), "vps", "panel.example.org", "hello.example.org",
-                        "ops@example.org", "--version", "0.15.0", "--out", str(out)]
+                        "ops@example.org", "--version", "0.16.0", "--out", str(out)]
                 with patch.dict(sys.modules, {"pexpect": pexpect}), patch.object(sys, "argv", argv), \
                         patch.object(subprocess, "check_output", return_value=b"<title>Welcome to nginx!</title>\n200 0"), \
                         patch("builtins.print"):
-                    if reported == "0.15.0":
+                    if reported == "0.16.0":
                         runpy.run_path(str(RECORDER), run_name="__main__")
                         self.assertEqual(json.loads(out.read_text().splitlines()[0])["title"],
-                                         "Kaien 0.15.0 | Fresh VPS to HTTPS")
+                                         "Kaien 0.16.0 | Fresh VPS to HTTPS")
                     else:
                         with self.assertRaisesRegex(SystemExit, "Stopped waiting for kaien"):
                             runpy.run_path(str(RECORDER), run_name="__main__")

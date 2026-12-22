@@ -200,7 +200,16 @@ async fn sse_session_checks_identity_discovery_and_tool_dispatch() {
             9 => assert_eq!(response["error"]["code"], -32002),
             2 => {
                 let tools = result["tools"].as_array().unwrap();
-                assert_eq!(tools.len(), 47);
+                assert_eq!(tools.len(), 48);
+                let drift = tools
+                    .iter()
+                    .find(|t| t["name"] == "kaien_app_drift")
+                    .unwrap();
+                assert_eq!(drift["inputSchema"]["required"], json!(["app_name"]));
+                assert_eq!(
+                    drift["inputSchema"]["properties"]["app_name"]["type"],
+                    "string"
+                );
                 let prepare = tools
                     .iter()
                     .find(|t| t["name"] == "kaien_preview_prepare")

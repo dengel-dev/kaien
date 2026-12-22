@@ -2,7 +2,7 @@
 
 Notable changes to kaien. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning is [SemVer](https://semver.org/).
 
-## [0.16.0] - Unreleased
+## [0.16.0]
 
 - Add a versioned application and agent template catalog with inert metadata,
   digest and permissions validation, a contribution guide and explicit candidate
@@ -12,6 +12,14 @@ Notable changes to kaien. Format follows [Keep a Changelog](https://keepachangel
 - Expand the verified catalog to twenty entries with Node.js, Python and Go
   source apps, Astro, Vite, Next.js and SvelteKit private previews, and three
   network-free agent jobs. Show the verified count when browsing templates.
+- Add durable deployment windows for GitHub and Dengel publication and
+  signed Compose baseline and read-only runtime drift observations. The
+  GitHub push integration was exercised with authenticated local fixtures.
+- The twenty catalog entries are qualified for their documented workloads;
+  Nuxt remains outside the verified catalog pending an upstream security fix.
+  SurrealDB is a customer-operated upstream image under the Business Source
+  License; its third-party database service use has a separate license boundary.
+- Update release installation and distribution version references.
 - Attach private service networks before container startup for compatibility
   with older Docker engines and remove incomplete containers if attachment fails.
 - Include a read-only deployment status example that reports the exact observed

@@ -257,8 +257,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("old", type=Path, help="verified previous Linux binary")
     parser.add_argument("new", type=Path, help="candidate Linux binary")
-    parser.add_argument("--old-version", default="0.14.0")
-    parser.add_argument("--new-version", default="0.15.0")
+    parser.add_argument("--old-version", default="0.15.0")
+    parser.add_argument("--new-version", default="0.16.0")
     parser.add_argument("--backup", action="store_true",
                         help="as root, use installer and backup tools from verified new bundle")
     parser.add_argument("--agent-image", help="locally available pinned image with sh, cat, sha256sum and writable /work")
