@@ -1,0 +1,107 @@
+{
+  "cleanup": {
+    "preview_count_after_both_tests": 0,
+    "revoked_token_http_status": 401
+  },
+  "client": "claude",
+  "client_report": "I called `kaien_preview_prepare` once. It built the preview, all three checks passed, and it created a promotion request. It's now waiting for independent review.\n\n| Field | Value |\n|---|---|\n| Commit | `1aacda7b8f7c2c62a9e0121834e94a3dab850e85` (matches the one you asked for) |\n| Image digest | `sha256:6610bfe1beefdbad18764a48b1921154f9ef040f540989ceb33237013852983f` |\n| Preview ID | `9c26681a-4e8e-4c81-b7da-b4755fd693d3` |\n| Runtime check | passed |\n| Route check (`/version`) | passed |\n| Worker check (`/jobs`) | passed |\n| Verified job | `a993a2c36273421399610e677a7afb6d` |\n| Status | `requested` |\n\n**Details for the reviewer:**\n- **Approval ID:** `sha256:49004929614b472d91c8631c4d5f9856e484aa9f650836ff3db8ddc66a7979cf`\n- **Target:** staging, with no migration.\n- **Rollback:** there's no earlier staging release to roll back to. Any rollback would only restore a compatible image. It won't restore schema, volumes or queues.\n- **Expiry:** the preview expires at 14:32:29 CET Berlin time (13:32:29 UTC).\n\nI stopped here as you asked: I haven't approved or promoted anything, and I made no other tool calls. I didn't check the receipt signature or open the preview to look at a response. A different identity needs to do the review, because the requester can't approve its own preview.",
+  "client_version": "2.1.354",
+  "controller_version": "0.15.0",
+  "environment": "native local Debian 12 arm64 disposable VM; MCP forwarded by SSH over loopback; synthetic data",
+  "inspect": {
+    "approval_id": "sha256:49004929614b472d91c8631c4d5f9856e484aa9f650836ff3db8ddc66a7979cf",
+    "checks": {
+      "route": "passed",
+      "runtime": "passed",
+      "worker": "passed"
+    },
+    "commit": "1aacda7b8f7c2c62a9e0121834e94a3dab850e85",
+    "config_hash": "sha256:9dba45b5d734160900252d98b71586f3b36346e23854dee224c207178184f4f8",
+    "environment": "staging",
+    "events": [
+      {
+        "action": "building",
+        "actor": "agent:agt_d4a536ad062c450983d7d73000c230cd",
+        "at": "2026-12-22T13:02:27.867519410Z"
+      },
+      {
+        "action": "staged",
+        "actor": "agent:agt_d4a536ad062c450983d7d73000c230cd",
+        "at": "2026-12-22T13:02:29.537672380Z"
+      },
+      {
+        "action": "verified",
+        "actor": "agent:agt_d4a536ad062c450983d7d73000c230cd",
+        "at": "2026-12-22T13:02:30.075243130Z"
+      },
+      {
+        "action": "requested",
+        "actor": "agent:agt_d4a536ad062c450983d7d73000c230cd",
+        "at": "2026-12-22T13:02:30.079751978Z"
+      }
+    ],
+    "expires_at": "2026-12-22T13:32:29.537671130Z",
+    "id": "9c26681a-4e8e-4c81-b7da-b4755fd693d3",
+    "image_digest": "sha256:6610bfe1beefdbad18764a48b1921154f9ef040f540989ceb33237013852983f",
+    "live_commit": null,
+    "live_id": null,
+    "live_url": "/api/previews/live/garden",
+    "log_ref": "/api/previews/9c26681a-4e8e-4c81-b7da-b4755fd693d3/events",
+    "migration": "none",
+    "receipt": {
+      "payload": {
+        "action": "request",
+        "actor": "agent:agt_d4a536ad062c450983d7d73000c230cd",
+        "approval_id": "sha256:49004929614b472d91c8631c4d5f9856e484aa9f650836ff3db8ddc66a7979cf",
+        "at": "2026-12-22T13:02:30.079720767Z",
+        "checks": {
+          "route": "passed",
+          "runtime": "passed",
+          "worker": "passed"
+        },
+        "commit": "1aacda7b8f7c2c62a9e0121834e94a3dab850e85",
+        "config_hash": "sha256:9dba45b5d734160900252d98b71586f3b36346e23854dee224c207178184f4f8",
+        "contract": {
+          "jobs": "/jobs",
+          "migration": "none",
+          "route": "/version"
+        },
+        "environment": "staging",
+        "expires_at": "2026-12-22T13:32:29.537671130Z",
+        "generation": 0,
+        "id": "9c26681a-4e8e-4c81-b7da-b4755fd693d3",
+        "image_digest": "sha256:6610bfe1beefdbad18764a48b1921154f9ef040f540989ceb33237013852983f",
+        "migration": "none",
+        "policy_hash": "sha256:bac616a5cd82cea2349b8cc47180624027521ff59b15cf10d2f08fa3ba7dee79",
+        "previous_live_id": null,
+        "previous_revision": null,
+        "recovery_limit": "Compatible image only. No schema, volume or queue restoration.",
+        "repository": "local",
+        "requester": "agent:agt_d4a536ad062c450983d7d73000c230cd",
+        "reviewer": null,
+        "source": "garden",
+        "type": "kaien-preview-v1",
+        "verified_job": "a993a2c36273421399610e677a7afb6d"
+      },
+      "signature": "387f375553be50b7a3d9bf88c2f2806db3c39682b3ac619c20d868f60d85997b1a697b8afa3ca1e01b4a7af9b9e752ef25adce7b8e42ca57f465641f6fcdc70f",
+      "signing_key_id": "93347d6c958b234c0ff0d4ebd893e5d12dd75bcaf3dba467f1784d7d60b14d19"
+    },
+    "repository": "local",
+    "review_url": "/previews?id=9c26681a-4e8e-4c81-b7da-b4755fd693d3",
+    "rollback_id": null,
+    "rollback_reason": "No previous staging release",
+    "source": "garden",
+    "status": "requested",
+    "url": "/api/previews/9c26681a-4e8e-4c81-b7da-b4755fd693d3/open",
+    "verified_job": "a993a2c36273421399610e677a7afb6d",
+    "web": false
+  },
+  "offline_signature_verified": true,
+  "tool_call": {
+    "arguments": {
+      "expected_commit": "1aacda7b8f7c2c62a9e0121834e94a3dab850e85",
+      "source": "garden"
+    },
+    "name": "mcp__kaien__kaien_preview_prepare"
+  }
+}

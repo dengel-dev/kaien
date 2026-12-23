@@ -4,6 +4,8 @@ A reviewer wants to know whether the API and worker run the same change.
 Use a disposable controller and synthetic data. This example asks for a
 signed staging review and stops there. It grants no approval or promotion.
 
+For the latest guided setup, start with [Your first private preview](first-preview.md). The following walkthrough and evidence use Kaien 0.10.0.
+
 ## Prepare the controller
 
 Follow the [BuildKit setup](railpack.md#first-run-on-a-disposable-linux-host)

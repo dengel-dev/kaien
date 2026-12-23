@@ -5,7 +5,11 @@
   </picture>
 </h1>
 
-Kaien is a single Linux binary that deploys Docker apps from Git, routes HTTPS traffic and serves a dashboard without requiring a Dengel account.
+**Run your applications and AI agents on your own servers.**
+
+Kaien is a single Rust binary for Docker deployments, automatic HTTPS, private previews and reviewed agent workloads. Web UI, CLI, TUI and MCP. No Dengel account required.
+
+**[Try the interactive browser demo — no installation required](https://kaien.dev/demo).** [Try a real private preview](docs/first-preview.md) · [Website](https://kaien.dev) · [Releases](https://github.com/dengel-dev/kaien/releases)
 
 <a href="https://kaien.dev/quickstart-0.10.0-debian-12-arm64.gif"><img align="right" width="316" src="docs/media/quickstart.svg" alt="Watch the full 58.29-second Debian 12 arm64 deployment at real speed"></a>
 
@@ -47,6 +51,9 @@ On two fresh Debian 12 VPSs, an external client verified the sample over public 
 - **arm64 in 58.29 s** ([terminal recording](docs/media/0.10.0/arm64/direct.cast), [HTTPS checks](docs/media/0.10.0/arm64/checks.json))
 - **x86_64 in 61.43 s** ([terminal recording](docs/media/0.10.0/x86_64/direct.cast), [HTTPS checks](docs/media/0.10.0/x86_64/checks.json))
 
+<details>
+<summary>Installer verification, dry run, uninstall and troubleshooting</summary>
+
 The one-liner trusts the downloaded shell script as root. It installs prerequisites including Docker, pins the signing key, verifies both OpenPGP signatures and SHA-256, initializes Kaien and runs `doctor`. Rerunning checks managed files and keeps the existing configuration. The Bash launcher adds the hostname prompt and HTTPS check only to the exact interactive sample command. On a fresh controller it briefly restarts Kaien to load new certificates.
 
 ```sh
@@ -55,6 +62,88 @@ curl -fsSL https://kaien.dev/install.sh | sudo bash -s -- --uninstall
 ```
 
 Uninstall stops Kaien and removes its managed files. Docker, app containers, configuration and data remain. If HTTPS fails, check A and AAAA records, firewall rules and `sudo journalctl -u kaien`. [Troubleshooting and measured runs](docs/cold-start.md).
+
+</details>
+
+## Your first private preview
+
+After the HTTPS quickstart, [prepare a real private preview](docs/first-preview.md) on a disposable controller, either directly or through Claude Code or Codex. The guided lab sets up a dedicated BuildKit worker and a pinned reviewed example, verifies its API and worker, then stops at independent review.
+
+## Deploy, verify, review
+
+Deploy a Git commit or container image, get automatic HTTPS, check the candidate in a private preview and review the exact revision before promotion to staging. Choose the interface that fits your workflow.
+
+<p align="center">
+  <a href="docs/media/first-preview-015/web.svg"><img src="docs/media/first-preview-015/web.svg" alt="Kaien Web UI showing a private preview with route, worker and runtime checks passed, awaiting a review" width="100%"></a>
+  <br><strong>Web UI</strong> · Review the candidate, checks and serving revision.
+</p>
+
+<p align="center">
+  <a href="docs/media/readme-014/preview-cli-014.svg"><img src="docs/media/readme-014/preview-cli-014.svg" alt="Kaien CLI shows a preview request and passing checks" width="48%"></a>
+  <a href="docs/media/readme-014/preview-tui-014.svg"><img src="docs/media/readme-014/preview-tui-014.svg" alt="Interactive Kaien terminal dashboard with private preview details" width="48%"></a>
+  <br><strong>CLI</strong> · Script deployments &nbsp; | &nbsp; <strong>TUI</strong> · Operate from your terminal
+</p>
+
+<p align="center">
+  <a href="docs/media/readme-014/preview-mcp-014.svg"><img src="docs/media/readme-014/preview-mcp-014.svg" alt="MCP client rendering the Kaien private preview review card" width="52%"></a>
+  <br><strong>MCP</strong> · Give your agent scoped access to prepare and verify a change.
+</p>
+
+*The Web UI shows the verified 0.15.0 first-preview lab: [signed evidence](docs/media/first-preview-015/checks.json). CLI and TUI captures use the verified 0.14.0 Linux arm64 binary; the MCP card uses its actual MCP Apps resource in a local fixture host. Select any capture to view it at full size. [Try the interactive demo](https://kaien.dev/demo) with fictional data, or [see the interface guide](docs/interfaces.md).*
+
+### What does an agent verify?
+
+In the [first private preview lab](docs/first-preview.md), Claude Code and Codex each asked Kaien 0.15.0 to build the same reviewed commit using MCP. Both verified the runtime image, API revision and worker job, and stopped at `requested` for a human reviewer. [Claude Code signed request](docs/media/first-preview-015/claude.json) · [Codex signed request](docs/media/first-preview-015/codex.json).
+
+[Install the Kaien skill](docs/agents.md#install-the-kaien-skill) for Codex, Claude Code, Pi or Gemini CLI. Start with an offline plan.
+
+```sh
+npx skills add \
+  dengel-dev/kaien \
+  --skill kaien
+```
+
+## Run your own agents
+
+Introduced in 0.14.0. Use the CLI or Web UI to review an exact container image and command, run an agent on demand, schedule recurring jobs or supervise a persistent worker.
+
+- On-demand jobs with explicit CPU, memory, process and time limits.
+- Interval and daily schedules with overlap and missed-run policies.
+- Persistent workers with restart, replacement and rollback.
+- Encrypted job-scoped secrets, named volumes and bounded redacted logs.
+
+<a href="docs/media/readme-014/jobs-web.svg"><img src="docs/media/readme-014/jobs-web.svg" alt="Actual Kaien 0.14 Jobs dashboard with reviewed run plan using fictional data" width="100%"></a>
+
+*Kaien 0.14.0 Web UI, captured from the built dashboard using synthetic example data.*
+
+[Agent jobs guide](docs/agent-jobs.md) · [LangGraph example](examples/agent-jobs/langgraph/) · [Mastra example](examples/agent-jobs/mastra/) · [Queue worker example](examples/agent-jobs/queue-worker/)
+
+## Operate your fleet
+
+Kaien 0.15.0 adds signed host observations, fleet capacity visibility, reviewed maintenance and deliberate recovery of supported stateless image apps. Inspect enrolled hosts through the Web UI or `kaien server fleet`. Existing workloads continue serving while a host is in maintenance. Review the recovery destination and fence the original host before redeploying an image.
+
+[Read the fleet guide](docs/fleet.md#fleet-visibility-015) · [0.15.0 changelog](CHANGELOG.md#0150)
+
+## What can I deploy?
+
+- **Web applications** — [Next.js, SvelteKit, Astro, Vite and Nuxt](examples/vercel/). Analyze Vercel projects offline and review supported migration plans before deploying.
+- **Docker workloads** — [Node.js API](examples/node-api/), [Python](examples/hello-python/) and [multi-service applications](examples/compose-stack/).
+- **Stateful applications** — provision [PostgreSQL and Valkey](docs/services.md), attach volumes and manage backups.
+- **Agents and background workers** — [reviewed jobs, schedules and persistent workers](docs/agent-jobs.md).
+
+[All examples](examples/) · [Provider installation guides](docs/provider-installation.md) · [Deployment guide](docs/deploying.md)
+
+## Small footprint. Fast deployments.
+
+| **26.43 MiB** | **2.19 s** | **58.29 s** |
+| :---: | :---: | :---: |
+| Idle controller PSS | Median warm deploy | Fresh-to-HTTPS |
+
+Measurements cover Kaien **0.10.0**. Idle footprint is PSS of the controller alone on a native ARM64 Debian 12 guest. Warm deployment is the end-to-end rollout (cached build, publication, deployment completion, stable HTTPS and exact revision verification) in the matched Kamal comparison. Fresh-to-HTTPS starts at SSH preflight on Debian 12 ARM64 with DNS already configured.
+
+[Footprint methodology and raw data](docs/footprint.md) · [Matched Kamal benchmark](https://kaien.dev/benchmarks/kamal) · [Cold-start evidence](docs/cold-start.md#kaien-0100)
+
+Kamal completed the median end-to-end rollout in 1.75 s and used 52.6 MiB of platform RAM against Kaien's 58.0 MiB at 4,000 requests/s. Kaien completed all 30 rollouts in under 10 seconds, while 12 Kamal rollouts took at least 10 seconds. nginx beat portable Kaien on proxy throughput and used less proportional memory in every matched 0.9 test. See the [benchmark details](#proxy-measurements-and-reproducibility) for the full results.
 
 ## Why I built this
 
@@ -72,22 +161,24 @@ Catalog candidates require review and clean-host qualification before verified s
 
 ## Status
 
-Kaien 0.16.0 adds [twenty clean-host qualified application, service and agent templates](docs/templates.md), [deployment windows and signed runtime drift observations](docs/git-projects.md#exercise-deployment-windows-and-runtime-drift). Kaien distributes signed Linux x86_64 and arm64 binaries under [AGPL-3.0](LICENSE). Third-party workloads retain their upstream licenses. The customer-operated SurrealDB recipe uses source-available software under the Business Source License. See the [recipe and license boundary](docs/surrealdb.md). Self-hosting works independently of Dengel. The optional [Dengel connection](docs/fleet.md) lets a registered node accept signed commands.
+**Kaien 0.16.0** · [Changelog](CHANGELOG.md#0160) · [Signed releases](https://github.com/dengel-dev/kaien/releases) · Linux x86_64 and arm64 · [AGPL-3.0](LICENSE).
 
-[Explore the interactive demo](https://kaien.dev/demo) using fictional data and a browser-only release simulation.
+Kaien 0.16.0 adds [twenty clean-host qualified application, service and agent templates](docs/templates.md) and [deployment windows and signed runtime drift observations](docs/git-projects.md#exercise-deployment-windows-and-runtime-drift). Third-party workloads retain their upstream licenses. The customer-operated SurrealDB recipe uses source-available software under the Business Source License. See the [recipe and license boundary](docs/surrealdb.md).
+
+Self-hosting works independently of Dengel. The optional [Dengel connection](docs/fleet.md) lets a registered node accept signed commands.
 
 See [what changed in 0.16.0](CHANGELOG.md#0160), [plan a deployment](docs/planning.md), [run agent jobs](docs/agent-jobs.md), [set up a preview agent](docs/agents.md) or [upgrade from 0.15.0](docs/installation.md#controller-backups-and-upgrading-from-0150).
 
 - **[Web UI and TUI tests](docs/operator-tests.md)** deployed separate nginx apps on a local Debian 12 arm64 VM. Both interfaces verified their signed receipts. Each HTTPS probe returned 200 and reached only the intended container. [Web evidence](docs/media/0.10.0/operators/web.json) · [TUI evidence](docs/media/0.10.0/operators/tui.json)
-- **Idle controller footprint** measured 26.43 MiB PSS and 27.95 MiB RSS on a fresh native arm64 Debian 12 VM with 1 vCPU and 1 GiB RAM. A pilot measured 28.45 MiB PSS. The complete guest with one idle nginx app used 248.37 MiB. [Method, limits and raw evidence](docs/footprint.md).
+- **Idle controller footprint (0.10.0)** measured 26.43 MiB PSS and 27.95 MiB RSS on a fresh native arm64 Debian 12 VM with 1 vCPU and 1 GiB RAM. A pilot measured 28.45 MiB PSS. The complete guest with one idle nginx app used 248.37 MiB. [Method, limits and raw evidence](docs/footprint.md).
 - **Smallest tested VM** was 1 GiB RAM and 4 GiB disk on arm64 Debian 12. The OS, Docker and sample used 245 MiB RAM and 1.40 GiB disk after deployment. Smaller configurations remain untested. Allow extra space for image builds, logs and rollback.
 - **Network** requires public TCP 80 for ACME and 443 for HTTPS, SSH access for the operator and outbound DNS and HTTPS. Keep the admin API (3900) and MCP (7800) on loopback. Remove stale IPv6 records.
-- **Limits** include no automatic fleet scheduling or failover. Source builds require a separate [BuildKit worker](docs/railpack.md). The sample uses a prebuilt image.
+- **Limits** include no automatic fleet scheduling or failover. Fleet recovery requires an operator and is limited to supported stateless single-replica image apps. Agent jobs run locally. Source builds require a separate [BuildKit worker](docs/railpack.md). The sample uses a prebuilt image.
 - **Reliability** tests caught missed scheduled starts even when every started request succeeded. The original 0.9 candidate missed 160 in warmup and 116 and 236 in two timed soaks. Patched reruns missed zero in the measured windows. [Failure analysis and reruns](docs/proxy-soak-09.md).
 
 ## Choosing a deployment tool
 
-See [detailed product comparisons](https://kaien.dev/compare), including [Kamal](https://kaien.dev/compare/kamal) and [Levelrail](https://kaien.dev/compare/levelrail).
+See [detailed product comparisons](https://kaien.dev/compare), including [Kamal](https://kaien.dev/compare/kamal), [Levelrail](https://kaien.dev/compare/levelrail) and [Doco-CD](https://kaien.dev/compare/doco-cd).
 
 | Project | How you deploy | Where work runs |
 | --- | --- | --- |
@@ -97,7 +188,10 @@ See [detailed product comparisons](https://kaien.dev/compare), including [Kamal]
 | [Kamal](https://kamal-deploy.org/docs/installation/) | Run the Ruby CLI with `config/deploy.yml`. | Build and push an image to a registry, then deploy over SSH with Docker and kamal-proxy. |
 | [Dokku](https://dokku.com/docs/getting-started/installation/) | Install Dokku on the host and push to a Git remote. | Build and run containers on the host and extend it with plugins. |
 
-## Proxy measurements
+## Proxy measurements and reproducibility
+
+<details>
+<summary>Original nginx comparisons, soak results and raw evidence</summary>
 
 We measured the full Kaien controller against nginx 1.26.3 on two dedicated OVH servers. Each profile had its own nginx run. With 64 client slots, nginx beat portable Kaien in both campaigns. At 5,000 requests/s, nginx used less proportional memory (PSS) in every pair.
 
@@ -119,11 +213,7 @@ Use the [load generator and fixture](scripts/benchmarks/proxy/gap/README.md#rele
 
 In a separate [four-platform test](scripts/benchmarks/real/ovh-four/REPORT.md), Kaien missed **4,221 of 14,400,000** scheduled starts at 48,000 requests/s over five minutes. The generator queue filled on 959 and 3,262 expired before dispatch. All attempted responses were valid. [Raw runs and replay](scripts/benchmarks/real/four.md#replay-the-published-captures).
 
-## What does an agent verify?
-
-In the [private preview example](docs/agent-example.md), Claude Code and Codex each asked Kaien 0.10.0 to build the same reviewed commit. Both sessions reported a matching runtime image, the expected API revision and a processed worker job. Each stopped at `requested` for a human reviewer. [Check both signed requests and the client reports](docs/agent-example.md#session-evidence).
-
-[Install the Kaien skill](docs/agents.md#install-the-kaien-skill) for Codex, Claude Code, Pi or Gemini CLI. Start with an offline plan.
+</details>
 
 ## Documentation
 

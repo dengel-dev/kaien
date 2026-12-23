@@ -1,0 +1,107 @@
+{
+  "cleanup": {
+    "preview_count_after_both_tests": 0,
+    "revoked_token_http_status": 401
+  },
+  "client": "codex",
+  "client_report": "**Preview verified. Independent review requested.**\n\n| Field | Result |\n|---|---|\n| Source | `garden` |\n| Commit | `1aacda7b8f7c2c62a9e0121834e94a3dab850e85` |\n| Image digest | `sha256:6610bfe1beefdbad18764a48b1921154f9ef040f540989ceb33237013852983f` |\n| Preview ID | `aa2f57b8-48da-4232-b153-554acf82b022` |\n| Runtime | \u2705 Passed |\n| Route | \u2705 Passed |\n| Worker | \u2705 Passed |\n| Verified job | `680eca80e9214a74ac6cca33b612551a` |\n| Status | `requested` |\n\nCalled `kaien_preview_prepare` exactly once. Stopped at independent review.",
+  "client_version": "0.172.0",
+  "controller_version": "0.15.0",
+  "environment": "native local Debian 12 arm64 disposable VM; MCP forwarded by SSH over loopback; synthetic data",
+  "inspect": {
+    "approval_id": "sha256:a582117f63b9e9ac26787564117f3c75c65b59fc6d6e86b40a0fa53aeb355231",
+    "checks": {
+      "route": "passed",
+      "runtime": "passed",
+      "worker": "passed"
+    },
+    "commit": "1aacda7b8f7c2c62a9e0121834e94a3dab850e85",
+    "config_hash": "sha256:9dba45b5d734160900252d98b71586f3b36346e23854dee224c207178184f4f8",
+    "environment": "staging",
+    "events": [
+      {
+        "action": "building",
+        "actor": "agent:agt_49122839d05f4bd58b3775e80ac3a9a1",
+        "at": "2026-12-22T13:03:27.101654930Z"
+      },
+      {
+        "action": "staged",
+        "actor": "agent:agt_49122839d05f4bd58b3775e80ac3a9a1",
+        "at": "2026-12-22T13:03:28.627282855Z"
+      },
+      {
+        "action": "verified",
+        "actor": "agent:agt_49122839d05f4bd58b3775e80ac3a9a1",
+        "at": "2026-12-22T13:03:28.993625597Z"
+      },
+      {
+        "action": "requested",
+        "actor": "agent:agt_49122839d05f4bd58b3775e80ac3a9a1",
+        "at": "2026-12-22T13:03:28.995717034Z"
+      }
+    ],
+    "expires_at": "2026-12-22T13:33:28.627281938Z",
+    "id": "aa2f57b8-48da-4232-b153-554acf82b022",
+    "image_digest": "sha256:6610bfe1beefdbad18764a48b1921154f9ef040f540989ceb33237013852983f",
+    "live_commit": null,
+    "live_id": null,
+    "live_url": "/api/previews/live/garden",
+    "log_ref": "/api/previews/aa2f57b8-48da-4232-b153-554acf82b022/events",
+    "migration": "none",
+    "receipt": {
+      "payload": {
+        "action": "request",
+        "actor": "agent:agt_49122839d05f4bd58b3775e80ac3a9a1",
+        "approval_id": "sha256:a582117f63b9e9ac26787564117f3c75c65b59fc6d6e86b40a0fa53aeb355231",
+        "at": "2026-12-22T13:03:28.995677164Z",
+        "checks": {
+          "route": "passed",
+          "runtime": "passed",
+          "worker": "passed"
+        },
+        "commit": "1aacda7b8f7c2c62a9e0121834e94a3dab850e85",
+        "config_hash": "sha256:9dba45b5d734160900252d98b71586f3b36346e23854dee224c207178184f4f8",
+        "contract": {
+          "jobs": "/jobs",
+          "migration": "none",
+          "route": "/version"
+        },
+        "environment": "staging",
+        "expires_at": "2026-12-22T13:33:28.627281938Z",
+        "generation": 0,
+        "id": "aa2f57b8-48da-4232-b153-554acf82b022",
+        "image_digest": "sha256:6610bfe1beefdbad18764a48b1921154f9ef040f540989ceb33237013852983f",
+        "migration": "none",
+        "policy_hash": "sha256:bac616a5cd82cea2349b8cc47180624027521ff59b15cf10d2f08fa3ba7dee79",
+        "previous_live_id": null,
+        "previous_revision": null,
+        "recovery_limit": "Compatible image only. No schema, volume or queue restoration.",
+        "repository": "local",
+        "requester": "agent:agt_49122839d05f4bd58b3775e80ac3a9a1",
+        "reviewer": null,
+        "source": "garden",
+        "type": "kaien-preview-v1",
+        "verified_job": "680eca80e9214a74ac6cca33b612551a"
+      },
+      "signature": "8aec0e5044e22f4c6dbcffa04d58e3ad99392420611456604d33eadab19e6883358a6720ad656b7e55c7d0d98f3e59b20ce3e264b4ca0dbc922966fa87e6210d",
+      "signing_key_id": "93347d6c958b234c0ff0d4ebd893e5d12dd75bcaf3dba467f1784d7d60b14d19"
+    },
+    "repository": "local",
+    "review_url": "/previews?id=aa2f57b8-48da-4232-b153-554acf82b022",
+    "rollback_id": null,
+    "rollback_reason": "No previous staging release",
+    "source": "garden",
+    "status": "requested",
+    "url": "/api/previews/aa2f57b8-48da-4232-b153-554acf82b022/open",
+    "verified_job": "680eca80e9214a74ac6cca33b612551a",
+    "web": false
+  },
+  "offline_signature_verified": true,
+  "tool_call": {
+    "arguments": {
+      "expected_commit": "1aacda7b8f7c2c62a9e0121834e94a3dab850e85",
+      "source": "garden"
+    },
+    "name": "kaien_preview_prepare"
+  }
+}

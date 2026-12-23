@@ -46,6 +46,50 @@ class SessionEvidence(unittest.TestCase):
             self.assertNotEqual(requests[0][key], requests[1][key], key)
         self.assertEqual(requests[0]["image_digest"], requests[1]["image_digest"])
 
+    def test_first_preview_015(self):
+        evidence = ROOT / "docs/media/first-preview-015"
+        commit = "1aacda7b8f7c2c62a9e0121834e94a3dab850e85"
+        guide = (ROOT / "docs/first-preview.md").read_text()
+        helper = (ROOT / "scripts/first-preview.sh").read_text()
+        self.assertIn(commit, guide)
+        self.assertIn(f"revision={commit}", helper)
+        requests = []
+        for name in ("checks", "claude", "codex"):
+            record = json.loads((evidence / f"{name}.json").read_text())
+            self.assertEqual(record["controller_version"], "0.15.0")
+            observed = record["inspect"]
+            receipt = observed["receipt"]
+            payload = receipt["payload"]
+            Ed25519PublicKey.from_public_bytes(bytes.fromhex(receipt["signing_key_id"])).verify(
+                bytes.fromhex(receipt["signature"]),
+                json.dumps(payload, sort_keys=True, separators=(",", ":")).encode(),
+            )
+            self.assertEqual(observed["status"], "requested")
+            self.assertEqual(observed["commit"], commit)
+            self.assertEqual(observed["checks"], dict(runtime="passed", route="passed", worker="passed"))
+            for key in ("commit", "image_digest", "id", "checks", "approval_id", "verified_job"):
+                self.assertEqual(observed[key], payload[key])
+            self.assertEqual(payload["action"], "request")
+            self.assertEqual(payload["source"], "garden")
+            self.assertIsNone(payload["reviewer"])
+            self.assertIsNone(observed["live_id"])
+            if name == "checks":
+                self.assertEqual(record["private_response"], {"revision": commit})
+                self.assertGreater(record["timing_seconds"], 0)
+                for role in ("api", "worker"):
+                    self.assertEqual(record["container_observations"][role], dict(
+                        image_id=payload["image_digest"], running=True, port_bindings=None))
+            else:
+                call = record["tool_call"]
+                self.assertTrue(call["name"].endswith("kaien_preview_prepare"))
+                self.assertEqual(call["arguments"], {"source": "garden", "expected_commit": commit})
+                for key in ("id", "commit", "image_digest", "verified_job"):
+                    self.assertIn(payload[key], record["client_report"])
+            requests.append(payload)
+        for key in ("requester", "id", "verified_job", "approval_id"):
+            self.assertEqual(len({record[key] for record in requests}), 3, key)
+        self.assertEqual(len({record["image_digest"] for record in requests}), 1)
+
     def check_session(self, client, data, payload):
         session = data["session"]
         call = session["tool_use"]

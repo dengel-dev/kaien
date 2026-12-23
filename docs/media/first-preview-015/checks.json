@@ -1,0 +1,120 @@
+{
+  "architecture": "aarch64",
+  "buildkit_version": "0.35.2",
+  "container_observations": {
+    "api": {
+      "image_id": "sha256:6610bfe1beefdbad18764a48b1921154f9ef040f540989ceb33237013852983f",
+      "port_bindings": null,
+      "running": true
+    },
+    "worker": {
+      "image_id": "sha256:6610bfe1beefdbad18764a48b1921154f9ef040f540989ceb33237013852983f",
+      "port_bindings": null,
+      "running": true
+    }
+  },
+  "controller_version": "0.15.0",
+  "docker_version": "20.10.24",
+  "inspect": {
+    "approval_id": "sha256:fd3ed8f4a62f6bf5fef8b3c936eed99c26f9f752dae0905ad092071a9589c499",
+    "checks": {
+      "route": "passed",
+      "runtime": "passed",
+      "worker": "passed"
+    },
+    "commit": "1aacda7b8f7c2c62a9e0121834e94a3dab850e85",
+    "config_hash": "sha256:9dba45b5d734160900252d98b71586f3b36346e23854dee224c207178184f4f8",
+    "environment": "staging",
+    "events": [
+      {
+        "action": "building",
+        "actor": "operator",
+        "at": "2026-12-22T12:58:50.138517110Z"
+      },
+      {
+        "action": "staged",
+        "actor": "operator",
+        "at": "2026-12-22T12:58:55.500974708Z"
+      },
+      {
+        "action": "verified",
+        "actor": "operator",
+        "at": "2026-12-22T12:58:56.043013217Z"
+      },
+      {
+        "action": "requested",
+        "actor": "operator",
+        "at": "2026-12-22T12:58:56.045147907Z"
+      }
+    ],
+    "expires_at": "2026-12-22T13:28:55.500973292Z",
+    "id": "24e1ca4f-96b1-49fa-9da9-2c0a18ce8bd4",
+    "image_digest": "sha256:6610bfe1beefdbad18764a48b1921154f9ef040f540989ceb33237013852983f",
+    "live_commit": null,
+    "live_id": null,
+    "live_url": "/api/previews/live/garden",
+    "log_ref": "/api/previews/24e1ca4f-96b1-49fa-9da9-2c0a18ce8bd4/events",
+    "migration": "none",
+    "receipt": {
+      "payload": {
+        "action": "request",
+        "actor": "operator",
+        "approval_id": "sha256:fd3ed8f4a62f6bf5fef8b3c936eed99c26f9f752dae0905ad092071a9589c499",
+        "at": "2026-12-22T12:58:56.045105360Z",
+        "checks": {
+          "route": "passed",
+          "runtime": "passed",
+          "worker": "passed"
+        },
+        "commit": "1aacda7b8f7c2c62a9e0121834e94a3dab850e85",
+        "config_hash": "sha256:9dba45b5d734160900252d98b71586f3b36346e23854dee224c207178184f4f8",
+        "contract": {
+          "jobs": "/jobs",
+          "migration": "none",
+          "route": "/version"
+        },
+        "environment": "staging",
+        "expires_at": "2026-12-22T13:28:55.500973292Z",
+        "generation": 0,
+        "id": "24e1ca4f-96b1-49fa-9da9-2c0a18ce8bd4",
+        "image_digest": "sha256:6610bfe1beefdbad18764a48b1921154f9ef040f540989ceb33237013852983f",
+        "migration": "none",
+        "policy_hash": "sha256:bac616a5cd82cea2349b8cc47180624027521ff59b15cf10d2f08fa3ba7dee79",
+        "previous_live_id": null,
+        "previous_revision": null,
+        "recovery_limit": "Compatible image only. No schema, volume or queue restoration.",
+        "repository": "local",
+        "requester": "operator",
+        "reviewer": null,
+        "source": "garden",
+        "type": "kaien-preview-v1",
+        "verified_job": "09804ae5f8d644b7acdb0457081da47e"
+      },
+      "signature": "0278d1033002486fddb0eea54056b4e466930e8ddb28c5a0d7169302a6bdd75eefe2076bb10d330e918e64be1aba5b8940c903c026d2910b6576e0a791e02c07",
+      "signing_key_id": "93347d6c958b234c0ff0d4ebd893e5d12dd75bcaf3dba467f1784d7d60b14d19"
+    },
+    "repository": "local",
+    "review_url": "/previews?id=24e1ca4f-96b1-49fa-9da9-2c0a18ce8bd4",
+    "rollback_id": null,
+    "rollback_reason": "No previous staging release",
+    "source": "garden",
+    "status": "requested",
+    "url": "/api/previews/24e1ca4f-96b1-49fa-9da9-2c0a18ce8bd4/open",
+    "verified_job": "09804ae5f8d644b7acdb0457081da47e",
+    "web": false
+  },
+  "offline_signature_verified": true,
+  "os": "Debian 12",
+  "private_response": {
+    "revision": "1aacda7b8f7c2c62a9e0121834e94a3dab850e85"
+  },
+  "screenshot": "web.webp",
+  "setup_only_test": {
+    "configured_alias": "garden",
+    "preview_count": 0,
+    "reviewed_commit": "1aacda7b8f7c2c62a9e0121834e94a3dab850e85",
+    "seconds": 26.555
+  },
+  "timing_scope": "After signed controller installation and Docker startup: verified BuildKit installation, sample Git clone, controller restart, private preview preparation and independent-review request. Native local VM, DNS and public ACME not included.",
+  "timing_seconds": 24.179
+}
