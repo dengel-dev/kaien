@@ -1,5 +1,6 @@
 pub mod git_project;
 pub mod source;
+pub mod static_site;
 
 use anyhow::{Context, Result};
 use bollard::{

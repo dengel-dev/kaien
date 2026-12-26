@@ -19,7 +19,7 @@ pub(super) const READ: OFlags = OFlags::RDONLY
     .union(OFlags::NONBLOCK)
     .union(OFlags::NOFOLLOW);
 
-pub(super) fn excluded(name: &str) -> bool {
+pub(crate) fn excluded(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     let name = lower.as_str();
     matches!(

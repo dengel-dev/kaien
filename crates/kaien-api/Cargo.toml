@@ -6,6 +6,7 @@ authors.workspace = true
 license.workspace = true
 
 [dependencies]
+tempfile = "3"
 kaien-build = { path = "../kaien-build" }
 tokio = { workspace = true }
 axum = { workspace = true }
@@ -40,16 +41,11 @@ async-stream = "0.3.6"
 
 [features]
 # Exposes the in-process router harness to integration tests.
-test-support = ["dep:tempfile", "tower/util"]
-
-[dependencies.tempfile]
-version = "3"
-optional = true
+test-support = ["tower/util"]
 
 [dev-dependencies]
 axum-server.workspace = true
 rcgen.workspace = true
-tempfile = "3"
 # `util` provides ServiceExt::oneshot, which drives the router without a listener.
 tower = { version = "0.4", features = ["util"] }
 kaien-api = { path = ".", features = ["test-support"] }

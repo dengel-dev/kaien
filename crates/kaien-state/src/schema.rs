@@ -274,6 +274,18 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
     "#,
     // Migration 019 - signed full-service Compose observations.
     "ALTER TABLE deployment_receipts ADD COLUMN compose TEXT;",
+    // Migration 020 - encrypted settings for each promoted project revision.
+    r#"
+    CREATE TABLE IF NOT EXISTS project_snapshots (
+        app_id TEXT NOT NULL REFERENCES apps(id) ON DELETE CASCADE,
+        deployment TEXT NOT NULL,
+        encrypted TEXT NOT NULL,
+        port INTEGER NOT NULL,
+        health_check TEXT,
+        provenance TEXT NOT NULL,
+        PRIMARY KEY(app_id, deployment)
+    );
+    "#,
 ];
 
 /// Run all pending migrations. Idempotent — safe to call on every startup.

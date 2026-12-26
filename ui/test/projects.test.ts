@@ -1,9 +1,143 @@
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { publicationStatus, updatePolicy, sameAutomaticSource, deploymentTrigger, directProject, priorSource, projectAddress, rollbackPair, approvedUrl, canApply, repositoryUrl, validRevision, planRequest, type Plan } from '../src/routes/(app)/apps/new/project.ts';
+import { validComposeImport } from '../src/routes/(app)/apps/new/project.ts';
 
 const source = { name: 'store', has_inputs: false, has_score: true };
 const draft = { builder: 'auto' as const, domain: '', name: '', health: '', inputs: [], services: [] };
+
+test('Compose accepts one public service and up to seven private TCP peers', () => {
+	const base = { service: 'web', manifest_hash: 'sha256:' + 'a'.repeat(64), public_environment: ['MODE'] };
+	const peer = { image: 'redis:7', port: 6379, environment: ['PASSWORD'] };
+	assert.equal(validComposeImport(base), true);
+	assert.equal(validComposeImport({ ...base, peers: {} }), true);
+	const peers = Object.fromEntries(Array.from({ length: 7 }, (_, i) => ['peer-' + i, peer]));
+	assert.equal(validComposeImport({ ...base, peers }), true);
+	assert.equal(validComposeImport({ ...base, peers: { ...peers, extra: peer } }), false);
+	for (const bad of [null, [], { web: peer }, { 'Bad_Name': peer }, { db: null },
+		{ db: { ...peer, image: 'user:password@host' } }, { db: { ...peer, port: 0 } },
+		{ db: { ...peer, port: 65536 } }, { db: { ...peer, port: 12.5 } },
+		{ db: { ...peer, environment: ['PASSWORD=secret'] } },
+		{ db: { ...peer, environment: ['A', 'A'] } }, { db: { ...peer, environment: {} } }]) {
+		assert.equal(validComposeImport({ ...base, peers: bad }), false);
+	}
+	assert.equal(validComposeImport({ ...base, public_environment: ['TOKEN=secret'] }), false);
+	assert.equal(validComposeImport({ ...base, manifest_hash: 'sha256:bad' }), false);
+});
+
+test('Compose sends one explicit public service and supplies runtime values separately', async () => {
+	const compose = { yaml: 'services: {web: {image: "nginx:alpine", expose: [80], environment: [MODE]}}', publicService: 'web' };
+	const input = { ...draft, compose, name: 'shop', health: '/', inputs: [{ key: 'MODE', value: 'sample', required: true }] };
+	assert.deepEqual(await planRequest(input), { name: 'shop', health_path: '/', inputs: { MODE: 'sample' },
+		compose_yaml: compose.yaml, public_service: 'web' });
+	for (const change of [{ source }, { port: 80 }, { dockerImage: 'a:b' }, { staticFiles: [] },
+		{ compose: { ...compose, publicService: '' } }, { compose: { ...compose, yaml: 'x'.repeat(32769) } }]) {
+		await assert.rejects(planRequest({ ...input, ...change }));
+	}
+});
+
+function folderFile(path: string, contents: BlobPart = '') {
+	const file = new File([contents], path.split('/').at(-1)!);
+	Object.defineProperty(file, 'webkitRelativePath', { value: path });
+	return file;
+}
+
+test('static folders preserve relative paths and binary data in a standalone request', async () => {
+	const result = await planRequest({
+		...draft, name: 'site', domain: ' site.example ',
+		staticFiles: [folderFile('dist/index.html', '<h1>Hello</h1>'),
+			folderFile('dist/assets/image.png', new Uint8Array([0, 255, 128]))]
+	});
+	assert.deepEqual(result, { name: 'site', domain: 'site.example', static_files: [
+		{ path: 'index.html', base64: Buffer.from('<h1>Hello</h1>').toString('base64') },
+		{ path: 'assets/image.png', base64: 'AP+A' }
+	] });
+	const large = 'x'.repeat(1024 * 1024);
+	const full = await planRequest({ ...draft, name: 'site', staticFiles: [folderFile('dist/index.html', large)] });
+	assert.equal(Buffer.from(full.static_files![0].base64, 'base64').length, large.length);
+});
+
+test('static folders reject unsafe or incomplete layouts without dropping files', async () => {
+	const index = folderFile('dist/index.html', 'ok');
+	for (const files of [[], [new File(['ok'], 'index.html')], [folderFile('dist/sub/index.html')],
+		[index, folderFile('other/a.css')], [index, index],
+		[index, folderFile('dist/../secret.txt')], [index, folderFile('dist/.env')],
+		[index, folderFile('dist/assets/.hidden.css')], [index, folderFile('dist/a\\b.css')],
+		[index, folderFile('dist/package.json')], [index, folderFile('dist/Dockerfile')],
+		[index, folderFile('dist/server.js')], [index, folderFile('dist/api/users.js')],
+		[index, folderFile('dist/app.zip')], [index, folderFile('dist/main.py')],
+		[index, folderFile('dist/app.js.map')], [index, folderFile('dist/' + 'a'.repeat(256) + '.css')],
+		[index, folderFile('dist/large.txt', 'x'.repeat(1024 * 1024 + 1))],
+		[index, ...Array.from({ length: 256 }, (_, i) => folderFile('dist/' + i + '.css'))]]) {
+		await assert.rejects(planRequest({ ...draft, name: 'site', staticFiles: files }));
+	}
+});
+
+test('browser scripts and nested static pages are valid', async () => {
+	const result = await planRequest({ ...draft, name: 'site', staticFiles: [
+		folderFile('dist/index.html', 'home'), folderFile('dist/app.js'), folderFile('dist/pages/about/index.html')
+	] });
+	assert.deepEqual(result.static_files?.map(file => file.path), ['index.html', 'app.js', 'pages/about/index.html']);
+});
+
+test('static index and path spelling must match the controller', async () => {
+	for (const files of [[folderFile('dist/index.html')],
+		[folderFile('dist/index.html', 'home'), folderFile('dist/Assets/a.js'), folderFile('dist/assets/b.js')],
+		[folderFile('dist/index.html', 'home'), folderFile('dist/a.js'), folderFile('dist/a.js/b.css')],
+		[folderFile('dist/index.html', 'home'), folderFile('dist/a space.css')],
+		[folderFile('dist/index.html', 'home'), folderFile('dist/src/app.js')]]) {
+		await assert.rejects(planRequest({ ...draft, name: 'site', staticFiles: files }));
+	}
+});
+
+test('static folders reject other sources and developer overrides', async () => {
+	const site = { ...draft, name: 'site', staticFiles: [folderFile('dist/index.html', 'ok')] };
+	for (const change of [{ name: '' }, { name: 'Bad' }, { source }, { repository: 'org/repo' },
+		{ provider: 'github' as const }, { dockerImage: '' }, { file: new File(['abc'], 's.yaml') },
+		{ branch: 'main' }, { subdirectory: '.' }, { builder: 'railpack' as const },
+		{ port: 80 }, { health: '/ready' }, { inputs: [{ key: 'X', value: 'x', required: true }] },
+		{ services: [{ name: 'db', kind: 'postgres', variable: 'DB', action: 'bind' as const, version: '' }] }]) {
+		await assert.rejects(planRequest({ ...site, ...change }));
+	}
+});
+
+test('image plans generate a standalone Score with runtime references and no embedded values', async () => {
+	const result = await planRequest({
+		...draft, dockerImage: 'registry.example:5000/team/app@sha256:' + 'a'.repeat(64),
+		name: 'orders', port: 3000, health: '/ready', domain: 'orders.example',
+		inputs: [{ key: 'API_TOKEN', value: 'private-secret-value', required: true }]
+	});
+	// The controller test reads this exact body through its public request type.
+	const fixture = new URL('./fixtures/docker-plan.json', import.meta.url);
+	assert.deepEqual(result, JSON.parse(readFileSync(fixture, 'utf8')));
+	assert.ok(!result.score_yaml?.includes('private-secret-value'));
+	assert.ok(!('builder' in result));
+	const minimal = await planRequest({ ...draft, dockerImage: 'nginx:alpine', name: 'web', port: 80 });
+	assert.ok(minimal.score_yaml?.includes('image: "nginx:alpine"'));
+	assert.ok(!minimal.score_yaml?.includes('resources:'));
+});
+
+test('image plans reject invalid references, unsafe fields and mixed sources', async () => {
+	const image = { ...draft, dockerImage: 'nginx:alpine', name: 'web', port: 80 };
+	for (const dockerImage of ['', '.', 'nginx', 'nginx:', 'nginx:latest\nmetadata: injected',
+		'registry.example:70000/app:v1', 'UPPER/app:v1', 'repo@sha256:' + 'A'.repeat(64),
+		'https://registry.example/app:v1', 'user:pass@registry.example/app:v1']) {
+		await assert.rejects(planRequest({ ...image, dockerImage }));
+	}
+	for (const change of [{ name: '' }, { name: 'a' }, { name: 'Bad' }, { port: undefined },
+		{ port: 65536 }, { health: '//evil' }, { health: '/a/../b' },
+		{ source }, { repository: 'org/repo' }, { file: new File(['abc'], 's.yaml') },
+		{ branch: 'main' }, { builder: 'dockerfile' as const },
+		{ inputs: [{ key: 'BAD\nKEY', value: 'secret', required: true }] },
+		{ inputs: [{ key: 'KEY', value: 'x', required: true }, { key: 'KEY', value: 'y', required: true }] },
+		{ services: [{ name: 'db', kind: 'postgres', variable: 'DATABASE_URL', action: 'bind' as const, version: '' }] }]) {
+		await assert.rejects(planRequest({ ...image, ...change }));
+	}
+	for (const dockerImage of ['nginx:alpine', 'localhost:5000/org/app:v1', 'repo@sha256:' + 'b'.repeat(64)]) {
+		assert.ok((await planRequest({ ...image, dockerImage })).score_yaml);
+	}
+});
 
 test('plan only includes selected source, builder and explicit overrides', async () => {
 	for (const builder of ['auto', 'dockerfile', 'railpack'] as const) {

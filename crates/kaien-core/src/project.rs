@@ -661,6 +661,9 @@ pub async fn run(mut opts: Deploy, preference: Option<View>) -> Result<()> {
         provider: opts.provider,
         branch: opts.branch,
         subdirectory: opts.subdirectory,
+        compose_yaml: None,
+        public_service: None,
+        static_files: None,
         score_yaml: opts
             .score_file
             .as_ref()

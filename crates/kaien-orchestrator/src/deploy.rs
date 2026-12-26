@@ -574,6 +574,101 @@ async fn run_deploy(
         requested_commit,
         switched,
     } = context;
+    // A restart or rollback of an import must reconstruct the whole signed
+    // release, even if the public image and port happen to be identical.
+    let mut candidate = app.clone();
+    let mut restored = None;
+    let mut identity = project
+        .map(|r| crate::imported::group(&r.provenance))
+        .transpose()?
+        .flatten();
+    let pinned = project.is_none();
+    if project.is_none() && state.project_keys(app.id)?.is_some() {
+        let current = state.get_current_deployment(app.id)?.map(|l| l.id);
+        if current.is_none() {
+            ensure!(
+                state
+                    .pending_project_source(app.id)?
+                    .as_deref()
+                    .map(crate::imported::group)
+                    .transpose()?
+                    .flatten()
+                    .is_none(),
+                "Review the Compose file again before the first successful deployment"
+            );
+        }
+        let target = match &log.trigger {
+            DeployTrigger::Rollback { to_deploy_id, .. } => Some(Uuid::parse_str(to_deploy_id)?),
+            _ => current,
+        };
+        let current_source = current
+            .map(|id| state.project_source(app.id, id))
+            .transpose()?
+            .flatten();
+        let was_group = current_source
+            .as_deref()
+            .map(crate::imported::group)
+            .transpose()?
+            .flatten()
+            .is_some();
+        let snapshot = target
+            .map(|id| state.project_snapshot(app.id, id))
+            .transpose()?
+            .flatten();
+        if let Some(snapshot) = &snapshot {
+            identity = crate::imported::group(&snapshot.provenance)?;
+        }
+        if was_group || identity.is_some() {
+            ensure!(
+                matches!(
+                    log.trigger,
+                    DeployTrigger::Manual { .. }
+                        | DeployTrigger::Api
+                        | DeployTrigger::Rollback { .. }
+                ),
+                "Use a reviewed deployment for Compose groups"
+            );
+            let id = target.ok_or_else(|| anyhow::anyhow!("No deployment to restore"))?;
+            let saved =
+                snapshot.ok_or_else(|| anyhow::anyhow!("Missing retained deployment settings"))?;
+            let receipt = state
+                .get_receipt(app.id, id)?
+                .ok_or_else(|| anyhow::anyhow!("Missing signed deployment"))?;
+            let signer = ReceiptSigner::load(&config.data_dir.join("receipt.key"))?;
+            ensure!(
+                receipt.id == id
+                    && receipt.app_id == app.id
+                    && receipt.domain == app.domain
+                    && kaien_state::receipts::verify(&receipt, &signer.key_id())
+                    && receipt.source.as_ref() == Some(&saved.provenance)
+                    && receipt.image_digest.as_deref().is_some_and(is_digest),
+                "Cannot verify the retained deployment"
+            );
+            candidate.port = saved.port;
+            candidate.health_check = saved.health_check;
+            candidate.source = AppSource::Image {
+                registry: None,
+                image: receipt.image_digest.unwrap(),
+                tag: String::new(),
+            };
+            restored = Some(ProjectRevision {
+                previous: current,
+                provenance: saved.provenance,
+                commit: receipt.commit,
+                encrypted: saved.encrypted,
+                bindings: Default::default(),
+            });
+        }
+    }
+    let project = restored.as_ref().or(project);
+    let app = &candidate;
+    if identity.is_some() {
+        ensure!(
+            state.bound_services(app.id)?.is_empty() && app.volumes.is_empty(),
+            "Compose imports require a dedicated stateless app"
+        );
+        ReceiptSigner::load_or_create(&config.data_dir.join("receipt.key"))?;
+    }
     // Only local build/pull/compose work consumes the global build budget.
     // Remote deploys should not occupy a slot while waiting on another host's
     // network and health checks.
@@ -664,6 +759,17 @@ async fn run_deploy(
                 .await?
             };
 
+            // Freeze the public image before pulling any private images.
+            let image = if identity.is_some() {
+                docker
+                    .inspect_image(&image)
+                    .await?
+                    .id
+                    .filter(|s| is_digest(s))
+                    .ok_or_else(|| anyhow::anyhow!("Cannot resolve the public Compose image"))?
+            } else {
+                image
+            };
             let mut decrypted_env = if let Some(revision) = project {
                 let old = state
                     .project_keys(app.id)?
@@ -690,13 +796,24 @@ async fn run_deploy(
             } else {
                 get_decrypted_env(app.id, state, config)?
             };
-            let networks =
-                crate::services::container_bindings(state, app.id, config, &mut decrypted_env)
-                    .await?;
-            log.append("Starting new containers...");
-            let new_containers =
+            let new_containers = if let Some(spec) = identity.as_mut() {
+                log.append("Starting reviewed services on a new private network...");
+                let group = crate::imported::Group {
+                    app,
+                    docker,
+                    config,
+                    operation: log_id,
+                    variables: decrypted_env.unwrap_or_default(),
+                };
+                group.start(spec, &image, pinned).await?
+            } else {
+                let networks =
+                    crate::services::container_bindings(state, app.id, config, &mut decrypted_env)
+                        .await?;
+                log.append("Starting new containers...");
                 start_with_services(&image, app, log_id, docker, decrypted_env, config, networks)
-                    .await?;
+                    .await?
+            };
 
             (image, new_containers)
         }
@@ -810,52 +927,72 @@ async fn run_deploy(
     // ── Step 2: Health check ──────────────────────────────────────────────────
     log.append("Containers are running.");
 
-    if let Some(hc) = &app.health_check {
-        log.append("Waiting for health check...");
-        if let Err(e) = wait_for_healthy(&new_containers, hc, app.port, docker).await {
-            log.append(&format!("Health check failed: {}", e));
-            stop_containers(&new_containers, docker).await?;
-            anyhow::bail!("Health check failed: {}", e);
-        }
+    let public = if identity.is_some() {
+        &new_containers[..1]
     } else {
-        // No health check declared: still refuse to route to a container
-        // that is not listening. See `wait_for_listener_at`.
-        log.append("No health check configured; waiting for the app port to accept connections...");
-        let addr = resolve_container_addr(&new_containers, app.port, docker).await?;
-        if let Err(e) = wait_for_listener_at(addr, LISTENER_WAIT).await {
-            log.append(&format!("Listener check failed: {}", e));
-            stop_containers(&new_containers, docker).await?;
-            anyhow::bail!("Listener check failed: {}", e);
-        }
-    }
-
-    // ── Step 4: Atomic proxy swap ─────────────────────────────────────────────
-    log.append("Switching traffic to new containers...");
-    let new_addr = resolve_container_addr(&new_containers, app.port, docker).await?;
+        &new_containers[..]
+    };
     let connected = matches!(log.trigger, DeployTrigger::Dengel { .. });
-    if connected || project.is_some() {
-        let identity = inspect_runtime(docker, &image, &new_containers)
-            .await
-            .and_then(|observed| {
-                if let DeployTrigger::Dengel {
-                    expected_image_digest,
-                    artifact_digest,
-                    ..
-                } = &log.trigger
-                {
-                    ensure!(
-                        expected_image_digest.as_ref() == Some(&observed)
-                            && artifact_digest.as_deref().is_some_and(is_digest),
-                        "Image does not match verified build evidence"
-                    );
-                }
-                Ok(())
-            });
-        if let Err(error) = identity {
+    let ready: Result<_> = async {
+        if let Some(spec) = &identity {
+            log.append("Checking TCP readiness of private services...");
+            crate::imported::ready(spec, &new_containers, docker, LISTENER_WAIT).await?;
+        }
+        if let Some(hc) = &app.health_check {
+            log.append("Waiting for health check...");
+            if let Err(e) = wait_for_healthy(public, hc, app.port, docker).await {
+                log.append(&format!("Health check failed: {}", e));
+                anyhow::bail!("Health check failed: {}", e);
+            }
+        } else {
+            // No health check declared: still refuse to route to a container
+            // that is not listening. See `wait_for_listener_at`.
+            log.append(
+                "No health check configured; waiting for the app port to accept connections...",
+            );
+            let addr = resolve_container_addr(&new_containers, app.port, docker).await?;
+            if let Err(e) = wait_for_listener_at(addr, LISTENER_WAIT).await {
+                log.append(&format!("Listener check failed: {}", e));
+                anyhow::bail!("Listener check failed: {}", e);
+            }
+        }
+
+        let new_addr = resolve_container_addr(&new_containers, app.port, docker).await?;
+        if connected || project.is_some() {
+            let proof = inspect_runtime(docker, &image, public)
+                .await
+                .and_then(|observed| {
+                    if let DeployTrigger::Dengel {
+                        expected_image_digest,
+                        artifact_digest,
+                        ..
+                    } = &log.trigger
+                    {
+                        ensure!(
+                            expected_image_digest.as_ref() == Some(&observed)
+                                && artifact_digest.as_deref().is_some_and(is_digest),
+                            "Image does not match verified build evidence"
+                        );
+                    }
+                    Ok(())
+                });
+            proof?;
+        }
+        if let Some(spec) = &identity {
+            crate::imported::ready(spec, &new_containers, docker, Duration::from_secs(2)).await?;
+            log.append("All private services ready and image IDs verified.");
+        }
+        Ok(new_addr)
+    }
+    .await;
+    let new_addr = match ready {
+        Ok(addr) => addr,
+        Err(error) => {
             stop_containers(&new_containers, docker).await?;
             return Err(error);
         }
-    }
+    };
+    log.append("Switching traffic to new containers...");
     let drain = proxy.swap_and_drain(&app.domain, new_addr).await;
     let old_addr = drain.previous();
     *switched = true;
@@ -885,7 +1022,18 @@ async fn run_deploy(
             }
         }
         if let Some(revision) = project {
-            state.promote_project(app, revision, log.id)?;
+            if let Some(spec) = &identity {
+                let recorded = ProjectRevision {
+                    previous: revision.previous,
+                    commit: revision.commit.clone(),
+                    provenance: format!("{}{spec}", crate::imported::PREFIX),
+                    encrypted: revision.encrypted.clone(),
+                    bindings: revision.bindings.clone(),
+                };
+                state.promote_project(app, &recorded, log.id)?;
+            } else {
+                state.promote_project(app, revision, log.id)?;
+            }
         }
         Ok::<(), anyhow::Error>(())
     }
@@ -1250,7 +1398,7 @@ async fn run_remote_deploy(
     Ok(())
 }
 
-fn split_image_reference(reference: &str) -> (String, String) {
+pub(super) fn split_image_reference(reference: &str) -> (String, String) {
     if reference.contains('@') {
         return (reference.to_string(), String::new());
     }
@@ -1337,11 +1485,19 @@ async fn issue_receipt(
         app_name: app.name.clone(),
         domain: app.domain.clone(),
         commit: log.commit.clone(),
-        source,
+        source: source.clone(),
         image_digest: if compose.is_some() {
             None
         } else if identified || matches!(log.trigger, DeployTrigger::Dengel { .. }) {
-            Some(inspect_runtime(docker, image_ref, &log.new_containers).await?)
+            let ids = if source
+                .as_deref()
+                .is_some_and(|s| s.starts_with(crate::imported::PREFIX))
+            {
+                &log.new_containers[..1]
+            } else {
+                &log.new_containers[..]
+            };
+            Some(inspect_runtime(docker, image_ref, ids).await?)
         } else {
             kaien_build::image_digest(image_ref, docker).await
         },

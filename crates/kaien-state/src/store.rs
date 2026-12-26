@@ -1427,6 +1427,62 @@ mod tests {
     }
 
     #[test]
+    fn project_snapshots_survive_promotion_and_cascade_on_delete() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("kaien.db");
+        let store = StateStore::open(&path).unwrap();
+        let mut app = sample_app();
+        app.health_check = Some(crate::HealthCheck {
+            path: "/ready".into(),
+            interval_secs: 5,
+            timeout_secs: 2,
+            retries: 3,
+        });
+        let mut revision = crate::project::ProjectRevision {
+            previous: None,
+            provenance: "first".into(),
+            commit: None,
+            encrypted: [("TOKEN".into(), "ciphertext-one".into())].into(),
+            bindings: Default::default(),
+        };
+        store.register_project(&app, Some(&revision)).unwrap();
+        let first = Uuid::new_v4();
+        let second = Uuid::new_v4();
+        store.promote_project(&app, &revision, first).unwrap();
+        app.port = 9000;
+        app.health_check = None;
+        revision.provenance = "second".into();
+        revision
+            .encrypted
+            .insert("TOKEN".into(), "ciphertext-two".into());
+        store.promote_project(&app, &revision, second).unwrap();
+        drop(store);
+        let store = StateStore::open(&path).unwrap();
+        let snapshot = store.project_snapshot(app.id, first).unwrap().unwrap();
+        assert_eq!(snapshot.encrypted["TOKEN"], "ciphertext-one");
+        assert_eq!(snapshot.port, 8080);
+        assert_eq!(snapshot.health_check.unwrap().path, "/ready");
+        assert_eq!(snapshot.provenance, "first");
+        let snapshot = store.project_snapshot(app.id, second).unwrap().unwrap();
+        assert_eq!(snapshot.encrypted["TOKEN"], "ciphertext-two");
+        assert_eq!(snapshot.port, 9000);
+        assert!(snapshot.health_check.is_none());
+        assert!(store.project_source(app.id, first).unwrap().is_none());
+        assert_eq!(
+            store.project_source(app.id, second).unwrap().as_deref(),
+            Some("second")
+        );
+        store
+            .pool
+            .get()
+            .unwrap()
+            .execute("DELETE FROM apps WHERE id=?1", [app.id.to_string()])
+            .unwrap();
+        assert!(store.project_snapshot(app.id, first).unwrap().is_none());
+        assert!(store.project_snapshot(app.id, second).unwrap().is_none());
+    }
+
+    #[test]
     fn project_promotion_waits_for_an_unrelated_writer() {
         let dir = tempfile::tempdir().unwrap();
         let store = StateStore::open(dir.path().join("kaien.db")).unwrap();

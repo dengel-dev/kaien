@@ -34,6 +34,9 @@ pub async fn preview(Json(input): Json<Preview>) -> Response {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Launch {
+    /// Set only by the controller after a reviewed Compose import.
+    #[serde(skip)]
+    import_identity: Option<String>,
     name: String,
     domain: String,
     port: u16,
@@ -217,7 +220,7 @@ fn prepare(state: &AppState, r: Launch) -> Result<(App, ProjectRevision)> {
     }
     let revision = ProjectRevision {
         previous: r.previous,
-        provenance,
+        provenance: r.import_identity.unwrap_or(provenance),
         commit: None,
         encrypted,
         bindings: r.bindings,

@@ -170,7 +170,7 @@ def qualify(test, old, new, backup, old_version, new_version, agent_image):
 
     fixture = agent_fixture(test, agent_image) if agent_image else None
     # Older baselines predate the job API, so seed on the new binary for those.
-    state = seed_agents(fixture) if fixture and tuple(map(int, old_version.split("."))) >= (0, 14, 0) else None
+    state = seed_agents(fixture) if fixture and tuple(map(int, old_version.split("-", 1)[0].split("."))) >= (0, 14, 0) else None
 
     test.stop()
     require(accept.containers(test.ids["app"]) == [original], "controller stop removed app")
@@ -257,15 +257,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("old", type=Path, help="verified previous Linux binary")
     parser.add_argument("new", type=Path, help="candidate Linux binary")
-    parser.add_argument("--old-version", default="0.15.0")
-    parser.add_argument("--new-version", default="0.16.0")
+    parser.add_argument("--old-version", default="0.16.0")
+    parser.add_argument("--new-version", default="0.17.0")
     parser.add_argument("--backup", action="store_true",
                         help="as root, use installer and backup tools from verified new bundle")
     parser.add_argument("--agent-image", help="locally available pinned image with sh, cat, sha256sum and writable /work")
     args = parser.parse_args()
     for version in (args.old_version, args.new_version):
-        if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
-            parser.error("versions must use X.Y.Z")
+        if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-rc\.[1-9][0-9]*)?", version):
+            parser.error("versions must use X.Y.Z or X.Y.Z-rc.N")
     preflight()
     old, new = args.old.resolve(strict=True), args.new.resolve(strict=True)
     require(old.is_file() and new.is_file() and old != new, "supply two portable binaries")

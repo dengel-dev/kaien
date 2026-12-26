@@ -1,6 +1,6 @@
 //! Project-owned settings. An existing operator registration cannot be
 //! adopted by deploying a same-named checkout.
-use crate::{App, StateStore};
+use crate::{App, HealthCheck, StateStore};
 use anyhow::{ensure, Result};
 use rusqlite::{params, OptionalExtension, Transaction};
 use std::collections::{BTreeMap, BTreeSet};
@@ -13,6 +13,14 @@ pub struct ProjectRevision {
     /// Ciphertexts only. Never include these in deployment or receipt data.
     pub encrypted: BTreeMap<String, String>,
     pub bindings: BTreeMap<String, Uuid>,
+}
+
+/// Encrypted settings captured when a project deployment was promoted.
+pub struct ProjectSnapshot {
+    pub encrypted: BTreeMap<String, String>,
+    pub port: u16,
+    pub health_check: Option<HealthCheck>,
+    pub provenance: String,
 }
 
 impl StateStore {
@@ -30,6 +38,21 @@ impl StateStore {
             .transpose()
     }
 
+    /// A failed first review has no signed release to reconstruct. Never
+    /// start its public image on its own through generic restart.
+    pub fn pending_project_source(&self, id: Uuid) -> Result<Option<String>> {
+        Ok(self
+            .pool
+            .get()?
+            .query_row(
+                "SELECT provenance FROM projects WHERE app_id=?1 AND deployment IS NULL",
+                [id.to_string()],
+                |row| row.get::<_, Option<String>>(0),
+            )
+            .optional()?
+            .flatten())
+    }
+
     pub fn project_source(&self, id: Uuid, deployment: Uuid) -> Result<Option<String>> {
         Ok(self
             .pool
@@ -40,6 +63,26 @@ impl StateStore {
                 |r| r.get(0),
             )
             .optional()?)
+    }
+
+    pub fn project_snapshot(&self, id: Uuid, deployment: Uuid) -> Result<Option<ProjectSnapshot>> {
+        let row: Option<(String, u16, Option<String>, String)> = self.pool.get()?.query_row(
+            "SELECT encrypted,port,health_check,provenance FROM project_snapshots WHERE app_id=?1 AND deployment=?2",
+            params![id.to_string(), deployment.to_string()],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        ).optional()?;
+        row.map(|(encrypted, port, health_check, provenance)| {
+            Ok(ProjectSnapshot {
+                encrypted: serde_json::from_str(&encrypted)?,
+                port,
+                health_check: health_check
+                    .as_deref()
+                    .map(serde_json::from_str)
+                    .transpose()?,
+                provenance,
+            })
+        })
+        .transpose()
     }
 
     pub(crate) fn reserve_project(
@@ -53,8 +96,8 @@ impl StateStore {
             "New project cannot replace an existing release"
         );
         tx.execute(
-            "INSERT INTO projects(app_id,env_keys) VALUES (?1,'[]')",
-            [&id],
+            "INSERT INTO projects(app_id,env_keys,provenance) VALUES (?1,'[]',?2)",
+            params![id, revision.provenance],
         )?;
         for (key, service) in &revision.bindings {
             ensure!(tx.execute("INSERT INTO service_bindings(service_id,app_id,key) SELECT service_id,?1,?2 FROM managed_services WHERE service_id=?3 AND restoring=0",
@@ -116,6 +159,17 @@ impl StateStore {
         tx.execute(
             "UPDATE projects SET provenance=?1,deployment=?2 WHERE app_id=?3",
             params![revision.provenance, operation.to_string(), id],
+        )?;
+        tx.execute(
+            "INSERT INTO project_snapshots(app_id,deployment,encrypted,port,health_check,provenance) VALUES(?1,?2,?3,?4,?5,?6)",
+            params![
+                id,
+                operation.to_string(),
+                serde_json::to_string(&revision.encrypted)?,
+                app.port,
+                app.health_check.as_ref().map(serde_json::to_string).transpose()?,
+                revision.provenance
+            ],
         )?;
         tx.commit()?;
         Ok(())

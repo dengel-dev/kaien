@@ -84,6 +84,7 @@ struct Saved {
     created: Instant,
     _slot: OwnedSemaphorePermit,
     review: Review,
+    static_files: Option<Vec<kaien_build::static_site::Asset>>,
     current: Value,
     bound: BTreeMap<String, Uuid>,
 }
@@ -218,6 +219,50 @@ fn policy_hash(src: &kaien_state::models::GitSource) -> Result<String> {
     Ok(format!("sha256:{:x}", Sha256::digest(bytes)))
 }
 
+// Keep only the bounded payload in the review registry. A controller restart
+// must not strand a directory of public files for an unapproved release.
+async fn static_context(
+    files: Vec<kaien_build::static_site::Asset>,
+) -> Result<(tempfile::TempDir, Value)> {
+    let count = files.len();
+    let (dir, bytes) =
+        tokio::task::spawn_blocking(move || kaien_build::static_site::stage(files)).await??;
+    Ok((
+        dir,
+        json!({
+            "files":count, "bytes":bytes, "server":kaien_build::static_site::SERVER_IMAGE
+        }),
+    ))
+}
+
+fn validate_static(req: &mut Request) -> Result<()> {
+    ensure!(
+        req.source.is_none()
+            && req.repository.is_none()
+            && req.provider.is_none()
+            && req.branch.is_none()
+            && req.subdirectory.is_none()
+            && req.score_yaml.is_none()
+            && req.builder.is_none()
+            && req.port.is_none()
+            && req.health_path.is_none()
+            && req.inputs.is_empty()
+            && req.bind.is_empty()
+            && req.provision.is_empty(),
+        "Choose only a static folder. Use a Git project for server code, secrets or services"
+    );
+    let name = req.name.as_deref().context("Name the static site")?;
+    let domain = req
+        .domain
+        .clone()
+        .unwrap_or_else(|| format!("{name}.localhost"));
+    validate_route(name, &domain, 80, Some("/index.html"))?;
+    req.builder = Some("dockerfile".into());
+    req.port = Some(80);
+    req.health_path = Some("/index.html".into());
+    Ok(())
+}
+
 pub async fn plan(state: &AppState, actor: &Actor, mut request: Request) -> Result<Value> {
     actor.require(Capability::DeployProject)?;
     actor.require(Capability::Deploy)?;
@@ -231,8 +276,16 @@ pub async fn plan(state: &AppState, actor: &Actor, mut request: Request) -> Resu
         .clone()
         .try_acquire_owned()
         .context("Review capacity reached. Apply or wait for plans to expire")?;
+    let compose = request.import_compose()?;
+    let static_files = request.static_files.take();
+    let site = if let Some(files) = &static_files {
+        validate_static(&mut request)?;
+        Some(static_context(files.clone()).await?)
+    } else {
+        None
+    };
     let mut alias = request.source.clone().unwrap_or_default();
-    let mut root = None;
+    let mut root = site.as_ref().map(|(dir, _)| dir.path().to_owned());
     let mut checkout = None;
     let mut env_file = None;
     let mut input_exclusion = None;
@@ -422,6 +475,13 @@ pub async fn plan(state: &AppState, actor: &Actor, mut request: Request) -> Resu
     let mut review = request.review(root.as_deref(), &alias).await.context(
         "Cannot plan project. Check Score, builder availability, port and service approvals",
     )?;
+    if let Some(import) = compose {
+        review.summary["compose_import"] = import;
+    }
+    if let Some((_, info)) = site {
+        review.summary["static_site"] = info;
+        review.prepared = None;
+    }
     if let Some(spec) = &state.config.capacity {
         review.summary["capacity"] = kaien_build::source::analysis::estimate(spec, 1)?;
     }
@@ -494,6 +554,7 @@ pub async fn plan(state: &AppState, actor: &Actor, mut request: Request) -> Resu
             owner: actor.clone(),
             created: Instant::now(),
             _slot: slot,
+            static_files,
             review,
             current,
             bound,
@@ -531,7 +592,23 @@ impl Saved {
         );
         Ok(b)
     }
-    async fn run(self, state: &AppState, actor: &Actor, id: Uuid) -> Result<Value> {
+    async fn restore_static(&mut self) -> Result<()> {
+        let Some(files) = self.static_files.take() else {
+            return Ok(());
+        };
+        let (dir, info) = static_context(files).await?;
+        let prepared = kaien_build::source::prepare(dir.path(), "dockerfile").await?;
+        ensure!(
+            info == self.review.summary["static_site"]
+                && prepared.summary["source_hash"] == self.review.summary["source_hash"]
+                && prepared.summary["plan_hash"] == self.review.summary["plan_hash"],
+            "Static snapshot changed. Review the folder again"
+        );
+        self.review.prepared = Some(prepared);
+        Ok(())
+    }
+
+    async fn run(mut self, state: &AppState, actor: &Actor, id: Uuid) -> Result<Value> {
         self.recheck(state, actor)?;
         for service in self.bound.values() {
             kaien_orchestrator::services::execute(
@@ -544,6 +621,7 @@ impl Saved {
             .await
             .context("Bound service health check failed")?;
         }
+        self.restore_static().await?;
         let image = match &self.review.prepared {
             Some(build) => build
                 .build(
@@ -582,6 +660,9 @@ impl Saved {
         }
         let plan = self.review.summary;
         let launch = Launch {
+            import_identity: plan["compose_import"]
+                .is_object()
+                .then(|| workload::image_provenance(&plan)),
             name: serde_json::from_value(plan["name"].clone())?,
             domain: serde_json::from_value(plan["domain"].clone())?,
             port: serde_json::from_value(plan["port"].clone())?,
@@ -719,6 +800,10 @@ fn start_job(
             Ok(result) => json!({"job_id":id,"status":"success","result":result}),
             Err(error) => {
                 let mut failed = json!({"job_id":id,"status":"failed","error":error.to_string()});
+                if let Some(check) = error.downcast_ref::<kaien_orchestrator::PrivateReadiness>() {
+                    failed["private_readiness"] =
+                        json!({"service":check.service,"port":check.port});
+                }
                 if let Ok(Some(log)) = db.get_deployment(id) {
                     failed["app_id"] = json!(log.app_id);
                     failed["deployment_id"] = json!(log.id);
@@ -823,6 +908,172 @@ mod tests {
             created_at: String::new(),
             capabilities: caps.to_vec(),
         })
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn compose_private_inputs_are_required_and_private_ports_are_never_published() {
+        let harness = TestHarness::new();
+        let state = &harness.state;
+        let yaml = "services: {web: {image: 'nginx:alpine', expose: [80]}, worker: {image: 'api:v1', expose: [9000], environment: [TOKEN]}}";
+        let mut draft = json!({"name":"import-group","compose_yaml":yaml,"public_service":"web"});
+        let submit = |v| plan(state, &Actor::Cli, serde_json::from_value(v).unwrap());
+        let preview = submit(draft.clone()).await.unwrap();
+        assert_eq!(preview["missing_env"], json!(["TOKEN"]));
+        assert!(preview["plan_id"].is_null());
+        draft["inputs"] = json!({"TOKEN":"private-worker-value"});
+        let result = submit(draft).await.unwrap();
+        assert_eq!(result["port"], 80);
+        assert_eq!(result["compose_import"]["public_environment"], json!([]));
+        assert_eq!(result["compose_import"]["peers"]["worker"]["port"], 9000);
+        assert!(!result.to_string().contains("private-worker-value"));
+        let mut approved = result.clone();
+        let peer = &mut approved["compose_import"]["peers"]["worker"];
+        peer["digest"] = json!(format!("sha256:{}", "1".repeat(64)));
+        let app = Uuid::new_v4();
+        let op = Uuid::new_v4();
+        let active = json!({"app_id":app,"deployment_id":op});
+        let signed = json!({"id":op,"app_id":app,"domain":result["domain"],"image_digest":format!("sha256:{}","2".repeat(64)),
+            "source":workload::image_provenance(&approved)});
+        let verify = |input| {
+            workload::verified_result(input, &signed, &active, "nginx:alpine", app, op, 443)
+        };
+        assert!(verify(result.clone()).is_ok());
+        let mut changed = result;
+        changed["compose_import"]["peers"]["worker"]["port"] = json!(7000);
+        assert!(verify(changed).is_err());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn compose_import_requires_explicit_runtime_inputs_and_binds_the_approved_service() {
+        let harness = TestHarness::new();
+        let state = &harness.state;
+        let yaml = "services: {web: {image: 'nginx:alpine', expose: [80], environment: [MODE]}}";
+        let draft = json!({"name":"web-import","compose_yaml":yaml,"public_service":"web","health_path":"/"});
+        let submit = |v| plan(state, &Actor::Cli, serde_json::from_value(v).unwrap());
+        let preview = submit(draft.clone()).await.unwrap();
+        assert_eq!(preview["missing_env"], json!(["MODE"]));
+        assert!(preview["plan_id"].is_null());
+        for extra in [
+            json!({"public_service":"worker"}),
+            json!({"port":9000}),
+            json!({"inputs":{"UNDECLARED":"test"}}),
+            json!({"source":"demo"}),
+            json!({"score_yaml":IMAGE}),
+            json!({"static_files":[]}),
+            json!({"compose_yaml":"services: {web: {image: 'nginx:alpine', expose: [80], privileged: true}}"}),
+        ] {
+            let mut value = draft.clone();
+            value
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            assert!(submit(value).await.is_err());
+        }
+        let mut value = draft.clone();
+        value["inputs"] = json!({"MODE":"synthetic-private-value"});
+        let plan = submit(value).await.unwrap();
+        assert_eq!(plan["image"], "nginx:alpine");
+        assert_eq!(plan["port"], 80);
+        assert_eq!(plan["compose_import"]["service"], "web");
+        assert_eq!(plan["builder"], "image");
+        assert!(plan["plan_id"].is_string());
+        assert!(!plan.to_string().contains("synthetic-private-value"));
+        let provenance = workload::image_provenance(&plan);
+        assert!(provenance.contains("project:compose-import:"));
+        assert!(!provenance.contains("synthetic-private-value"));
+        let mut changed = plan.clone();
+        changed["port"] = json!(8080);
+        assert_ne!(workload::image_provenance(&changed), provenance);
+        let saved = take(state, &Actor::Cli, approval(&plan)).unwrap();
+        assert_eq!(saved.review.variables["MODE"], "synthetic-private-value");
+        assert_eq!(saved.review.image, "nginx:alpine");
+        assert!(saved.review.prepared.is_none());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn static_review_freezes_the_folder_and_rejects_source_overrides() {
+        let harness = TestHarness::new();
+        let state = &harness.state;
+        let draft = |body: &str| {
+            json!({
+                "name":"docs-site", "domain":"docs.example",
+                "static_files":[{"path":"index.html","base64":body}]
+            })
+        };
+        let submit = |v| plan(state, &Actor::Cli, serde_json::from_value(v).unwrap());
+        let a = submit(draft("aGVsbG8=")).await.unwrap();
+        assert_eq!(a["static_site"]["files"], 1);
+        assert_eq!(a["static_site"]["bytes"], 5);
+        assert_eq!(a["builder"], "dockerfile");
+        assert_eq!(a["port"], 80);
+        assert_eq!(a["health_path"], "/index.html");
+        assert!(a["plan_id"].is_string());
+        assert!(!a.to_string().contains("aGVsbG8="));
+        let b = submit(draft("d29ybGQ=")).await.unwrap();
+        assert_ne!(a["source_hash"], b["source_hash"]);
+        assert!(take(state, &Actor::Session([9; 32]), approval(&a)).is_err());
+        let mut saved = take(state, &Actor::Cli, approval(&a)).unwrap();
+        assert!(saved.review.prepared.is_none());
+        let original = saved.static_files.clone();
+        saved.static_files.as_mut().unwrap()[0].base64 = "d29ybGQ=".into();
+        assert!(saved.restore_static().await.is_err());
+        saved.static_files = original;
+        saved.restore_static().await.unwrap();
+        assert_eq!(
+            saved.review.prepared.unwrap().summary["source_hash"],
+            a["source_hash"]
+        );
+        assert!(take(state, &Actor::Cli, approval(&a)).is_err());
+
+        let key = approval(&b).plan_id;
+        state.projects.plans.get_mut(&key).unwrap().created -= TTL;
+        assert!(take(state, &Actor::Cli, approval(&b)).is_err());
+        assert!(!state.projects.plans.contains_key(&key));
+        let changed = json!({"plan_id":a["plan_id"],"confirm":true,"static_files":[]});
+        assert!(serde_json::from_value::<Approval>(changed).is_err());
+        for extra in [
+            json!({"repository":"owner/repo"}),
+            json!({"source":"demo"}),
+            json!({"builder":"dockerfile"}),
+            json!({"score_yaml":IMAGE}),
+            json!({"inputs":{"TOKEN":"example"}}),
+            json!({"port":3000}),
+            json!({"static_files":[{"path":"../index.html","base64":"YQ=="}]}),
+        ] {
+            let mut value = draft("aGVsbG8=");
+            value
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            assert!(submit(value).await.is_err());
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn dashboard_image_plan_uses_the_reviewed_manifest_and_keeps_inputs_private() {
+        let harness = TestHarness::new();
+        let body = include_str!("../../../../../ui/test/fixtures/docker-plan.json");
+        let request: Request = serde_json::from_str(body).unwrap();
+        let result = plan(&harness.state, &Actor::Cli, request).await.unwrap();
+        assert_eq!(result["builder"], "image");
+        assert_eq!(result["name"], "orders");
+        assert_eq!(result["port"], 3000);
+        assert_eq!(result["health_path"], "/ready");
+        assert_eq!(result["domain"], "orders.example");
+        assert_eq!(result["variable_keys"], json!(["API_TOKEN"]));
+        assert_eq!(
+            result["image"],
+            format!("registry.example:5000/team/app@sha256:{}", "a".repeat(64))
+        );
+        assert!(!result.to_string().contains("private-secret-value"));
+        let saved = harness
+            .state
+            .projects
+            .plans
+            .get(&approval(&result).plan_id)
+            .unwrap();
+        assert!(saved.review.prepared.is_none());
+        assert_eq!(saved.review.variables["API_TOKEN"], "private-secret-value");
     }
 
     #[tokio::test(flavor = "multi_thread")]

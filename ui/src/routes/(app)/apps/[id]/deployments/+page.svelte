@@ -5,7 +5,7 @@
 	import { rollbackPair, priorSource, deploymentTrigger } from '../../new/project.ts';
 	import GitRevision from '../../new/GitRevision.svelte';
 	import '#lib/deployment.css';
-	import { onMount, onDestroy } from 'svelte';
+	import { onMount, onDestroy, tick } from 'svelte';
 	import { api, waitForDeployment } from '#lib/api.ts';
 
 	$: id = page.params.id;
@@ -43,6 +43,7 @@
 		void api.get('/api/projects/sources', lifetime.signal)
 			.then(data => controllerDefault(data.guided_by_default)).catch(() => {});
 		await fetchDeployments();
+		await tick();
 		const params = new URLSearchParams(location.search);
 		const logs = params.get('logs');
 		if (logs && deployments.some(row => row.id === logs)) await toggleLogs(logs);

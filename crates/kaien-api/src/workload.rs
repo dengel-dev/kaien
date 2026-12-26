@@ -72,6 +72,12 @@ pub struct Request {
     pub branch: Option<String>,
     pub subdirectory: Option<String>,
     pub score_yaml: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compose_yaml: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub public_service: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub static_files: Option<Vec<kaien_build::static_site::Asset>>,
     pub builder: Option<String>,
     pub name: Option<String>,
     pub domain: Option<String>,
@@ -119,6 +125,66 @@ impl Request {
         }
 
         Ok(approvals)
+    }
+
+    // Compose is an input format here. Never run the supplied text through
+    // Docker Compose or let the caller replace a Git checkout or its policy.
+    pub(crate) fn import_compose(&mut self) -> Result<Option<Value>> {
+        let Some(text) = self.compose_yaml.take() else {
+            ensure!(self.public_service.is_none(), "Choose a Compose file first");
+            return Ok(None);
+        };
+        ensure!(
+            self.source.is_none()
+                && self.repository.is_none()
+                && self.provider.is_none()
+                && self.branch.is_none()
+                && self.subdirectory.is_none()
+                && self.static_files.is_none()
+                && self.score_yaml.is_none()
+                && self.builder.is_none()
+                && self.port.is_none()
+                && self.bind.is_empty()
+                && self.provision.is_empty(),
+            "Choose Compose alone. Remove build, port and service overrides"
+        );
+        let name = self.name.as_deref().context("Name the Compose app")?;
+        let service = self
+            .public_service
+            .take()
+            .context("Select the public Compose service")?;
+        let web = kaien_config::compose_import::parse(&text, &service)?;
+        let mut keys = web.environment.clone();
+        for peer in web.peers.values() {
+            keys.extend(peer.environment.iter().cloned());
+        }
+        keys.sort();
+        keys.dedup();
+        ensure!(
+            self.inputs.keys().all(|k| keys.contains(k)),
+            "Supply only the variable names declared by this service"
+        );
+
+        // Use the ordinary image workload validator for readiness, inputs
+        // and redaction. Generate placeholders only and keep values private.
+        let mut manifest = json!({
+            "apiVersion":"score.dev/v1b1", "metadata":{"name":name},
+            "containers":{"app":{"image":web.image}},
+            "service":{"ports":{"http":{"port":web.port}}}
+        });
+        if !keys.is_empty() {
+            manifest["resources"] = json!({"env":{"type":"environment"}});
+            let variables: BTreeMap<_, _> = keys
+                .iter()
+                .map(|key| (key, format!("${{resources.env.{key}}}")))
+                .collect();
+            manifest["containers"]["app"]["variables"] = json!(variables);
+        }
+        self.score_yaml = Some(serde_json::to_string(&manifest)?);
+        use sha2::{Digest, Sha256};
+        Ok(Some(
+            json!({"service":service, "peers":web.peers, "public_environment":web.environment, "manifest_hash":format!("sha256:{:x}", Sha256::digest(text.as_bytes()))}),
+        ))
     }
 
     /// The caller resolves the checkout. The request never supplies a filesystem path.
@@ -343,6 +409,17 @@ pub fn git_provenance(plan: &Value) -> String {
     format!("project:git:{data}")
 }
 
+/// Bind the imported service and reviewed route to the signed image record.
+/// Secret inputs and the raw user document stay outside the receipt.
+pub fn image_provenance(plan: &Value) -> String {
+    if !plan["compose_import"].is_object() {
+        return "project:image".into();
+    }
+    let identity = json!({"compose":plan["compose_import"], "image":plan["image"],
+        "port":plan["port"], "health_path":plan["health_path"], "variables":plan["variable_keys"]});
+    format!("project:compose-import:{identity}")
+}
+
 /// Check that the signed record and current project refer to this operation.
 pub fn verified_result(
     mut plan: Value,
@@ -353,7 +430,10 @@ pub fn verified_result(
     op: Uuid,
     https_port: u16,
 ) -> Result<Value> {
-    let domain = plan["domain"].as_str().context("Missing domain")?;
+    let domain = plan["domain"]
+        .as_str()
+        .context("Missing domain")?
+        .to_owned();
     ensure!(
         signed["app_id"] == json!(app) && signed["id"] == json!(op),
         "Receipt identity mismatch"
@@ -371,7 +451,30 @@ pub fn verified_result(
             plan["plan_hash"].as_str().unwrap()
         )
     } else {
-        "project:image".into()
+        // The controller augments the reviewed peer specifications with the
+        // immutable image IDs observed before switching the public route.
+        if let Some(peers) = plan
+            .get_mut("compose_import")
+            .and_then(|c| c.get_mut("peers"))
+            .and_then(Value::as_object_mut)
+        {
+            if !peers.is_empty() {
+                let proof: Value = serde_json::from_str(
+                    signed["source"]
+                        .as_str()
+                        .and_then(|s| s.strip_prefix("project:compose-import:"))
+                        .context("Missing Compose evidence")?,
+                )?;
+                for (name, peer) in peers {
+                    let digest = proof["compose"]["peers"][name]["digest"]
+                        .as_str()
+                        .filter(|id| kaien_state::fleet::is_digest(id))
+                        .context("Missing private image digest")?;
+                    peer["digest"] = json!(digest);
+                }
+            }
+        }
+        image_provenance(&plan)
     };
 
     let source = if plan["git"].is_object() {

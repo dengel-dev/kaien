@@ -2,6 +2,19 @@
 
 Notable changes to kaien. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning is [SemVer](https://semver.org/).
 
+## [0.17.0]
+
+- Review Git revisions and registry images in the same dashboard workflow.
+  Check the route and readiness probe before publication, then inspect the
+  running image ID, deployment log and signed receipt.
+- Publish a bounded static output folder from the reviewed snapshot.
+- Import up to eight stateless image services from a Compose file or pasted
+  text. Choose one public service and supply runtime inputs per service.
+  Kaien waits for the private listeners and the public readiness check before
+  switching traffic. A signed rollback restores the group and its inputs.
+- Keep encrypted project revisions for rollback. Back up the controller
+  database and encryption key before upgrading. Keep prior images available.
+
 ## [0.16.0]
 
 - Add a versioned application and agent template catalog with inert metadata,

@@ -111,6 +111,13 @@ export function directProject(input: string, provider?: Provider) {
 }
 
 export type Plan = {
+	static_site?: { files: number; bytes: number; server: string };
+	compose_import?: {
+		service: string;
+		manifest_hash: string;
+		public_environment?: string[];
+		peers?: Record<string, { image: string; port: number; environment: string[] }>;
+	};
 	source?: string;
 	railpack_version?: string;
 	frontend?: string;
@@ -140,6 +147,7 @@ export type Job = {
 	job_id: string;
 	status: 'queued' | 'running' | 'success' | 'failed';
 	error?: string;
+	private_readiness?: {service:string; port:number};
 	app_id?: string;
 	deployment_id?: string;
 	result?: Partial<Plan> & {
@@ -153,6 +161,9 @@ export type Job = {
 };
 
 type Draft = {
+	staticFiles?: File[];
+	compose?: { yaml: string; publicService: string };
+	dockerImage?: string;
 	source?: Source;
 	repository?: string;
 	provider?: Provider;
@@ -168,11 +179,183 @@ type Draft = {
 	services: Choice[];
 };
 
+// Match the executable image subset in kaien-config::score, excluding the
+// local-build sentinel. An image must have an explicit tag or sha256 digest.
+function validDockerImage(image: string) {
+	if (image.startsWith('sha256:')) return false;
+	let repository: string;
+	if (image.includes('@')) {
+		const match = /^(.+)@sha256:([a-f0-9]{64})$/.exec(image);
+		if (!match) return false;
+		repository = match[1];
+	} else {
+		const colon = image.lastIndexOf(':');
+		if (colon < 0 || !/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/.test(image.slice(colon + 1))) return false;
+		repository = image.slice(0, colon);
+	}
+	if (!repository || repository.length > 255) return false;
+	const label = (s: string) => /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(s);
+	const slash = repository.indexOf('/');
+	if (slash >= 0) {
+		const registry = repository.slice(0, slash);
+		if (registry.includes('.') || registry.includes(':') || registry === 'localhost') {
+			const match = /^([^:]+)(?::([0-9]+))?$/.exec(registry);
+			if (!match || !match[1].split('.').every(s => s.length <= 63 && label(s)) ||
+				(match[2] !== undefined && (+match[2] < 1 || +match[2] > 65535))) return false;
+			repository = repository.slice(slash + 1);
+		}
+	}
+	return repository.split('/').every(part => part.split(/[._]/).every(label));
+}
+
+// Validate the controller response before displaying or approving a Compose plan.
+// Environment entries are names only. Reject values even if a controller sends them.
+export function validComposeImport(value: unknown): value is NonNullable<Plan['compose_import']> {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+	const item = value as Record<string, unknown>;
+	const dns = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+	const names = (keys: unknown): keys is string[] => Array.isArray(keys) &&
+		keys.every(key => typeof key === 'string' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) &&
+		new Set(keys).size === keys.length;
+	if (typeof item.service !== 'string' || !dns.test(item.service) ||
+		typeof item.manifest_hash !== 'string' || !/^sha256:[0-9a-f]{64}$/.test(item.manifest_hash) ||
+		(item.public_environment !== undefined && !names(item.public_environment))) return false;
+	if (item.peers === undefined) return true;
+	if (!item.peers || typeof item.peers !== 'object' || Array.isArray(item.peers)) return false;
+	const peers = Object.entries(item.peers);
+	return peers.length <= 7 && peers.every(([name, peer]) => {
+		if (!dns.test(name) || name === item.service || !peer || typeof peer !== 'object' || Array.isArray(peer)) return false;
+		const { image, port, environment } = peer as Record<string, unknown>;
+		if (typeof image !== 'string' || !(validDockerImage(image) ||
+			(!image.split('/').at(-1)?.includes(':') && validDockerImage(image + ':latest')))) return false;
+		return typeof port === 'number' && Number.isInteger(port) && port > 0 && port <= 65535 && names(environment);
+	});
+}
+
+function imageScore(image: string, name: string, port: number | undefined, health: string, inputs: Input[]) {
+	if (!validDockerImage(image)) throw new Error('Use an image reference with an explicit tag or sha256 digest.');
+	if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])$/.test(name)) {
+		throw new Error('Set a 2-63 character lowercase application name for the image.');
+	}
+	if (port === undefined) throw new Error('Set the image application port.');
+	if (health && (!/^\/[A-Za-z0-9/_~.-]*$/.test(health) || health.length > 512 ||
+		health.includes('//') || health.split('/').some(s => s === '.' || s === '..'))) {
+		throw new Error('Set a valid local health path.');
+	}
+	if (inputs.length > 256 || inputs.some(({ key }) => !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(key))) {
+		throw new Error('Use valid environment variable names.');
+	}
+	// JSON string literals are valid YAML double-quoted scalars. Values stay
+	// exclusively in the controller's inputs field.
+	const quote = JSON.stringify;
+	const yaml = [
+		'apiVersion: score.dev/v1b1',
+		'metadata:',
+		'  name: ' + quote(name),
+		'containers:',
+		'  app:',
+		'    image: ' + quote(image),
+		...(inputs.length ? ['    variables:', ...inputs.map(({ key }) =>
+			'      ' + quote(key) + ': ' + quote('${resources.env.' + key + '}'))] : []),
+		...(health ? ['    readinessProbe:', '      httpGet:', '        path: ' + quote(health), '        port: ' + port] : []),
+		'service:',
+		'  ports:',
+		'    http:',
+		'      port: ' + port,
+		...(inputs.length ? ['resources:', '  env:', '    type: environment'] : []),
+		''
+	].join('\n');
+	if (yaml.length > 65536) throw new Error('The generated Score exceeds 64 KiB.');
+	return yaml;
+}
+
+// Directory inputs expose paths including the selected directory's name.
+// Require that prefix on every file so a loose file cannot change the layout.
+async function staticPayload(files: File[]) {
+	if (!files.length || files.length > 256) throw new Error('Choose a folder with 1-256 files.');
+	let root: string | undefined;
+	let bytes = 0;
+	const paths = new Set<string>();
+	const spellings = new Map<string, string>();
+	const entries = files.map(file => {
+		const parts = (file.webkitRelativePath || '').split('/');
+		if (parts.length < 2 || parts.some(part => !part || part.startsWith('.') || /[\\\x00-\x1f\x7f]/.test(part))) {
+			throw new Error('Choose a folder with safe relative file paths.');
+		}
+		const [directory, ...segments] = parts;
+		root ??= directory;
+		if (directory !== root) throw new Error('Choose files from one folder.');
+		const path = segments.join('/');
+		const basename = segments[segments.length - 1].toLowerCase();
+		const reserved = /^(?:api|server|servers|ssr|src|functions|node_modules|dockerfile|docker|compose|docker-compose|kubernetes|k8s|nginx|credentials|secrets|secret|package|tsconfig|vite|next|nuxt|svelte|vercel|netlify|procfile|makefile|requirements|gemfile|middleware|backend)$/;
+		if (path.length > 240 || segments.length > 32 || segments.some(part => !/^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(part) ||
+			part.endsWith('.') || reserved.test(part.toLowerCase().split('.')[0]) ||
+			/^(?:target|__pycache__)$/i.test(part) || /^(?:kaien\.db|id_rsa|id_ed25519|id_ecdsa|id_dsa)/i.test(part) ||
+			/^(?:kaien\.(?:toml|ya?ml)|score\.ya?ml|dengel\.toml)$/i.test(part)) ||
+			!/\.(?:html?|css|js|mjs|json|txt|xml|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf|eot|mp[34]|webm|ogg|wav|pdf|wasm)$/i.test(basename)) {
+			throw new Error('Choose only prebuilt static assets, without server files or archives.');
+		}
+		const folded = path.toLowerCase();
+		if (paths.has(folded)) throw new Error('Duplicate static file path.');
+		paths.add(folded);
+		for (let i = 1; i <= segments.length; i++) {
+			const prefix = segments.slice(0, i).join('/');
+			const key = prefix.toLowerCase();
+			if (spellings.has(key) && spellings.get(key) !== prefix) throw new Error('Conflicting static path case.');
+			spellings.set(key, prefix);
+		}
+		if (path === 'index.html' && !file.size) throw new Error('index.html must be nonempty.');
+		bytes += file.size;
+		return { file, path };
+	});
+	if (bytes > 1024 * 1024) throw new Error('The static folder must be at most 1 MiB.');
+	if (!entries.some(entry => entry.path === 'index.html')) throw new Error('The static folder must contain index.html at its root.');
+	for (const { path } of entries) {
+		const parts = path.toLowerCase().split('/');
+		for (let i = 1; i < parts.length; i++) {
+			if (paths.has(parts.slice(0, i).join('/'))) throw new Error('A static file cannot also be a directory.');
+		}
+	}
+	return Promise.all(entries.map(async ({ file, path }) => {
+		const data = new Uint8Array(await file.arrayBuffer());
+		let binary = '';
+		for (let i = 0; i < data.length; i += 8192) {
+			binary += String.fromCharCode(...data.subarray(i, i + 8192));
+		}
+		return { path, base64: btoa(binary) };
+	}));
+}
+
 export async function planRequest(draft: Draft) {
 	const { source, file, builder, name, domain, port, health, inputs, services } = draft;
 	const repository = draft.repository?.trim();
 	const branch = draft.branch?.trim();
 	const subdirectory = draft.subdirectory?.trim();
+	const image = draft.dockerImage?.trim();
+	if (draft.compose) {
+		if (source || repository || draft.provider || draft.dockerImage !== undefined ||
+			draft.staticFiles !== undefined || file || branch || subdirectory || builder !== 'auto' ||
+			port !== undefined || services.length || inputs.some(item => !item.required)) {
+			throw new Error('Review one Compose service without source, build or port overrides.');
+		}
+		if (!draft.compose.yaml.trim() || new TextEncoder().encode(draft.compose.yaml).length > 32768) {
+			throw new Error('Paste a Compose document of up to 32 KiB.');
+		}
+		if (!draft.compose.publicService.trim() || !name.trim()) throw new Error('Name the app and public service.');
+	}
+	if (draft.staticFiles !== undefined) {
+		if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])$/.test(name.trim())) {
+			throw new Error('Set a 2-63 character lowercase application name for the static site.');
+		}
+		if (source || repository || draft.provider || draft.dockerImage !== undefined || file ||
+			branch || subdirectory || builder !== 'auto' || port !== undefined || health.trim() ||
+			inputs.length || services.length) {
+			throw new Error('Static folders cannot use other sources or deployment overrides.');
+		}
+	}
+	if (draft.dockerImage !== undefined && (source || repository || file || branch || subdirectory)) {
+		throw new Error('Choose one source.');
+	}
 	if (repository && source) throw new Error('Choose one source.');
 	if (port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535)) {
 		throw new Error('Set a port between 1 and 65535 in Developer or use automatic detection.');
@@ -181,7 +364,7 @@ export async function planRequest(draft: Draft) {
 	if (project?.provider === 'dengel' && branch && branch !== 'main') {
 		throw new Error('Public Dengel Git projects use the published main branch.');
 	}
-	if (!source && !repository && !file) throw new Error('Choose a project source.');
+	if (!source && !repository && !file && draft.dockerImage === undefined && draft.staticFiles === undefined && !draft.compose) throw new Error('Choose a project source.');
 	if ((branch || subdirectory) && !repository && !source?.git) throw new Error('Choose a Git repository first.');
 	if (source?.git?.auto_deploy && name.trim()) throw new Error('Auto-deploy uses the configured app name.');
 	if (source?.git?.pinned && (branch || subdirectory || file)) {
@@ -191,6 +374,10 @@ export async function planRequest(draft: Draft) {
 		throw new Error('This checkout uses controller settings. Remove the overrides.');
 	}
 	let yaml;
+	if (draft.dockerImage !== undefined) {
+		if (builder !== 'auto' || services.some(s => s.action)) throw new Error('Image deployments cannot select a builder or service approvals.');
+		yaml = imageScore(image ?? '', name.trim(), port, health.trim(), inputs);
+	}
 	if (file) {
 		if (!file.size || file.size > 65536) throw new Error('Choose a nonempty Score file of at most 64 KiB.');
 		yaml = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
@@ -201,6 +388,8 @@ export async function planRequest(draft: Draft) {
 	const bind = services.filter(s => s.action === 'bind').map(s => s.name);
 	const provision = services.filter(s => s.action === 'provision').map(s => s.name + '=' + s.version.trim());
 	return {
+		...(draft.compose && { compose_yaml: draft.compose.yaml, public_service: draft.compose.publicService.trim() }),
+		...(draft.staticFiles && { static_files: await staticPayload(draft.staticFiles) }),
 		...(source && { source: source.name, builder }),
 		...(project && { provider: project.provider, repository: project.slug, builder }),
 		...(branch && { branch }),

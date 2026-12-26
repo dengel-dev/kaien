@@ -1,0 +1,10 @@
+{
+  "domain": "orders.example",
+  "health_path": "/ready",
+  "inputs": {
+    "API_TOKEN": "private-secret-value"
+  },
+  "name": "orders",
+  "port": 3000,
+  "score_yaml": "apiVersion: score.dev/v1b1\nmetadata:\n  name: \"orders\"\ncontainers:\n  app:\n    image: \"registry.example:5000/team/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"\n    variables:\n      \"API_TOKEN\": \"${resources.env.API_TOKEN}\"\n    readinessProbe:\n      httpGet:\n        path: \"/ready\"\n        port: 3000\nservice:\n  ports:\n    http:\n      port: 3000\nresources:\n  env:\n    type: environment\n"
+}

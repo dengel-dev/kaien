@@ -21,10 +21,93 @@ builder. For `image: .` or a project without Score, choose a Git source or named
 
 | Interface | Review and deploy |
 |---|---|
-| Web | Open **New App > Deploy project**. Select Dengel Git, GitHub, a configured source or a Score file. Choose **Review plan**, check the route and service changes, then **Confirm deployment**. |
+| Web | Open **New app**. Choose **Git repository**, **Docker image**, **Static site**, **Compose**, **Configured source** (when available) or **Score file**. Select **Review changes**, check the domain, port, readiness check and service changes, then select **Publish app**. |
 | TUI | Run `kaien tui` and press **D**. Use **j** for Dengel Git, **g** for GitHub, **s** for a checkout, **f** for a standalone Score file or **o** for a Score override. Press **Enter** to plan. After review press **a**, type `yes` and press **Enter**. |
 | CLI | Run `kaien deploy --list-sources`, then `kaien deploy --source demo`. For the image example use `kaien deploy --score-file examples/score.yaml`. |
 | MCP | Use [project tools](mcp.md#project-deployments) to list sources, plan, confirm and check status. |
+
+### Deploy a Docker image from the dashboard
+
+Choose **Docker image** and enter a tagged reference such as `nginx:alpine`,
+an app name such as `hello-web` and the container port (`80` for nginx).
+A tag can move between review and pull. Use a reference such as
+`registry.example.org/team/web@sha256:<digest>` to pin the image.
+Set the domain and readiness path if needed. Use **Add variable** for runtime
+variables. Review shows the variable names. Kaien sends the values separately
+from the generated Score manifest.
+
+Check the app name and route before publishing. Reusing an existing project
+name can replace its current release. After publication check the running
+image digest, logs and signed receipt. For fleet placement, webhook setup or
+registration without immediate deployment, use **Advanced registration**.
+
+### Import a stateless Compose stack
+
+Select **Compose** and load or paste a UTF-8 manifest up to 32 KiB.
+Enter the **Public service** name (`web` here), an app name and a domain.
+Use `/` as the readiness path for this example.
+
+```yaml
+services:
+  web:
+    image: nginx:alpine
+    expose: [80]
+  private:
+    image: nginx:alpine
+    expose: [80]
+    environment: [PRIVATE_MODE]
+```
+
+Choose **Review changes** and supply the requested `PRIVATE_MODE` value
+separately. Review again before publishing. The variable is supplied only to
+`private`. Services share an isolated network and can address each other by
+service name, such as `private:80`. Only the selected public service receives
+the app's HTTPS route.
+
+Kaien checks the public readiness path and the private services' TCP listeners
+before switching the route. An unhealthy candidate leaves the previous release
+serving. The signed receipt binds the manifest hash and resolved image
+identities. Rollback uses the retained exact images and per-service environment
+from the encrypted revision. Keep the referenced Docker images available.
+
+The import accepts one to eight stateless services, one exposed TCP port per
+service, tagged or digest-pinned images and up to 64 environment names in total.
+Use names only in the manifest and supply values during review. Inline values,
+interpolation, host ports, builds, custom commands, network overrides,
+persistent volumes and secrets files are unsupported. Keep secrets out of the
+document, including comments. Existing [Git Compose deployments](git-projects.md)
+use a separate runtime.
+
+To tear down the stack, delete the app from the dashboard or run
+`kaien apps delete <app-name> --yes`. Check that its containers and isolated
+network have been removed. Docker images may remain cached on the host.
+
+To practice a failed private listener, recovery and signed rollback, follow the
+[first deployment exercise](first-release-review.md).
+
+### Publish a static folder
+
+Choose **Static site** and select your finished output folder, such as
+`dist/`. Give the app a name and optionally a domain. Kaien accepts up to
+256 files and 1 MiB of decoded data, with a nonempty `index.html` at the
+root. Every uploaded file becomes public. Remove secrets and source maps
+before choosing the folder. For server rendering, API routes or runtime
+variables, deploy the Git project or a Docker image.
+
+Review the count, byte size, domain, web server and source hash. The source
+hash covers the exact file tree and Kaien's generated Dockerfile. Your browser
+sends files during review. Kaien holds the selected bytes in memory for up to ten
+minutes while you review them. Approval reconstructs the snapshot and verifies
+both hashes before BuildKit runs.
+Archives, hidden files, deployment recipes, source maps and server entry points
+are rejected. Use ASCII letters, numbers, underscores, dots or hyphens in file
+names. Keep each relative path within 240 bytes and 32 components. Kaien
+accepts regular file contents only and never follows a path on your machine.
+To change a file, choose the folder again and request a new plan. Approval
+builds the frozen snapshot with BuildKit, checks `/index.html` on port 80,
+then verifies the signed deployment receipt against the running image.
+For a new version, review another folder using the same app name. Use the
+deployment history to restore a previously verified release.
 
 ### Configure a source once
 

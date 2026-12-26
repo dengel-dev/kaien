@@ -66,7 +66,7 @@
 			<button type="button" class:active={mode === 'project'} aria-pressed={mode === 'project'}
 				disabled={submitting} on:click={() => mode = 'project'}>Deploy project</button>
 			<button type="button" class:active={mode === 'manual'} aria-pressed={mode === 'manual'}
-				disabled={deploying} on:click={() => mode = 'manual'}>Manual setup</button>
+				disabled={deploying} on:click={() => mode = 'manual'}>Advanced registration</button>
 			<button type="button" class:active={mode === 'preview'} aria-pressed={mode === 'preview'}
 				disabled={submitting || deploying} on:click={() => mode = 'preview'}>Preview score.yaml</button>
 		</div>
@@ -81,6 +81,7 @@
 		{/if}
 
 		<form on:submit|preventDefault={submit}>
+			<p class="git-hint">Use registration for fleet placement, webhooks or saving an app for later. For a reviewed Git or Docker deployment, choose <button type="button" disabled={submitting} on:click={() => mode = 'project'}>Deploy project</button>.</p>
 			<div class="form-section">
 				<h3>General</h3>
 
@@ -127,7 +128,6 @@
 						<input type="text" bind:value={tag} placeholder="latest" required />
 					</label>
 				{:else}
-					<p class="git-hint">To build a specific Git branch or monorepo folder and review the exact commit before deploying, choose <button type="button" disabled={submitting} on:click={() => mode = 'project'}>Deploy project</button>.</p>
 					<label>
 						<span>Repository URL</span>
 						<input type="text" bind:value={gitUrl} placeholder="https://dengel.dev/team/project" required />

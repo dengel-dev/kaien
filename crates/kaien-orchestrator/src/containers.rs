@@ -140,7 +140,10 @@ pub async fn start_containers(
     start_with_services(image, app, log_id, docker, env, config, Vec::new()).await
 }
 
-fn local_host_config(app: &App, config: &kaien_state::models::KaienConfig) -> Result<HostConfig> {
+pub(super) fn local_host_config(
+    app: &App,
+    config: &kaien_state::models::KaienConfig,
+) -> Result<HostConfig> {
     let mounts = volume_mounts(app, &config.allowed_volume_roots)?;
     let memory_bytes = app.memory_limit_mb.map(|mb| i64::from(mb) * 1024 * 1024);
     Ok(HostConfig {
@@ -315,13 +318,21 @@ pub async fn report_orphaned_containers(docker: &Docker, claimed: &[String]) -> 
 /// Stop and remove containers by ID.
 pub async fn stop_containers(container_ids: &[String], docker: &Docker) -> Result<()> {
     let mut failed = Vec::new();
+    let mut bridges = HashSet::new();
     for id in container_ids {
+        let group = crate::imported::owned_bridge(docker, id).await?;
+        if let Some(bridge) = &group {
+            bridges.insert(bridge.clone());
+        }
         let stop_opts = StopContainerOptionsBuilder::default().t(10).build();
         if let Err(e) = docker.stop_container(id, Some(stop_opts)).await {
             warn!("Failed to stop container {}: {}", id, e);
         }
 
-        let rm_opts = RemoveContainerOptionsBuilder::default().force(true).build();
+        let rm_opts = RemoveContainerOptionsBuilder::default()
+            .force(true)
+            .v(group.is_some())
+            .build();
         match docker.remove_container(id, Some(rm_opts)).await {
             Ok(())
             | Err(bollard::errors::Error::DockerResponseServerError {
@@ -332,6 +343,9 @@ pub async fn stop_containers(container_ids: &[String], docker: &Docker) -> Resul
                 failed.push(id.as_str());
             }
         }
+    }
+    for bridge in bridges {
+        crate::imported::remove_bridge(docker, &bridge).await?;
     }
     anyhow::ensure!(
         failed.is_empty(),
