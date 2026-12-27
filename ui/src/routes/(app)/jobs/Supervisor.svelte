@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { api } from '#lib/api.ts';
+	import JobPlacement from '#lib/components/JobPlacement.svelte';
 
 	let { kind }: { kind: 'schedules' | 'workers' } = $props();
 	type RecordItem = {
-		id: string; spec: Record<string, unknown> & { name?: string; job: { name: string } };
+		id: string; spec: Record<string, unknown> & { name?: string; job: { name: string; placement?: { server_id: string; agent_key: string } | null } };
 		enabled: boolean; generation?: number; previous_spec?: unknown;
 		current_run_id?: string | null; last_run_id?: string | null; restart_count?: number; last_heartbeat_at?: string | null;
 		last_error?: string | null; next_run_at?: string | null; last_run_at?: string | null;
@@ -28,7 +29,7 @@
 	let edit = $state(false);
 	let replacement = $state('');
 	let runId = $state<string | null>(null);
-	let run = $state<{ status: string; logs: string; message?: string; exit_code?: number } | null>(null);
+	let run = $state<{ spec: RecordItem["spec"]["job"]; status: string; logs: string; message?: string; exit_code?: number; last_observed_at?: string | null } | null>(null);
 	let mounted = false;
 	let serial = 0;
 	const endpoint = () => '/api/job-' + kind;
@@ -128,6 +129,7 @@
 			<h2>Review and control</h2>
 			{#if selected}
 				<p>{name(selected)} · Desired {selected.enabled ? 'enabled' : 'disabled'}</p>
+				<JobPlacement placement={selected.spec.job.placement} />
 				{#if kind === 'workers'}
 					<p>Generation {selected.generation} · Restarts {selected.restart_count ?? 0}</p>
 					<p>Last container observation {date(selected.last_heartbeat_at)}</p>
@@ -145,7 +147,8 @@
 				<pre>{JSON.stringify(selected.spec, null, 2)}</pre>
 				{#if kind === 'workers'}
 					{#if selected.previous_spec}
-						<details><summary>Previous exact specification</summary><pre>{JSON.stringify(selected.previous_spec, null, 2)}</pre></details>
+						<h3>Rollback specification</h3>
+						<pre>{JSON.stringify(selected.previous_spec, null, 2)}</pre>
 					{/if}
 					<button class="btn btn-ghost" disabled={busy} onclick={() => {
 						edit = !edit; confirmed = false; replacement = JSON.stringify(selected!.spec, null, 2);
@@ -155,7 +158,7 @@
 						<textarea id="replacement" class="input" bind:value={replacement} oninput={() => confirmed = false} rows="12" spellcheck="false"></textarea>
 					{/if}
 				{/if}
-				<label class="confirm"><input type="checkbox" bind:checked={confirmed} disabled={busy} /> I reviewed the exact specification and requested action.</label>
+				<label class="confirm"><input type="checkbox" bind:checked={confirmed} disabled={busy} /> I reviewed the exact specification and requested action{selected.spec.job.placement ? ', including the remote host and agent key' : ''}.</label>
 				{#if selected.enabled}
 					<button class="btn btn-ghost" disabled={busy} onclick={() => void perform('pause')}>Pause / stop</button>
 				{:else}
@@ -168,7 +171,11 @@
 			{:else}<p>Select a plan to review it.</p>{/if}
 			{#if runId}
 				<h3>Run evidence</h3><p class="mono">{runId}</p>
-				{#if run}<p>Status {run.status} · Exit {run.exit_code ?? 'None'}</p>
+				{#if run}
+					<JobPlacement placement={run.spec.placement} />
+					<p>Status {run.status} · Exit {run.exit_code ?? 'None'}</p>
+					{#if run.status === 'unknown'}<p role="status">Remote run status is unknown. The agent may be disconnected. No retry is scheduled while the outcome is unknown.</p>{/if}
+					{#if run.last_observed_at}<p>Last observed {date(run.last_observed_at)}</p>{/if}
 					{#if run.message}<p>{run.message}</p>{/if}
 					<pre>{run.logs || 'No logs available.'}</pre>
 				{:else}<p>Loading run...</p>{/if}
@@ -193,6 +200,5 @@
 	pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px var(--font-mono); background: var(--bg); padding: 12px; border-radius: 4px; max-height: 360px; overflow: auto; }
 	.mono { font-family: var(--font-mono); }
 	.confirm { display: flex; align-items: center; gap: 8px; margin: 14px 0; }
-	summary { cursor: pointer; font-size: 13px; }
 	@media (max-width: 950px) { .workspace { grid-template-columns: 1fr; gap: 0; } }
 </style>

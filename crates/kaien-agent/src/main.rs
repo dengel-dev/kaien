@@ -38,6 +38,7 @@ struct AppState {
     docker: Docker,
     config: AgentConfig,
     signer: ReceiptSigner,
+    job_store: Option<(uuid::Uuid, kaien_state::StateStore)>,
 }
 
 #[tokio::main]
@@ -69,13 +70,30 @@ async fn main() -> Result<()> {
         .negotiate_version()
         .await?;
 
+    // Only agents explicitly configured with durable storage can accept jobs.
+    // Enrollment IDs are assigned by the controller, after first registration.
+    let job_store = match std::env::var("AGENT_JOB_SERVER_ID") {
+        Ok(value) => {
+            let id = uuid::Uuid::parse_str(&value).context("Invalid AGENT_JOB_SERVER_ID")?;
+            anyhow::ensure!(!id.is_nil(), "Empty agent job server ID");
+            let path = key.with_file_name("jobs.db");
+            let store = kaien_state::StateStore::open(path)?;
+            monitor_jobs(store.clone(), docker.clone()).await?;
+            Some((id, store))
+        }
+        Err(std::env::VarError::NotPresent) => None,
+        Err(e) => return Err(e.into()),
+    };
+
     let state = Arc::new(AppState {
+        job_store,
         docker,
         config,
         signer,
     });
 
     let app = Router::new()
+        .route("/jobs", post(handle_job))
         .route("/deploy", post(handle_deploy))
         .route("/stop", post(handle_stop))
         .route("/container/:id", delete(handle_remove))
@@ -159,6 +177,117 @@ async fn authorize_container(state: &AppState, id: &str) -> Result<(), (StatusCo
             Err((StatusCode::NOT_FOUND, format!("container {id} not found")))
         }
     }
+}
+
+// Only digest-pinned, stateless jobs are accepted. There are no controller
+// secret snapshots to decrypt, and the agent never receives a controller key.
+async fn monitor_jobs(db: kaien_state::StateStore, docker: Docker) -> Result<()> {
+    use kaien_orchestrator::jobs::{cleanup_late_containers, reconcile};
+    reconcile(&db, &docker, true, &[0; 32]).await?;
+    tokio::spawn(async move {
+        let mut ticks = 0;
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+            if reconcile(&db, &docker, false, &[0; 32]).await.is_err() {
+                tracing::warn!("Remote job reconciliation deferred");
+            }
+            ticks += 1;
+            if ticks == 15 {
+                ticks = 0;
+                if cleanup_late_containers(&db, &docker).await.is_err() {
+                    tracing::warn!("Remote job cleanup deferred");
+                }
+            }
+        }
+    });
+    Ok(())
+}
+
+async fn handle_job(
+    State(state): State<Arc<AppState>>,
+    Json(req): Json<kaien_state::remote_jobs::JobRequest>,
+) -> Result<Json<kaien_state::remote_jobs::SignedJob>, StatusCode> {
+    use kaien_orchestrator::jobs;
+    use kaien_state::{
+        jobs::JobStatus,
+        remote_jobs::{JobAction, SignedJob},
+    };
+    let (host, db) = state
+        .job_store
+        .as_ref()
+        .ok_or(StatusCode::NOT_IMPLEMENTED)?;
+    if req.spec.placement.as_ref().map(|p| p.server_id) != Some(*host) {
+        return Err(StatusCode::CONFLICT);
+    }
+    if req.action == JobAction::Probe {
+        req.local_spec(&state.signer)
+            .map_err(|_| StatusCode::CONFLICT)?;
+        jobs::verify_remote_image(&state.docker, &req.spec)
+            .await
+            .map_err(|_| StatusCode::PRECONDITION_FAILED)?;
+        let ready = kaien_state::remote_jobs::JobObservation {
+            request: req,
+            status: JobStatus::Planned,
+            exit_code: None,
+            logs: String::new(),
+        };
+        return SignedJob::signed_observation(ready, &state.signer)
+            .map(Json)
+            .map_err(|_| StatusCode::CONFLICT);
+    }
+    if req.action == JobAction::Stop
+        && db
+            .get_job_run(req.id)
+            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+            .is_none()
+    {
+        jobs::ensure_job_container_absent(&state.docker, req.id)
+            .await
+            .map_err(|_| StatusCode::CONFLICT)?;
+    }
+    let dispatch = db
+        .accept_agent_job(&req, &state.signer)
+        .map_err(|_| StatusCode::CONFLICT)?;
+    let id = req.id;
+    if dispatch {
+        // The lifetime of the HTTP connection is not the lifetime of the launch.
+        let ledger = db.clone();
+        let docker = state.docker.clone();
+        tokio::spawn(async move {
+            if jobs::start(&ledger, &docker, id, &[0; 32]).await.is_err() {
+                tracing::warn!(job_id=%id,"Agent job launch did not complete");
+            }
+        });
+    } else if req.action == JobAction::Stop {
+        jobs::request_stop(db, id)
+            .await
+            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    }
+    let mut run = db
+        .get_job_run(id)
+        .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
+        .ok_or(StatusCode::NOT_FOUND)?;
+    if run.status == JobStatus::Planned {
+        // The durable reservation precedes the asynchronous Docker claim.
+        run.status = JobStatus::Starting;
+    }
+    if run.status == JobStatus::Running && req.action == JobAction::Observe {
+        // Never refresh "last observed" from an old SQLite running row when
+        // Docker cannot confirm the exact owned runtime.
+        run.logs = jobs::active_logs(db, &state.docker, &run, &[0; 32])
+            .await
+            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    }
+    // A terminal ledger entry can precede successful Docker cleanup. Do
+    // not release a worker generation until the named runtime is gone.
+    if run.finished_at.is_some() {
+        jobs::ensure_job_container_absent(&state.docker, id)
+            .await
+            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    }
+    SignedJob::sign(req, &run, &state.signer)
+        .map(Json)
+        .map_err(|_| StatusCode::CONFLICT)
 }
 
 async fn handle_deploy(

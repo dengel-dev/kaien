@@ -39,8 +39,11 @@ fn get(state: &AppState, id: Uuid) -> ApiResult<JobRun> {
 pub async fn list(State(state): State<AppState>) -> ApiResult<Json<Vec<JobRun>>> {
     let mut runs = state.db.list_job_runs().map_err(internal)?;
     // Keep the summary response bounded independently of retained output.
+    let now = chrono::Utc::now();
     for run in &mut runs {
+        run.flag_stale_observation(now);
         run.logs.clear();
+        run.last_observation = None;
     }
     Ok(Json(runs))
 }
@@ -51,6 +54,12 @@ pub async fn plan(
 ) -> ApiResult<(StatusCode, Json<JobRun>)> {
     spec.validate()
         .map_err(|error| (StatusCode::BAD_REQUEST, error.to_string()))?;
+    state.db.check_job_placement(&spec).map_err(|_| {
+        (
+            StatusCode::CONFLICT,
+            "Remote placement requires an enrolled host and its pinned agent key".into(),
+        )
+    })?;
     let run = state.db.create_job_plan(&spec).map_err(internal)?;
     Ok((StatusCode::CREATED, Json(run)))
 }
@@ -60,7 +69,9 @@ pub async fn status(
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<JobRun>> {
     let mut run = get(&state, id)?;
-    if matches!(run.status, JobStatus::Running | JobStatus::Stopping) {
+    if run.spec.placement.is_none()
+        && matches!(run.status, JobStatus::Running | JobStatus::Stopping)
+    {
         if let Ok(key) = encryption_key(&state) {
             match kaien_orchestrator::jobs::active_logs(&state.db, &state.docker, &run, &key).await
             {
@@ -69,6 +80,7 @@ pub async fn status(
             }
         }
     }
+    run.flag_stale_observation(chrono::Utc::now());
     Ok(Json(run))
 }
 
@@ -107,7 +119,12 @@ pub async fn start(
             if current.status != JobStatus::Planned {
                 Ok(Json(current))
             } else {
-                Err((StatusCode::CONFLICT, "Job could not start. Ensure the reviewed image and declared named secrets are available locally; inspect the plan before retrying.".into()))
+                let message = if current.spec.placement.is_some() {
+                    "Remote start blocked. Check host enrollment, maintenance, job opt-in and the pinned image on the reviewed agent."
+                } else {
+                    "Job could not start. Ensure the reviewed image and declared named secrets are available locally; inspect the plan before retrying."
+                };
+                Err((StatusCode::CONFLICT, message.into()))
             }
         }
     }
@@ -124,7 +141,7 @@ pub async fn stop(State(state): State<AppState>, Path(id): Path<Uuid>) -> ApiRes
     {
         return Err((
             StatusCode::CONFLICT,
-            "Only a running job can be stopped".into(),
+            "Stop requires a running job or a pending remote execution".into(),
         ));
     }
     Ok(Json(get(&state, id)?))
@@ -139,9 +156,22 @@ pub async fn watch(state: AppState) {
     let mut interval = tokio::time::interval(std::time::Duration::from_secs(2));
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut ticks_since_cleanup = 0;
+    let mut remote = tokio::task::JoinSet::new();
     loop {
         interval.tick().await;
         ticks_since_cleanup += 1;
+        while remote.try_join_next().is_some() {}
+        if remote.is_empty() {
+            let db = state.db.clone();
+            remote.spawn(async move {
+                if kaien_orchestrator::remote_jobs::reconcile(&db, &key)
+                    .await
+                    .is_err()
+                {
+                    tracing::warn!("Remote job observation deferred");
+                }
+            });
+        }
         if kaien_orchestrator::jobs::reconcile(&state.db, &state.docker, false, &key)
             .await
             .is_err()

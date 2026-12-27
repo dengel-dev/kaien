@@ -11,6 +11,7 @@ use uuid::Uuid;
 pub enum JobStatus {
     Planned,
     Starting,
+    Unknown,
     Running,
     Stopping,
     Succeeded,
@@ -21,10 +22,11 @@ pub enum JobStatus {
 }
 
 impl JobStatus {
-    fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             Self::Planned => "planned",
             Self::Starting => "starting",
+            Self::Unknown => "unknown",
             Self::Running => "running",
             Self::Stopping => "stopping",
             Self::Succeeded => "succeeded",
@@ -39,6 +41,7 @@ impl JobStatus {
         Ok(match s {
             "planned" => Self::Planned,
             "starting" => Self::Starting,
+            "unknown" => Self::Unknown,
             "running" => Self::Running,
             "stopping" => Self::Stopping,
             "succeeded" => Self::Succeeded,
@@ -78,9 +81,40 @@ pub struct JobRun {
     pub exit_code: Option<i64>,
     pub message: Option<String>,
     pub logs: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_observed_at: Option<DateTime<Utc>>,
+    /// Exact signed remote reply for independent operator inspection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_observation: Option<crate::remote_jobs::SignedJob>,
 }
 
-const SELECT: &str = "SELECT id,spec,status,created_at,started_at,finished_at,container_id,exit_code,message,logs FROM job_runs";
+impl JobRun {
+    // Even a stalled poller must not present old signed evidence as current.
+    // Preserve the receipt and durable state that gate retries and replacement.
+    pub fn flag_stale_observation(&mut self, now: DateTime<Utc>) {
+        if self.spec.placement.is_none()
+            || !matches!(
+                self.status,
+                JobStatus::Starting | JobStatus::Running | JobStatus::Stopping
+            )
+            || self.message.is_some()
+        {
+            return;
+        }
+        let last = self
+            .last_observed_at
+            .or(self.started_at)
+            .unwrap_or(self.created_at);
+        if now.signed_duration_since(last) >= chrono::Duration::seconds(60) {
+            self.message = Some(
+                "Stale remote observation. Check the reviewed host before taking further action."
+                    .into(),
+            );
+        }
+    }
+}
+
+const SELECT: &str = "SELECT id,spec,status,created_at,started_at,finished_at,container_id,exit_code,message,logs,last_observed_at,last_observation FROM job_runs";
 
 fn decode(row: &Row<'_>) -> Result<JobRun> {
     let id: String = row.get(0)?;
@@ -105,6 +139,14 @@ fn decode(row: &Row<'_>) -> Result<JobRun> {
         exit_code: row.get(7)?,
         message: row.get(8)?,
         logs: row.get(9)?,
+        last_observation: row
+            .get::<_, Option<String>>(11)?
+            .map(|s| serde_json::from_str(&s))
+            .transpose()?,
+        last_observed_at: row
+            .get::<_, Option<String>>(10)?
+            .map(|s| DateTime::parse_from_rfc3339(&s).map(|t| t.with_timezone(&Utc)))
+            .transpose()?,
     })
 }
 
@@ -129,6 +171,7 @@ pub(crate) fn insert_job_plan(
 impl StateStore {
     pub fn create_job_plan(&self, spec: &JobSpec) -> Result<JobRun> {
         spec.validate()?;
+        self.check_job_placement(spec)?;
         let id = Uuid::new_v4();
         let now = Utc::now();
         insert_job_plan(&*self.pool.get()?, spec, id, now)?;
@@ -143,6 +186,8 @@ impl StateStore {
             exit_code: None,
             message: None,
             logs: String::new(),
+            last_observed_at: None,
+            last_observation: None,
         })
     }
 
@@ -178,7 +223,7 @@ impl StateStore {
     pub fn list_active_job_runs(&self) -> Result<Vec<JobRun>> {
         let conn = self.pool.get()?;
         let mut stmt = conn.prepare(&format!(
-            "{SELECT} WHERE status IN ('starting','running','stopping') ORDER BY created_at,id"
+            "{SELECT} WHERE status IN ('starting','running','stopping','unknown') ORDER BY created_at,id"
         ))?;
         let mut rows = stmt.query([])?;
         let mut runs = Vec::new();
@@ -210,7 +255,7 @@ impl StateStore {
 
     pub fn request_job_stop(&self, id: Uuid) -> Result<bool> {
         Ok(self.pool.get()?.execute(
-            "UPDATE job_runs SET status='stopping' WHERE id=?1 AND status='running'",
+            "UPDATE job_runs SET status='stopping' WHERE id=?1 AND (status='running' OR (status IN ('starting','unknown') AND json_extract(spec,'$.placement') IS NOT NULL))",
             [id.to_string()],
         )? == 1)
     }
@@ -250,6 +295,7 @@ mod tests {
 
     fn spec() -> JobSpec {
         JobSpec {
+            placement: None,
             name: "agent".into(),
             image: format!("registry.example.com/agent@sha256:{}", "a".repeat(64)),
             command: vec!["run".into()],

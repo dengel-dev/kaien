@@ -11,6 +11,7 @@ pub mod models;
 pub mod notify;
 pub mod project;
 pub mod receipts;
+pub mod remote_jobs;
 pub mod schema;
 pub mod services;
 pub mod store;

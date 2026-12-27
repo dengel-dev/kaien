@@ -29,7 +29,7 @@ const LOG_LIMIT: usize = 65536;
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 
 // A fixed number of locks bounds memory while serializing each run's lifecycle.
-fn job_lock(id: Uuid) -> &'static Mutex<()> {
+pub(super) fn job_lock(id: Uuid) -> &'static Mutex<()> {
     static LOCKS: OnceLock<[Mutex<()>; 64]> = OnceLock::new();
     let locks = LOCKS.get_or_init(|| std::array::from_fn(|_| Mutex::new(())));
     &locks[(id.as_bytes()[0] as usize) % locks.len()]
@@ -265,16 +265,47 @@ async fn remove_owned(docker: &Docker, id: Uuid, expected: Option<&str>) -> Resu
     Ok(())
 }
 
+/// Missing agent execution records cannot fence a container that outlived its
+/// ledger. A stop tombstone may only precede a start when the run name is free.
+pub async fn ensure_job_container_absent(docker: &Docker, id: Uuid) -> Result<()> {
+    ensure!(
+        inspect(docker, &container_name(id)).await?.is_none(),
+        "Job container still exists"
+    );
+    Ok(())
+}
+
 pub async fn request_stop(db: &StateStore, id: Uuid) -> Result<bool> {
+    let run = db.get_job_run(id)?.context("No such job")?;
+    if run.spec.placement.is_some() {
+        return db.request_job_stop(id);
+    }
     let _guard = job_lock(id).lock().await;
     db.request_job_stop(id)
 }
 
+/// No image pulls, grants, new containers or worker launches during review.
+pub async fn verify_remote_image(docker: &Docker, spec: &JobSpec) -> Result<()> {
+    spec.validate()?;
+    ensure!(
+        spec.placement.is_some(),
+        "Host review needs a remote placement"
+    );
+    let image = timeout(CALL_TIMEOUT, docker.inspect_image(&spec.image))
+        .await
+        .context("Image inspection timed out")??;
+    validate_image(&image, &spec.image)?;
+    Ok(())
+}
+
 pub async fn start(db: &StateStore, docker: &Docker, id: Uuid, key: &[u8; 32]) -> Result<JobRun> {
-    let _guard = job_lock(id).lock().await;
     let run = db.get_job_run(id)?.context("Unknown job")?;
     ensure!(run.status == JobStatus::Planned, "Job is not planned");
     run.spec.validate()?;
+    if run.spec.placement.is_some() {
+        return crate::remote_jobs::start(db, &run, key).await;
+    }
+    let _guard = job_lock(id).lock().await;
     ensure!(
         db.claim_job_run_with_secrets(id)?,
         "Job was already claimed"
@@ -430,6 +461,10 @@ pub async fn active_logs(
     ensure!(
         owned(&info, run.id) && info.id.as_deref() == Some(cid),
         "Container identity mismatch"
+    );
+    ensure!(
+        info.state.as_ref().and_then(|state| state.running) == Some(true),
+        "Container is no longer live"
     );
     timeout(CALL_TIMEOUT, logs(docker, cid, &secrets))
         .await
@@ -633,7 +668,9 @@ pub async fn cleanup_late_containers(db: &StateStore, docker: &Docker) -> Result
         let Some(run) = db.get_job_run(id)? else {
             continue;
         };
-        if !matches!(run.status, JobStatus::Interrupted | JobStatus::Failed) {
+        if run.spec.placement.is_some()
+            || !matches!(run.status, JobStatus::Interrupted | JobStatus::Failed)
+        {
             continue;
         }
         let Some(cid) = container.id.as_deref() else {
@@ -663,6 +700,9 @@ pub async fn reconcile(
     key: &[u8; 32],
 ) -> Result<()> {
     for run in db.list_active_job_runs()? {
+        if run.spec.placement.is_some() {
+            continue;
+        }
         let _guard = job_lock(run.id).lock().await;
         let Some(current) = db.get_job_run(run.id)? else {
             continue;
@@ -693,6 +733,7 @@ mod tests {
 
     fn spec() -> JobSpec {
         JobSpec {
+            placement: None,
             name: "worker".into(),
             image: format!("registry.example/worker@sha256:{}", "a".repeat(64)),
             command: vec!["/worker".into(), "--run".into()],

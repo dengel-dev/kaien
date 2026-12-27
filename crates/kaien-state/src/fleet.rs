@@ -145,6 +145,11 @@ impl StateStore {
             "server not found or key changed, revoke before re-pinning"
         );
         if previous.flatten().as_deref() != key {
+            // In-flight remote work becomes uncertain immediately on revocation.
+            tx.execute("UPDATE job_runs SET status=CASE WHEN status='stopping' THEN 'stopping' ELSE 'unknown' END,
+                message='Remote host trust changed. Verify the original execution before recovery.'
+                WHERE json_extract(spec,'$.placement.server_id')=?1 AND status IN ('unknown','starting','running','stopping')",
+                [server_id.to_string()])?;
             tx.execute(
                 "DELETE FROM fleet_recoveries WHERE applied=0 AND (source_id=?1 OR target_id=?1)",
                 [server_id.to_string()],

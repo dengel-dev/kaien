@@ -1,4 +1,4 @@
-use crate::{jobs::insert_job_plan, StateStore};
+use crate::{jobs::insert_job_plan, remote_jobs::check_pinned_placement, StateStore};
 use anyhow::{ensure, Context, Result};
 use chrono::{DateTime, Duration, NaiveDate, NaiveTime, Utc};
 use jiff::{
@@ -206,6 +206,7 @@ impl StateStore {
         _now: DateTime<Utc>,
     ) -> Result<Schedule> {
         spec.validate()?;
+        self.check_job_placement(&spec.job)?;
         let id = Uuid::new_v4();
         let conn = self.pool.get()?;
         conn.execute(
@@ -240,6 +241,7 @@ impl StateStore {
         };
         if s.enabled != enabled {
             let next = if enabled {
+                check_pinned_placement(&tx, &s.spec.job)?;
                 Some(s.spec.next_after(now)?.to_rfc3339())
             } else {
                 None
@@ -293,7 +295,7 @@ impl StateStore {
                 )?;
                 busy = matches!(
                     status.as_str(),
-                    "planned" | "starting" | "running" | "stopping"
+                    "planned" | "starting" | "running" | "stopping" | "unknown"
                 );
                 if !retry_suppressed
                     && status == "failed"
@@ -373,6 +375,7 @@ mod tests {
         ScheduleSpec {
             name: "test".into(),
             job: JobSpec {
+                placement: None,
                 name: "agent".into(),
                 image: format!("registry.example.com/agent@sha256:{}", "a".repeat(64)),
                 command: vec!["run".into()],

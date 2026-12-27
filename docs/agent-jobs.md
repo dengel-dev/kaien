@@ -8,8 +8,9 @@ Kaien installation. LangGraph and Mastra are optional workload examples.
 
 ## On-demand jobs
 
-A one-shot job runs a reviewed command on the local Docker controller. It
-supports scoped job secrets and persistent named volumes. There is no HTTP
+A one-shot job runs on the controller by default. Local execution supports
+scoped job secrets and persistent named volumes. An approved plan can
+select a verified fleet host for stateless execution. There is no HTTP
 app, route, published port or automatic sleep policy for a one-shot job.
 
 A job manifest contains a name, exact registry image digest, full command
@@ -73,6 +74,113 @@ bounded writable `/tmp`, dropped capabilities, no new privileges and the
 specified CPU, memory and process limits. `network: none` is the default.
 Opting in to `network: bridge` enables ordinary Docker bridge access,
 including outbound connections; this is not a destination allowlist.
+
+## Choose one remote host
+
+Local placement is the default when you omit `placement`. To place a job
+on a server, enroll the agent, compare its public key through a trusted
+channel and pin it using the [fleet guide](fleet.md#agent). Run
+`kaien server list` for the controller-assigned UUID. Set
+`AGENT_JOB_SERVER_ID` to that exact UUID on the selected agent and restart
+it. This opts in to running reviewed jobs on that machine. Agents without
+this setting continue serving their existing app routes.
+
+Use a dedicated, private, persistent directory for `AGENT_RECEIPT_KEY`.
+The agent keeps `jobs.db` beside the key. Run a single agent per Docker
+daemon. Keep the key and database together through restarts and upgrades.
+Losing the ledger while a container may be running requires operator
+inspection. Never clone the live identity or move a running ledger.
+
+Add this block at the top level of a one-shot manifest, or under the
+`job` field of a schedule or worker. Replace both values before review.
+
+```yaml
+placement:
+  server_id: "<enrolled server UUID>"
+  agent_key: "<reviewed 64-character lowercase signing key>"
+```
+
+Check the exact UUID, pinned public key, command, digest, limits and
+network before confirming. The host must have the reviewed digest cached
+for its platform. Kaien checks the enrolled identity, asks the selected
+agent to inspect the image and requires a signed response before dispatch.
+A host in maintenance accepts no new controller starts. There is no
+scheduler or automatic local fallback. Registries, volumes and secrets are
+host-specific. Remote manifests require empty `secrets` and `volumes`.
+Use a separate reviewed local job for controller grants. Back up
+application state independently before changing hosts. A worker rollback
+reverts a manifest, including its original host and pin. It cannot move or
+restore data.
+
+### Recover a lost acknowledgment
+
+1. Save the original run ID. If this is a worker, also retain its generation
+   and attempt. Inspect `kaien jobs status RUN_ID`. Check the placement,
+   `last_observed_at`, result and logs. A prior signed observation records
+   what the host last confirmed. Its timestamp is controller receipt time.
+   For an active run, the API, CLI and panel flag observations older than
+   60 seconds as stale even if the polling loop itself has stalled. A stop
+   can be pending while the last signed observation still says running.
+2. Treat `unknown` as possibly running. A disconnect after acceptance may
+   hide a successful launch. Schedules hold the busy slot and workers wait
+   on their current attempt even when you change the desired generation.
+   Never resubmit the same work under a fresh ID to clear uncertainty.
+3. Restore the original host, agent database, transport and pinned identity.
+   The controller observes the existing ID. A challenge binds the signed
+   reply to the action, host, run, manifest and worker generation. A different
+   key or a missing execution record keeps the outcome uncertain.
+4. To abandon a dispatch, request `kaien jobs stop RUN_ID` and wait for a
+   signed terminal result. Stop is idempotent. If it arrives before start,
+   the agent remembers the cancellation and rejects the late launch.
+   A pending stop keeps replacement blocked. A worker must be disabled
+   before stopping its current generation for maintenance.
+5. Inspect the terminal evidence before enabling a replacement or rolling
+   back. If the machine or its signing identity is lost, fence the host
+   externally, preserve evidence and recover the original ledger. Leave the
+   unresolved slot blocked pending explicit review. Never repin a replacement
+   to manufacture an acknowledgment.
+
+When downgrading, pause schedules, disable workers, reconcile all active runs
+and back up both databases and keys first. Older controllers cannot interpret
+remote placement. Restore the pre-upgrade backup only after the agent has
+confirmed that the newer workload is stopped.
+
+### Reproduce a dropped start reply
+
+Use two disposable Linux hosts with independent Docker daemons and an empty
+controller daemon. Use fresh lab credentials, no production data and an
+empty agent job store. On the second host run the candidate agent with
+the enrollment settings above. Cache a reviewed, digest-pinned BusyBox
+image with sh and sleep on both hosts. Forward the guest's private agent
+port to loopback port 17776 on the controller through a private SSH tunnel.
+Limit access to the controller to the operator during the test.
+
+Build the Linux integration test with
+`cargo test -p kaien-api --test job_runs --no-run` and use the emitted
+executable as JOB_TEST below. Run from the checkout on the controller with
+Docker access. Set HOST_ID to the configured agent server UUID, PIN to its
+separately verified public key and IMAGE to the full repository@sha256
+reference. TOKEN_FILE is a private file containing the disposable agent
+token. The fixture creates a temporary controller store.
+
+```bash
+KAIEN_TEST_DISPOSABLE=1 KAIEN_TEST_HOST_ID="$HOST_ID" \
+  KAIEN_TEST_HOST_KEY="$PIN" KAIEN_TEST_IMAGE="$IMAGE" \
+  python3 scripts/accept-remote-jobs.py "$JOB_TEST" "$TOKEN_FILE"
+```
+
+The relay drops the first accepted start response, then blocks all agent
+traffic. Compare the printed run ID with the single running container on
+the target (`docker ps --no-trunc`). Restart just the agent and verify
+the original container ID survived. Within 180 seconds use the printed
+reconnect command on the controller. The fixture reviews a replacement
+and rolls it back during the outage. Only after a signed stop may the
+restored manifest reach the planned state under a fresh run ID. It stays
+unstarted. Check for one accepted start, signed logs from that run,
+a signed cancellation and no remaining Docker
+containers on either host. Check the target ledger for that exact ID.
+If the drill fails during the outage, inspect the target directly and
+dispose of both machines after stopping the fixture.
 
 ## Scoped credentials and persistent data
 
@@ -219,7 +327,3 @@ disabled. The extended lifecycle acceptance harness exercises scoped
 credentials, volumes, recurring framework jobs and persistent worker
 recovery. Release acceptance also covers clean installation, upgrade and
 restore (NMA-3252).
-
-Fleet visibility and operator-controlled recovery are tracked for 0.15.
-Remote job and worker execution is a separate follow-up. The existing
-self-hosted controller and Docker daemon are sufficient for this release.

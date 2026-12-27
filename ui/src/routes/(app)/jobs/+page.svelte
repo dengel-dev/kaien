@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { api } from '#lib/api.ts';
+	import JobPlacement from '#lib/components/JobPlacement.svelte';
 
 	type Spec = {
 		name: string;
@@ -11,6 +12,7 @@
 		limits: { memory_mb: number; cpu_millis: number; pids: number };
 		timeout_secs: number;
 		network: string;
+		placement?: { server_id: string; agent_key: string } | null;
 	};
 	type Run = {
 		id: string;
@@ -20,6 +22,7 @@
 		started_at: string | null;
 		finished_at: string | null;
 		container_id: string | null;
+		last_observed_at?: string | null;
 		exit_code: number | null;
 		message: string | null;
 		logs: string;
@@ -138,7 +141,7 @@
 	onMount(() => {
 		void refresh();
 		const timer = setInterval(() => {
-			if (!busy && !loading && runs.some(run => ['starting', 'running', 'stopping'].includes(run.status))) {
+			if (!busy && !loading && runs.some(run => ['starting', 'running', 'stopping', 'unknown'].includes(run.status))) {
 				void refresh();
 			}
 		}, 5000);
@@ -152,11 +155,15 @@
 		void refresh(id);
 	}
 
+	function canStop(item: Run) {
+		return item.status === 'running' || (!!item.spec.placement && ['starting', 'unknown'].includes(item.status));
+	}
+
 	async function act(action: 'plan' | 'start' | 'stop') {
 		if (busy) return;
 		const run = selected;
 		if (action === 'start' && (!run || run.status !== 'planned' || !confirmed || secretsBlocked || secretBusy)) return;
-		if (action === 'stop' && run?.status !== 'running') return;
+		if (action === 'stop' && (!run || !canStop(run))) return;
 		busy = true;
 		generation++;
 		controller?.abort();
@@ -198,7 +205,7 @@
 				<form onsubmit={(event) => { event.preventDefault(); void act('plan'); }}>
 					<label for="manifest">Job manifest (JSON)</label>
 					<textarea id="manifest" class="input" bind:value={manifest} rows="13" spellcheck="false" required></textarea>
-					<p>Keep credentials out of the manifest. Request secret names and named volumes in the plan.</p>
+					<p>Keep credentials out of the manifest. Local jobs can request named secrets and volumes. Remote jobs must omit both.</p>
 					<button class="btn btn-primary" type="submit" disabled={busy}>Create plan</button>
 				</form>
 			</section>
@@ -219,6 +226,7 @@
 								<button class="run" class:active={selected?.id === run.id} disabled={busy} onclick={() => choose(run.id)}>
 									<strong>{run.spec.name}</strong>
 									<span>{run.status} · {new Date(run.created_at).toLocaleString()}</span>
+									{#if run.spec.placement}<span>Remote host: {run.spec.placement.server_id}</span>{/if}
 								</button>
 							</li>
 						{/each}
@@ -231,6 +239,14 @@
 			{#if selected}
 				<p role="status">{selected.spec.name} · {selected.status}</p>
 				<p class="mono">{selected.id}</p>
+				<JobPlacement placement={selected.spec.placement} />
+				{#if selected.status === 'unknown'}
+					<p class="warning" role="status">Contact lost. The job may still be running. Kaien will check the same host without starting another copy.</p>
+				{/if}
+				{#if selected.status === 'stopping' && selected.spec.placement}
+					<p role="status">Waiting for the reviewed host to confirm the stop. Replacement stays blocked.</p>
+				{/if}
+				{#if selected.last_observed_at}<p>Last observed {new Date(selected.last_observed_at).toLocaleString()}</p>{/if}
 				<h3>Exact plan</h3>
 				<pre>{JSON.stringify(selected.spec, null, 2)}</pre>
 				<h3>Granted secrets</h3>
@@ -272,11 +288,11 @@
 				{#if selected.status === 'planned'}
 					<label class="confirm">
 						<input type="checkbox" bind:checked={confirmed} disabled={busy || secretsBlocked || secretBusy} />
-						I reviewed this exact plan.
+						I reviewed this exact plan{selected.spec.placement ? ' and remote host and agent key' : ''}.
 					</label>
 					<button class="btn btn-primary" disabled={busy || !confirmed || secretsBlocked || secretBusy} onclick={() => void act('start')}>Start job</button>
-				{:else if selected.status === 'running'}
-					<button class="btn btn-ghost" disabled={busy} onclick={() => void act('stop')}>Stop job</button>
+				{:else if canStop(selected)}
+					<button class="btn btn-ghost" disabled={busy} onclick={() => void act('stop')}>{selected.spec.placement ? 'Request stop on reviewed host' : 'Stop job'}</button>
 				{/if}
 				{#if selected.started_at}<p>Started {new Date(selected.started_at).toLocaleString()}</p>{/if}
 				{#if selected.finished_at}<p>Finished {new Date(selected.finished_at).toLocaleString()}</p>{/if}

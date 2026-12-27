@@ -7,7 +7,17 @@ use std::{collections::HashSet, path::Path};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
+pub struct JobPlacement {
+    pub server_id: uuid::Uuid,
+    pub agent_key: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct JobSpec {
+    /// Omitted for local plans. Approval binds both the host ID and its enrolled key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placement: Option<JobPlacement>,
     pub name: String,
     pub image: String,
     pub command: Vec<String>,
@@ -155,6 +165,21 @@ impl JobSpec {
     }
 
     pub fn validate(&self) -> Result<()> {
+        if let Some(target) = &self.placement {
+            ensure!(
+                !target.server_id.is_nil()
+                    && target.agent_key.len() == 64
+                    && target
+                        .agent_key
+                        .bytes()
+                        .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()),
+                "Remote placement requires a host ID and lowercase pinned agent key"
+            );
+            ensure!(
+                self.secrets.is_empty() && self.volumes.is_empty(),
+                "Remote jobs cannot borrow controller secrets or named volumes"
+            );
+        }
         ensure!(name_valid(&self.name), "Invalid job name");
         ensure!(
             image_valid(&self.image),
@@ -230,6 +255,7 @@ mod tests {
 
     fn valid() -> JobSpec {
         JobSpec {
+            placement: None,
             name: "worker-1".into(),
             image: format!("registry.example.org/team/worker@sha256:{}", "a".repeat(64)),
             command: vec!["/app/worker".into(), "--run".into()],

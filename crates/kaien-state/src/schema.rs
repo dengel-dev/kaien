@@ -286,6 +286,20 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
         PRIMARY KEY(app_id, deployment)
     );
     "#,
+    // Last independently verified remote job observation, in controller time.
+    r#"
+    ALTER TABLE job_runs ADD COLUMN last_observed_at TEXT;
+    CREATE TABLE agent_job_bindings (
+        run_id TEXT PRIMARY KEY REFERENCES job_runs(id),
+        server_id TEXT NOT NULL,
+        worker_id TEXT,
+        generation INTEGER,
+        attempt INTEGER,
+        UNIQUE(worker_id,generation,attempt)
+    );
+    "#,
+    // Preserve the most recent signed reply for independent operator inspection.
+    "ALTER TABLE job_runs ADD COLUMN last_observation TEXT;",
 ];
 
 /// Run all pending migrations. Idempotent — safe to call on every startup.

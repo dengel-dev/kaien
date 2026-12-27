@@ -67,6 +67,10 @@ impl StateStore {
         let spec: JobSpec =
             serde_json::from_str(&stored).context("Invalid stored job specification")?;
         spec.validate()?;
+        ensure!(
+            spec.placement.is_none(),
+            "Remote plans cannot use the local executor"
+        );
         for name in &spec.secrets {
             use rusqlite::OptionalExtension;
             let encrypted: Option<String> = tx
@@ -138,6 +142,7 @@ mod tests {
 
     fn spec() -> JobSpec {
         JobSpec {
+            placement: None,
             name: "worker".into(),
             image: format!("registry.example/worker@sha256:{}", "a".repeat(64)),
             command: vec!["run".into()],

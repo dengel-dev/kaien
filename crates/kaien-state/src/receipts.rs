@@ -96,6 +96,15 @@ impl ReceiptSigner {
         ))
     }
 
+    pub(crate) fn sign_job_observation(
+        &self,
+        observation: &crate::remote_jobs::JobObservation,
+    ) -> Result<String> {
+        Ok(hex_encode(
+            &self.key.sign(&observation.signing_bytes()?).to_bytes(),
+        ))
+    }
+
     pub(crate) fn sign_app_fence(
         &self,
         observation: &crate::app_fence::AppFenceObservation,

@@ -157,6 +157,22 @@ impl AgentClient {
         Ok(AppFenceProbe::Observed(observation))
     }
 
+    pub async fn remote_job(
+        &self,
+        request: &kaien_state::remote_jobs::JobRequest,
+    ) -> Result<kaien_state::remote_jobs::SignedJob> {
+        let reply: kaien_state::remote_jobs::SignedJob = self
+            .send_request(
+                self.client
+                    .post(format!("{}/jobs", self.url))
+                    .timeout(std::time::Duration::from_secs(45))
+                    .json(request),
+            )
+            .await?;
+
+        Ok(reply)
+    }
+
     pub async fn check_health(&self) -> Result<HealthResponse> {
         let url = format!("{}/health", self.url);
         self.send_request(

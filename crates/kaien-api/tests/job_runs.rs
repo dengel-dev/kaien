@@ -251,3 +251,6 @@ async fn unavailable_docker_cannot_be_reported_as_a_successful_job() {
     .await;
     assert_eq!(status, StatusCode::CONFLICT);
 }
+
+#[path = "job_runs/remote.rs"]
+mod remote;

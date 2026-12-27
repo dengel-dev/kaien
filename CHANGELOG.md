@@ -2,6 +2,20 @@
 
 Notable changes to kaien. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning is [SemVer](https://semver.org/).
 
+## [0.18.0] - Unreleased
+
+- Select an enrolled host and its pinned agent key in a reviewed job,
+  schedule or worker plan. Remote jobs require a cached digest and reject
+  controller secrets and named volumes.
+- Check the selected agent and image before starting. Confirm status and
+  bounded logs using signed observations tied to the original run ID and
+  worker generation. A missing acknowledgment holds the same run for review.
+- Keep scheduled occurrences and replacement workers blocked until the
+  original host confirms a terminal outcome. Request a stop on the original
+  host and verify its receipt before rolling back a worker.
+- Document the [two-host build handoff trial](docs/fleet-build-review.md)
+  and its operator approval and trust boundaries.
+
 ## [0.17.0]
 
 - Review Git revisions and registry images in the same dashboard workflow.

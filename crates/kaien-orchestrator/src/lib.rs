@@ -6,6 +6,7 @@ mod imported;
 pub use imported::PrivateReadiness;
 pub mod jobs;
 pub mod reload;
+pub mod remote_jobs;
 pub mod sleep;
 
 pub use containers::{ensure_network, resolve_container_addr, start_containers, stop_containers};

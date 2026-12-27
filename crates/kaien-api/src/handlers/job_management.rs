@@ -104,6 +104,12 @@ pub async fn create_schedule(
     Json(spec): Json<ScheduleSpec>,
 ) -> ApiResult<(StatusCode, Json<Schedule>)> {
     spec.validate().map_err(|e| invalid(&e.to_string()))?;
+    state.db.check_job_placement(&spec.job).map_err(|_| {
+        (
+            StatusCode::CONFLICT,
+            "Verify the enrolled host ID and reviewed agent key".into(),
+        )
+    })?;
     Ok((
         StatusCode::CREATED,
         Json(
@@ -174,6 +180,12 @@ pub async fn create_worker(
     Json(spec): Json<WorkerSpec>,
 ) -> ApiResult<(StatusCode, Json<Worker>)> {
     spec.validate().map_err(|e| invalid(&e.to_string()))?;
+    state.db.check_job_placement(&spec.job).map_err(|_| {
+        (
+            StatusCode::CONFLICT,
+            "Verify the enrolled host ID and reviewed agent key".into(),
+        )
+    })?;
     Ok((
         StatusCode::CREATED,
         Json(state.db.create_job_worker(&spec, Utc::now()).map_err(|_| {
@@ -228,6 +240,15 @@ pub async fn update_worker(
         .spec
         .validate()
         .map_err(|e| invalid(&e.to_string()))?;
+    state
+        .db
+        .check_job_placement(&action.spec.job)
+        .map_err(|_| {
+            (
+                StatusCode::CONFLICT,
+                "Verify the enrolled host ID and reviewed agent key".into(),
+            )
+        })?;
     Ok(Json(
         state
             .db

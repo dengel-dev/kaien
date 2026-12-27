@@ -77,6 +77,8 @@ A conflicting or incomplete operation cannot verify.
 
 ## Agent
 
+App deployments and agent jobs have separate permissions. For [remote jobs](agent-jobs.md#choose-one-remote-host), opt in on the enrolled host with `AGENT_JOB_SERVER_ID`. Check its signed host identity and the digest already present there. [Build-only host qualification](fleet-build-review.md) covers a separate image handoff trial.
+
 Install `kaien-agent` on the remote host and give it a token of at least 32 characters:
 
 ```bash

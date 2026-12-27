@@ -1,4 +1,4 @@
-use crate::{jobs::insert_job_plan, StateStore};
+use crate::{jobs::insert_job_plan, remote_jobs::check_pinned_placement, StateStore};
 use anyhow::{ensure, Context, Result};
 use chrono::{DateTime, Duration, Utc};
 use kaien_config::jobs::JobSpec;
@@ -87,6 +87,7 @@ fn read(conn: &Connection, id: Uuid) -> Result<Option<Worker>> {
 impl StateStore {
     pub fn create_job_worker(&self, spec: &WorkerSpec, now: DateTime<Utc>) -> Result<Worker> {
         spec.validate()?;
+        self.check_job_placement(&spec.job)?;
         let id = Uuid::new_v4();
         let conn = self.pool.get()?;
         conn.execute(
@@ -130,6 +131,9 @@ impl StateStore {
                 w.generation == expected_generation,
                 "Stale worker generation"
             );
+            if enabled && !w.enabled {
+                check_pinned_placement(&tx, &w.spec.job)?;
+            }
             if w.enabled != enabled {
                 tx.execute("UPDATE job_workers SET enabled=?2,generation=generation+?3,restart_count=0,retry_at=NULL,last_error=NULL,updated_at=?4 WHERE id=?1", params![id.to_string(),enabled,1,now.to_rfc3339()])?;
                 if !enabled {
@@ -180,6 +184,7 @@ impl StateStore {
                 .or(w.previous_spec.as_ref())
                 .context("No previous worker specification")?;
             ensure!(new.job.name == w.spec.job.name, "Worker name cannot change");
+            check_pinned_placement(&tx, &new.job)?;
             if new != &w.spec {
                 tx.execute("UPDATE job_workers SET previous_spec=spec,spec=?2,generation=generation+1,restart_count=0,retry_at=NULL,last_error=NULL,updated_at=?3 WHERE id=?1", params![id.to_string(),serde_json::to_string(new)?,now.to_rfc3339()])?;
                 cancel_planned(&tx, w.current_run_id, now)?;
@@ -192,7 +197,7 @@ impl StateStore {
 
     pub fn is_worker_run(&self, id: Uuid) -> Result<bool> {
         Ok(self.pool.get()?.query_row(
-            "SELECT EXISTS(SELECT 1 FROM worker_attempts WHERE run_id=?1)",
+            "SELECT EXISTS(SELECT 1 FROM worker_attempts WHERE run_id=?1 UNION ALL SELECT 1 FROM agent_job_bindings WHERE run_id=?1 AND worker_id IS NOT NULL)",
             [id.to_string()],
             |r| r.get(0),
         )?)
@@ -226,7 +231,7 @@ impl StateStore {
                         actions.start.push(run);
                         continue;
                     }
-                    "starting" | "running" | "stopping" => {
+                    "starting" | "running" | "stopping" | "unknown" => {
                         if obsolete {
                             actions.stop.push(run);
                         }
@@ -297,6 +302,7 @@ mod tests {
     fn spec() -> WorkerSpec {
         WorkerSpec {
             job: JobSpec {
+                placement: None,
                 name: "queue".into(),
                 image: format!("registry.example.com/worker@sha256:{}", "a".repeat(64)),
                 command: vec!["run".into()],

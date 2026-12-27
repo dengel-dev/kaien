@@ -383,6 +383,9 @@ pub async fn run(options: Options) -> Result<()> {
                 .timeout(Duration::from_secs(60));
             let result: JobRun = Operator::send(request).await?.json().await?;
             print_json(&result)?;
+            if result.status == JobStatus::Unknown {
+                anyhow::bail!("Remote acknowledgement missing. Check kaien jobs status {id} before taking further action.");
+            }
             ensure!(
                 matches!(
                     result.status,
