@@ -32,5 +32,6 @@ pingora-core = { version = "0.9" }
 base64 = { workspace = true }
 
 [target.'cfg(not(target_os = "macos"))'.dev-dependencies]
+openssl = "0.10"
 rcgen = { workspace = true }
 tempfile = "3"

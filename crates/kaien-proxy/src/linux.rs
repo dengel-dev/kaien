@@ -4,17 +4,14 @@ mod coalesce;
 /// Uses the same ProxyHandle routes table as the macOS stub.
 #[path = "fast_http1.rs"]
 mod fast_http1;
-use crate::certs::CertStore;
+use crate::certs::{CertPair, CertStore};
 use crate::handle::ProxyHandle;
 use crate::routing::{forwarding_peer, normalize_host};
 use anyhow::Result;
 use pingora_core::{
     listeners::{L4BufferSettings, ListenerConfig, TlsAccept, TlsAcceptCallbacks},
     protocols::tls::TlsRef,
-    tls::{
-        ext,
-        ssl::{NameType, SslFiletype},
-    },
+    tls::{ext, ssl::NameType},
 };
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -31,6 +28,7 @@ const CERT_REFRESH_INTERVAL: Duration = Duration::from_secs(300);
 /// certificate.
 struct SniCertResolver {
     store: Arc<CertStore>,
+    fallback: CertPair,
 }
 
 impl SniCertResolver {
@@ -40,17 +38,13 @@ impl SniCertResolver {
     /// OpenSSL handshake in tests — pingora's own acceptor cannot be constructed
     /// outside that crate.
     fn install_cert(&self, ssl: &mut TlsRef) {
-        // No SNI (or no certificate for it) leaves the acceptor's default
-        // certificate in place, which is the correct fallback rather than a
-        // failed handshake.
-        let Some(sni) = ssl.servername(NameType::HOST_NAME).map(|s| s.to_string()) else {
-            return;
-        };
-
-        let Some(pair) = self.store.get(&sni) else {
-            tracing::debug!("No certificate for SNI '{}', using default", sni);
-            return;
-        };
+        // OpenSSL has separate certificate slots per key type. If the context
+        // already held the EC fallback, installing an RSA leaf would leave both
+        // eligible. Select exactly one chain before OpenSSL chooses a signature.
+        let sni = ssl.servername(NameType::HOST_NAME).map(str::to_owned);
+        let named = sni.as_deref().and_then(|name| self.store.get(name));
+        let pair = named.as_deref().unwrap_or(&self.fallback);
+        let sni = sni.as_deref().unwrap_or("<no SNI>");
 
         if let Err(e) = ext::ssl_use_certificate(ssl, &pair.leaf) {
             tracing::error!("Failed to install certificate for '{}': {}", sni, e);
@@ -253,14 +247,13 @@ pub async fn run_pingora_proxy(
     // HTTP listener
     proxy.add_tcp(&http_addr.to_string());
 
-    // HTTPS listener: certificates are resolved per connection from SNI, with
-    // default.crt/default.key retained only as the fallback for unknown names.
-    let store = crate::certs::spawn_with_refresh(cert_dir.clone(), CERT_REFRESH_INTERVAL);
-    let callbacks: TlsAcceptCallbacks = Box::new(SniCertResolver { store });
+    // Keep the listener context certificate-free. The handshake callback
+    // installs either the named chain or the fallback, never both.
+    let fallback = CertStore::load_default(&cert_dir).await?;
+    let store = crate::certs::spawn_with_refresh(cert_dir, CERT_REFRESH_INTERVAL).await?;
+    let callbacks: TlsAcceptCallbacks = Box::new(SniCertResolver { store, fallback });
 
     let mut tls_settings = pingora::listeners::tls::TlsSettings::with_callbacks(callbacks)?;
-    tls_settings.set_certificate_chain_file(cert_dir.join("default.crt"))?;
-    tls_settings.set_private_key_file(cert_dir.join("default.key"), SslFiletype::PEM)?;
     tls_settings.enable_h2();
     if coalesce {
         tls_settings.set_read_ahead(true);
@@ -638,14 +631,17 @@ mod tests {
     /// with the domain as the subject CN so the client can identify which
     /// certificate it was served.
     fn write_cert(dir: &Path, domain: &str) {
-        use rcgen::{CertificateParams, DistinguishedName, DnType, KeyPair};
+        write_cert_with_key(dir, domain, rcgen::KeyPair::generate().unwrap());
+    }
+
+    fn write_cert_with_key(dir: &Path, domain: &str, key: rcgen::KeyPair) {
+        use rcgen::{CertificateParams, DistinguishedName, DnType};
 
         let mut params = CertificateParams::new(vec![domain.to_string()]).unwrap();
         let mut dn = DistinguishedName::new();
         dn.push(DnType::CommonName, domain);
         params.distinguished_name = dn;
 
-        let key = KeyPair::generate().unwrap();
         let cert = params.self_signed(&key).unwrap();
 
         std::fs::File::create(dir.join(format!("{domain}.pem")))
@@ -691,7 +687,14 @@ mod tests {
     async fn each_domain_is_served_its_own_certificate_under_sni() {
         let dir = tempfile::tempdir().unwrap();
 
-        write_cert(dir.path(), "alpha.example.com");
+        // A second EC-only fixture would hide OpenSSL's independent RSA and EC slots.
+        let rsa = openssl::rsa::Rsa::generate(2048).unwrap();
+        let pem = openssl::pkey::PKey::from_rsa(rsa)
+            .unwrap()
+            .private_key_to_pem_pkcs8()
+            .unwrap();
+        let key = rcgen::KeyPair::from_pem(std::str::from_utf8(&pem).unwrap()).unwrap();
+        write_cert_with_key(dir.path(), "alpha.example.com", key);
         write_cert(dir.path(), "beta.example.com");
 
         // The fallback for unknown SNI, under the names the proxy expects.
@@ -711,15 +714,10 @@ mod tests {
         let loaded = store.reload().await.unwrap();
         assert_eq!(loaded, 2, "default.crt must not be loaded as a domain");
 
-        let resolver = Arc::new(SniCertResolver { store });
+        let fallback = CertStore::load_default(dir.path()).await.unwrap();
+        let resolver = Arc::new(SniCertResolver { store, fallback });
 
         let mut builder = SslAcceptor::mozilla_intermediate_v5(SslMethod::tls()).unwrap();
-        builder
-            .set_certificate_chain_file(dir.path().join("default.crt"))
-            .unwrap();
-        builder
-            .set_private_key_file(dir.path().join("default.key"), SslFiletype::PEM)
-            .unwrap();
 
         // Drive the real resolver from a genuine handshake. pingora installs
         // install_cert() via its own callback plumbing; OpenSSL's servername hook
@@ -735,7 +733,7 @@ mod tests {
         let addr = listener.local_addr().unwrap();
 
         let server = std::thread::spawn(move || {
-            for _ in 0..3 {
+            for _ in 0..5 {
                 let (stream, _) = listener.accept().unwrap();
                 // A rejected handshake fails the client side assertion below.
                 let _ = acceptor.accept(stream);
@@ -757,6 +755,17 @@ mod tests {
             "fallback",
             "an unknown name must fall back to the default certificate"
         );
+
+        // An IP address suppresses SNI in the connector.
+        assert_eq!(served_cn(addr, "127.0.0.1"), "fallback");
+
+        // A client that only accepts EC must not coax the EC fallback out
+        // of a connection for the known RSA host.
+        let mut client = SslConnector::builder(SslMethod::tls()).unwrap();
+        client.set_verify(SslVerifyMode::NONE);
+        client.set_sigalgs_list("ecdsa_secp256r1_sha256").unwrap();
+        let tcp = TcpStream::connect(addr).unwrap();
+        assert!(client.build().connect("alpha.example.com", tcp).is_err());
 
         server.join().unwrap();
     }

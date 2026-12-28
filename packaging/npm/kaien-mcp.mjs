@@ -9,7 +9,7 @@ import { once } from 'node:events';
 const usage = 'Usage: kaien-mcp /absolute/path/default.crt /absolute/path/agent.token';
 const args = process.argv.slice(2);
 if (args.length === 1 && ['--help', '-h', '--version'].includes(args[0])) {
-  console.log(args[0] === '--version' ? 'kaien-mcp 0.18.0' : usage);
+  console.log(args[0] === '--version' ? 'kaien-mcp 0.18.1' : usage);
   process.exit(0);
 }
 if (args.length !== 2) {

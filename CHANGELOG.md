@@ -2,7 +2,16 @@
 
 Notable changes to kaien. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning is [SemVer](https://semver.org/).
 
-## [0.18.0] - Unreleased
+## [0.18.1] - Unreleased
+
+- Serve the certificate chain for the requested host when its key type
+  differs from the fallback. Previously an EC fallback could be served
+  instead of a matching RSA dashboard certificate, blocking installer
+  readiness. Load the initial host certificates before accepting HTTPS.
+- Keep the fallback for unknown names and clients without SNI. If a
+  client cannot use the selected host's key, the handshake fails.
+
+## [0.18.0]
 
 - Select an enrolled host and its pinned agent key in a reviewed job,
   schedule or worker plan. Remote jobs require a cached digest and reject

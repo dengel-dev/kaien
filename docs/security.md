@@ -30,7 +30,11 @@ Overriding `KAIEN_ADMIN_BIND_ADDR` publishes the admin API directly, bypassing t
 
 ## Transport
 
-Certificates are resolved per connection from SNI, so each domain gets its own. `default.crt` is a fallback for unknown names, not the certificate everyone receives.
+The proxy reads the requested hostname (SNI) during the HTTPS handshake.
+For a matching hostname it installs only that host's certificate, private key
+and intermediate chain. If the client cannot use that key type, the handshake
+fails. Connections without SNI and unknown names receive the configured
+fallback chain from `default.crt` and `default.key`.
 
 `X-Forwarded-Proto: https` suppresses the HTTPS redirect, so it is believed only from `trusted_proxies`.
 

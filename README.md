@@ -161,12 +161,16 @@ Catalog candidates require review and clean-host qualification before verified s
 
 ## Status
 
-In development for 0.18, [place a reviewed job or worker on one verified
+**Kaien 0.18.1** · [Changelog](CHANGELOG.md#0181) · [Signed releases](https://github.com/dengel-dev/kaien/releases) · Linux x86_64 and arm64 · [AGPL-3.0](LICENSE).
+
+This patch fixes certificate selection when a dashboard or app uses a different
+key type from the fallback. The proxy now selects one certificate chain per
+connection based on the requested hostname.
+
+In 0.18.0 you can [place a reviewed job or worker on one verified
 host](docs/agent-jobs.md#choose-one-remote-host), inspect its signed status
 and reconcile a lost reply. The [build-host evaluation](docs/fleet-build-review.md)
 shows which host built the sample and which one ran it.
-
-**Kaien 0.17.0** · [Changelog](CHANGELOG.md#0170) · [Signed releases](https://github.com/dengel-dev/kaien/releases) · Linux x86_64 and arm64 · [AGPL-3.0](LICENSE).
 
 Kaien 0.17.0 brings Git, Docker images, static folders and stateless Compose stacks into [one reviewed deployment flow](docs/first-deployment.md). Choose a public service, check the route and readiness settings, and verify the serving release against its signed receipt. For stacks, Kaien checks private listeners before switching traffic and rolls back the services together.
 
@@ -174,7 +178,7 @@ Kaien 0.16.0 added [twenty clean-host qualified application, service and agent t
 
 Self-hosting works independently of Dengel. The optional [Dengel connection](docs/fleet.md) lets a registered node accept signed commands.
 
-See [what changed in 0.17.0](CHANGELOG.md#0170), [plan a deployment](docs/planning.md), [run agent jobs](docs/agent-jobs.md), [set up a preview agent](docs/agents.md) or [upgrade from 0.17.0](docs/installation.md#controller-backups-and-upgrading-from-0170).
+See [what changed in 0.18.1](CHANGELOG.md#0181), [plan a deployment](docs/planning.md), [run agent jobs](docs/agent-jobs.md), [set up a preview agent](docs/agents.md) or [upgrade from 0.18.0](docs/installation.md#controller-backups-and-upgrading-from-0180).
 
 - **[Web UI and TUI tests](docs/operator-tests.md)** deployed separate nginx apps on a local Debian 12 arm64 VM. Both interfaces verified their signed receipts. Each HTTPS probe returned 200 and reached only the intended container. [Web evidence](docs/media/0.10.0/operators/web.json) · [TUI evidence](docs/media/0.10.0/operators/tui.json)
 - **Idle controller footprint (0.10.0)** measured 26.43 MiB PSS and 27.95 MiB RSS on a fresh native arm64 Debian 12 VM with 1 vCPU and 1 GiB RAM. A pilot measured 28.45 MiB PSS. The complete guest with one idle nginx app used 248.37 MiB. [Method, limits and raw evidence](docs/footprint.md).

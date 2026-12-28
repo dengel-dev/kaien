@@ -108,6 +108,16 @@ impl CertStore {
         Ok(out)
     }
 
+    /// Keep the fallback separate from named certificates so clients cannot
+    /// select it by signature algorithm when a host matches.
+    pub(crate) async fn load_default(dir: &Path) -> Result<CertPair> {
+        let pair = Self::load_pair(&dir.join("default.crt"), &dir.join("default.key")).await?;
+        if !pair.leaf.public_key()?.public_eq(&pair.key) {
+            anyhow::bail!("default.crt and default.key do not match");
+        }
+        Ok(pair)
+    }
+
     async fn load_pair(cert_path: &Path, key_path: &Path) -> Result<CertPair> {
         let cert_pem = tokio::fs::read(cert_path).await?;
         let key_pem = tokio::fs::read(key_path).await?;
@@ -132,24 +142,26 @@ impl CertStore {
     }
 }
 
-/// Load the store and keep it fresh in the background.
-///
-/// Returns the store immediately so the listener can start even when the
-/// certificate directory is unreadable — unknown SNI falls back to the default
-/// certificate, which is the pre-existing behaviour rather than a hard failure.
-pub fn spawn_with_refresh(cert_dir: PathBuf, refresh: std::time::Duration) -> Arc<CertStore> {
+/// Complete the first scan before accepting connections so an enrolled
+/// domain cannot see the fallback while the initial reload is pending.
+pub async fn spawn_with_refresh(
+    cert_dir: PathBuf,
+    refresh: std::time::Duration,
+) -> Result<Arc<CertStore>> {
     let store = Arc::new(CertStore::new(cert_dir));
+    let count = store.reload().await?;
+    info!("Loaded {} per-domain TLS certificate(s)", count);
 
     let bg = store.clone();
     tokio::spawn(async move {
         loop {
+            tokio::time::sleep(refresh).await;
             match bg.reload().await {
                 Ok(count) => info!("Loaded {} per-domain TLS certificate(s)", count),
                 Err(e) => warn!("Certificate reload failed: {:#}", e),
             }
-            tokio::time::sleep(refresh).await;
         }
     });
 
-    store
+    Ok(store)
 }
