@@ -85,6 +85,8 @@ async fn main() -> Result<()> {
         Err(e) => return Err(e.into()),
     };
 
+    kaien_orchestrator::containers::ensure_agent_network(&docker).await?;
+
     let state = Arc::new(AppState {
         job_store,
         docker,
@@ -385,12 +387,14 @@ async fn handle_deploy(
         }]),
     );
 
+    use kaien_orchestrator::containers::{app_networking, network_alias, AGENT_NETWORK};
     let config = ContainerCreateBody {
         image: Some(resolved.clone()),
         env: Some(env),
         exposed_ports: Some(vec![container_port.clone()]),
+        networking_config: app_networking(AGENT_NETWORK, network_alias(&job.app_name)),
         host_config: Some(HostConfig {
-            network_mode: Some(job.network.clone()),
+            network_mode: Some(AGENT_NETWORK.into()),
             port_bindings: Some(port_bindings),
             ..Default::default()
         }),

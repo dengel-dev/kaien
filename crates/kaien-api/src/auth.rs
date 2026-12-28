@@ -313,6 +313,36 @@ mod tests {
         assert!(capped < std::time::Duration::from_secs(300));
     }
 
+    #[tokio::test]
+    async fn one_throttled_client_cannot_block_a_second_client_behind_the_proxy() {
+        use crate::test_support::{status_of, TestHarness};
+        use axum::{body::Body, extract::ConnectInfo, http::Request};
+
+        let password = generate_session_token();
+        let hash = kaien_state::crypto::hash_password(&password).unwrap();
+        let harness = TestHarness::with_config(|config| config.admin_password_hash = hash);
+        let attempt = |ip: &str| {
+            let req = Request::post("/api/auth/login")
+                .extension(ConnectInfo(
+                    "127.0.0.1:8080".parse::<std::net::SocketAddr>().unwrap(),
+                ))
+                .header("content-type", "application/json")
+                .header("x-forwarded-for", ip)
+                .body(Body::from(
+                    serde_json::json!({"password": &password}).to_string(),
+                ))
+                .unwrap();
+            status_of(harness.admin_router(), req)
+        };
+        // Seed the delay so the check does not depend on Argon2 or sleep timing.
+        let first = "192.0.2.41";
+        FAILED_LOGINS.insert(first.into(), (8, Some(Instant::now() + backoff_for(8))));
+        assert_eq!(attempt(first).await, StatusCode::UNAUTHORIZED);
+        assert_eq!(attempt("192.0.2.42").await, StatusCode::OK);
+        assert_eq!(attempt(first).await, StatusCode::UNAUTHORIZED);
+        FAILED_LOGINS.remove(first);
+    }
+
     #[test]
     fn sessions_expire_and_are_cleaned_up() {
         let token = create_internal_session();

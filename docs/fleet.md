@@ -257,6 +257,6 @@ The agent will only stop, remove, or stream logs from containers labelled `kaien
 
 ## Limits
 
-Remote deploys use bridge networking with a Docker-assigned port on the configured private address. The agent does not apply host bind mounts or provision services on behalf of the controller.
+Remote deploys use the dedicated `kaien-agent` Docker bridge with app-name DNS aliases for managed apps on the same host. After the old revision drains, its replacement owns the alias. Containers on the default Docker bridge gain this alias on their next deployment. Kaien publishes each app with a Docker-assigned port on the configured private address. The agent does not apply host bind mounts or provision services on behalf of the controller.
 
 The control node routes public traffic to the remote host's address. If the control node is down, existing containers keep running but nothing routes to them. On restart or `kaien routes reload`, the controller restores remote routes only after the pinned agent signs a fresh observation matching the current successful receipt, image, container and published port, and the listener is reachable. Both sides must support this observation.

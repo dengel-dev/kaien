@@ -5,6 +5,9 @@ an experienced operator in a separate disposable workspace. Ask permission to
 record observations. Use test domains and throwaway values. Keep identity,
 credentials, raw logs, recordings and host details out of the report.
 
+For the 0.19 trial, start with the [migration and recovery task](migration-review.md).
+Use the Compose steps below to prepare the readiness failure in its last task.
+
 ## Operator task
 
 1. Open **New app**. Choose a Docker image or a Git project you can build.

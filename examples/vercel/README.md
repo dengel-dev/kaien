@@ -185,6 +185,13 @@ KAIEN_TEST_DISPOSABLE=1 KAIEN_BUILDKIT_HOST=unix:///run/buildkit/buildkitd.sock 
   --browser-dir /tmp/kaien-vercel-browser
 ```
 
+Run Chromium on a separate machine or in a Linux network namespace with a
+stable loopback interface. Creating the Docker preview bridge can interrupt
+an in-flight Chromium request with `ERR_NETWORK_CHANGED` when the browser
+shares the daemon's network namespace. If that happens, refresh the list of
+private previews and check the source and full commit before trying again.
+The controller may already have completed the build.
+
 Forward the fixture's loopback ports 18443 and 18444 to the trusted browser
 operator's machine. After the fixture prints `WAIT browser migration handoff`,
 pipe its private `ready.json` to `python3 scripts/test-vercel-live-browser.py

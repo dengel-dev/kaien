@@ -71,7 +71,7 @@ Read by `kaien-agent` on a remote host, not by kaien itself.
 | `AGENT_PUBLISH_ADDR` | same as bind | Interface for ephemeral application ports. Wildcard addresses are refused. |
 | `AGENT_PORT` | `7700` | Port. |
 | `AGENT_TLS_CERT` / `AGENT_TLS_KEY` | unset | Enable HTTPS. Required for any non-loopback bind. |
-| `AGENT_TLS_CLIENT_CA` | unset | Require client certificates signed by this CA (mTLS). |
+| `AGENT_TLS_CLIENT_CA` | unset | Require client certificates signed by this CA (mTLS). Requires both server certificate and key, even on loopback. |
 | `AGENT_ALLOW_UNMANAGED_CONTAINERS` | `false` | Allow operating on containers kaien did not create. Announced at startup. |
 
 The agent **refuses to start** if configured for plaintext on a non-loopback address. That is not a warning you can ignore; it exits.

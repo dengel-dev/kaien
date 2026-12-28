@@ -34,6 +34,19 @@ host, denial of service through sheer volume against a single instance, and
 issues in dependencies that have no exploitable path through kaien — though we
 would still like to know about those.
 
+## Before committing
+
+Install Gitleaks 8 and enable the staged secret check in your clone with
+`git config --local core.hooksPath .githooks`. If you already manage hooks,
+call `.githooks/pre-commit` from your existing pre-commit hook instead.
+The check blocks a commit on a match or scanner error and suppresses findings
+in terminal logs. Use generated test values. Review findings privately.
+
+After a suspected exposure, revoke the affected credential, invalidate sessions
+where applicable, and confirm the old credential fails. Review private mirrors,
+release bundles, caches and backups with their owners. Record scope and dates
+privately. A clean scan alone cannot establish that a credential was revoked.
+
 ## Supported versions
 
 kaien is pre-1.0. Only the latest release on `main` gets security fixes.

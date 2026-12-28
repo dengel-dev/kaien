@@ -134,6 +134,9 @@ class Harness:
         require(log["status"] == expected, "unexpected candidate was promoted")
         require(receipt, "missing receipt")
         require(self.cli("verify-receipt", name, op)["verified"] is True, "bad signature")
+        return self.check_revision(name, log, receipt, commit)
+
+    def check_revision(self, name, log, receipt, commit):
         if commit:
             require(receipt["commit"] == commit, "receipt commit mismatch")
         current = containers(self.ids[name])
@@ -143,7 +146,7 @@ class Harness:
         require(policy == "unless-stopped", "promoted revision will not restart correctly")
         image = docker("inspect", "--format", "{{.Image}}", current[0])
         require(receipt["image_digest"] == image, "running image differs from receipt")
-        print(f"Verified {op} {image}", flush=True)
+        print(f"Verified {receipt['id']} {image}", flush=True)
         return image
 
     def check_docker_init(self):

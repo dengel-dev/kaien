@@ -182,16 +182,21 @@ async fn no_store_api_responses(
 
 /// Public HTTP router — only ACME challenges + HTTP→HTTPS redirect.
 /// Binds to port 80. Let's Encrypt hits this for HTTP-01 challenges.
-pub fn public_http_router() -> axum::Router {
+pub fn public_http_router(trusted_proxies: Vec<std::net::IpAddr>) -> axum::Router {
     axum::Router::new()
         .route(
             "/.well-known/acme-challenge/:token",
             axum::routing::get(webhooks::acme_challenge),
         )
         .fallback(redirect_to_https)
+        .with_state(trusted_proxies)
 }
 
-async fn redirect_to_https(req: axum::extract::Request) -> axum::response::Response {
+async fn redirect_to_https(
+    axum::extract::State(trusted): axum::extract::State<Vec<std::net::IpAddr>>,
+    axum::extract::ConnectInfo(peer): axum::extract::ConnectInfo<std::net::SocketAddr>,
+    req: axum::extract::Request,
+) -> axum::response::Response {
     use axum::response::IntoResponse;
 
     let host = req
@@ -200,23 +205,20 @@ async fn redirect_to_https(req: axum::extract::Request) -> axum::response::Respo
         .and_then(|h| h.to_str().ok())
         .unwrap_or("localhost");
 
-    let uri = req.uri().to_string();
-    let method = req.method().to_string();
-
-    // Prevent redirect loop if already behind a proxy doing TLS
-    if let Some(proto) = req.headers().get("x-forwarded-proto") {
-        if proto == "https" {
-            tracing::warn!(
-                "Request to port 80 with x-forwarded-proto: https from {} {} (Host: {})",
-                method,
-                uri,
-                host
-            );
-            return (axum::http::StatusCode::BAD_REQUEST, "HTTP request received but X-Forwarded-Proto is HTTPS. Possible proxy misconfiguration.").into_response();
-        }
+    // Only a configured TLS terminator can signal a redirect loop. This
+    // listener serves challenges and redirects, never the application itself.
+    if trusted.contains(&peer.ip())
+        && req
+            .headers()
+            .get("x-forwarded-proto")
+            .is_some_and(|v| v == "https")
+    {
+        return (
+            axum::http::StatusCode::BAD_REQUEST,
+            "Received HTTPS forwarding on the HTTP redirect listener. Check proxy configuration.",
+        )
+            .into_response();
     }
-
-    tracing::info!("Redirecting {} {} (Host: {}) to HTTPS", method, uri, host);
 
     let path = req
         .uri()
@@ -225,4 +227,39 @@ async fn redirect_to_https(req: axum::extract::Request) -> axum::response::Respo
         .unwrap_or("/");
     let redirect = format!("https://{}{}", host, path);
     axum::response::Redirect::permanent(&redirect).into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{
+        extract::{ConnectInfo, Request, State},
+        http::{header::LOCATION, StatusCode},
+    };
+
+    #[tokio::test]
+    async fn only_a_trusted_peer_can_signal_a_tls_redirect_loop() {
+        let proxy = "192.0.2.1:8080".parse::<std::net::SocketAddr>().unwrap();
+        let other = "192.0.2.2:8080".parse().unwrap();
+        for (peer, proto, expected) in [
+            (proxy, "https", StatusCode::BAD_REQUEST),
+            (proxy, "http", StatusCode::PERMANENT_REDIRECT),
+            (other, "https", StatusCode::PERMANENT_REDIRECT),
+        ] {
+            let req = Request::builder()
+                .uri("/check?q=1")
+                .header("host", "app.test")
+                .header("x-forwarded-proto", proto)
+                .header("x-forwarded-for", proxy.ip().to_string())
+                .body(axum::body::Body::empty())
+                .unwrap();
+            let response = redirect_to_https(State(vec![proxy.ip()]), ConnectInfo(peer), req).await;
+            assert_eq!(response.status(), expected);
+            if expected.is_redirection() {
+                assert_eq!(response.headers()[LOCATION], "https://app.test/check?q=1");
+            } else {
+                assert!(!response.headers().contains_key(LOCATION));
+            }
+        }
+    }
 }

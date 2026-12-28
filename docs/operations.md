@@ -75,7 +75,7 @@ Deployment logs are also in the database and visible in the UI and through `kaie
 
 **Deploy hangs.** Almost always the health check. `kaien apps logs <name>` shows the attempts. A path that returns non-2xx, or an app slower to start than `interval_secs * retries`, produces exactly this.
 
-**Containers accumulating.** Every deploy should remove its predecessor. If `docker ps` shows several containers for one app, they are from a build predating that fix; remove them by hand — the current code reports orphans at startup rather than deleting them, deliberately.
+**Containers accumulating.** During a deploy, both revisions may serve internal DNS requests until the old one drains. After draining, check the running container against the current signed receipt. At startup the controller warns about managed containers with a known local app ID missing from that app's current inventory. A failed deployment can leave the earlier revision serving. Confirm ownership and traffic before removing any container. Check agent hosts separately.
 
 **"Text file busy" on upgrade.** See above. The `mv` form works.
 

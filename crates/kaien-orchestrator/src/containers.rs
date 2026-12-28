@@ -24,27 +24,38 @@ const CONTAINER_LABEL: &str = "kaien.managed";
 
 /// Ensure the kaien Docker bridge network exists. Called once on startup.
 pub async fn ensure_network(docker: &Docker) -> Result<()> {
+    ensure_bridge(docker, KAIEN_NETWORK).await
+}
+
+/// Keep agent workloads off the controller's local app and service network.
+/// Docker's default bridge has no embedded DNS for service aliases.
+pub const AGENT_NETWORK: &str = "kaien-agent";
+
+pub async fn ensure_agent_network(docker: &Docker) -> Result<()> {
+    ensure_bridge(docker, AGENT_NETWORK).await
+}
+
+async fn ensure_bridge(docker: &Docker, name: &str) -> Result<()> {
     let networks = docker
         .list_networks(None::<bollard::query_parameters::ListNetworksOptions>)
         .await?;
-    let exists = networks
-        .iter()
-        .any(|n| n.name.as_deref() == Some(KAIEN_NETWORK));
-
-    if !exists {
-        info!("Creating Docker network '{}'", KAIEN_NETWORK);
-        docker
-            .create_network(NetworkCreateRequest {
-                name: KAIEN_NETWORK.to_string(),
-                driver: Some("bridge".to_string()),
-                ..Default::default()
-            })
-            .await
-            .context("failed to create kaien network")?;
-        info!("Docker network '{}' created", KAIEN_NETWORK);
-    } else {
-        info!("Docker network '{}' already exists", KAIEN_NETWORK);
+    if let Some(network) = networks.iter().find(|n| n.name.as_deref() == Some(name)) {
+        anyhow::ensure!(
+            network.driver.as_deref() == Some("bridge"),
+            "expected a bridge network for {name}"
+        );
+        return Ok(());
     }
+
+    info!("Creating Docker bridge network '{name}'");
+    docker
+        .create_network(NetworkCreateRequest {
+            name: name.to_string(),
+            driver: Some("bridge".to_string()),
+            ..Default::default()
+        })
+        .await
+        .with_context(|| format!("failed to create {name} network"))?;
     Ok(())
 }
 
@@ -55,7 +66,7 @@ pub async fn ensure_network(docker: &Docker) -> Result<()> {
 /// rather than trust the name. Returns `None` when nothing usable survives, in
 /// which case the container simply gets no alias — the previous behaviour, rather
 /// than a failed deploy.
-fn network_alias(app_name: &str) -> Option<String> {
+pub fn network_alias(app_name: &str) -> Option<String> {
     let sanitized: String = app_name
         .to_ascii_lowercase()
         .chars()
@@ -71,6 +82,19 @@ fn network_alias(app_name: &str) -> Option<String> {
         .to_string();
 
     (!alias.is_empty()).then_some(alias)
+}
+
+/// Attach only the derived app alias to a host-selected bridge.
+pub fn app_networking(network: &str, alias: Option<String>) -> Option<NetworkingConfig> {
+    alias.map(|alias| NetworkingConfig {
+        endpoints_config: Some(HashMap::from([(
+            network.to_string(),
+            EndpointSettings {
+                aliases: Some(vec![alias]),
+                ..Default::default()
+            },
+        )])),
+    })
 }
 
 /// Build the bind-mount list for an app's configured volumes.
@@ -194,21 +218,11 @@ pub(crate) async fn start_with_services(
         );
     }
 
-    let networking_config = alias.as_ref().map(|alias| NetworkingConfig {
-        endpoints_config: Some(HashMap::from([(
-            KAIEN_NETWORK.to_string(),
-            EndpointSettings {
-                aliases: Some(vec![alias.clone()]),
-                ..Default::default()
-            },
-        )])),
-    });
-
     let config = ContainerCreateBody {
         image: Some(image.to_string()),
         labels: Some(labels),
         env,
-        networking_config,
+        networking_config: app_networking(KAIEN_NETWORK, alias.clone()),
         host_config: Some(local_host_config(app, config)?),
         ..Default::default()
     };
@@ -277,42 +291,50 @@ pub(crate) async fn start_with_services(
     Ok(vec![container.id])
 }
 
-/// Report kaien-managed containers that no app claims.
-///
-/// Deliberately reports rather than removes: containers leaked before the
-/// drain-step fix are real workloads, and a state/Docker mismatch here would
-/// delete something live. Operators can remove them once they have looked.
-pub async fn report_orphaned_containers(docker: &Docker, claimed: &[String]) -> Result<usize> {
-    let mut filters = HashMap::new();
-    filters.insert(
+/// Warn about unclaimed app containers on this Docker host. Other agents,
+/// services and job runners can share the daemon and the managed label.
+pub async fn report_orphaned_containers(docker: &Docker, apps: &[App]) -> Result<usize> {
+    let local: HashMap<_, _> = apps
+        .iter()
+        .filter(|app| app.server_id.is_none())
+        .map(|app| (app.id.to_string(), &app.status))
+        .collect();
+    if local.is_empty() {
+        return Ok(0);
+    }
+    let filters = HashMap::from([(
         "label".to_string(),
         vec![format!("{}=true", CONTAINER_LABEL)],
-    );
+    )]);
     let opts = bollard::query_parameters::ListContainersOptionsBuilder::default()
         .all(true)
         .filters(&filters)
         .build();
 
     let containers = docker.list_containers(Some(opts)).await?;
-    let orphans: Vec<String> = containers
-        .into_iter()
-        .filter_map(|c| c.id)
-        .filter(|id| !claimed.iter().any(|claimed_id| claimed_id == id))
-        .collect();
-
-    if !orphans.is_empty() {
-        warn!(
-            "{} kaien-managed container(s) are not referenced by any app and are likely \
-             leaked by deploys made before the cleanup fix. Remove with: docker rm -f {}",
-            orphans.len(),
-            orphans
-                .iter()
-                .map(|id| &id[..12.min(id.len())])
-                .collect::<Vec<_>>()
-                .join(" ")
-        );
+    let mut count = 0;
+    for container in containers {
+        let Some(id) = container.id else { continue };
+        let Some(app) = container
+            .labels
+            .as_ref()
+            .and_then(|labels| labels.get("kaien.app"))
+        else {
+            continue;
+        };
+        let Some(status) = local.get(app) else {
+            continue;
+        };
+        if matches!(status, kaien_state::models::AppStatus::Running { container_ids, .. } if container_ids.contains(&id))
+        {
+            continue;
+        }
+        // A failed deployment or an interrupted state write may leave the
+        // previous revision serving. Never remove workloads based on a mismatch.
+        warn!(app_id = %app, container_id = %id, "Unclaimed local app container. Check the serving revision and signed receipt before cleanup");
+        count += 1;
     }
-    Ok(orphans.len())
+    Ok(count)
 }
 
 /// Stop and remove containers by ID.

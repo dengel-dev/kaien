@@ -2,7 +2,24 @@
 
 Notable changes to kaien. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning is [SemVer](https://semver.org/).
 
-## [0.18.1] - Unreleased
+## [0.19.0] - Unreleased
+
+- Review a [private web migration and staging recovery](docs/migration-review.md).
+  The walkthrough covers revision checks, an independent approval,
+  a failed readiness check and stateless rollback.
+- Reject incomplete agent TLS configuration even on loopback. Agents that
+  request client certificates must also provide their server certificate
+  and private key. See the [upgrade procedure](docs/installation.md#controller-backups-and-upgrading-from-0181).
+- Ignore HTTPS forwarding hints from untrusted peers on the public redirect
+  listener. Preserve the request path and query when redirecting.
+- Give agent-deployed apps stable service names on a dedicated Docker bridge
+  after deployment. Review private connectivity before upgrading agents.
+- Report unclaimed containers for known local apps at startup. Operators
+  can check the currently serving revision before removing an older one.
+- Repeat the [Linux audit checks](docs/release-audit.md) and enable the
+  [staged credential scan](SECURITY.md#before-committing) in a contributor clone.
+
+## [0.18.1]
 
 - Serve the certificate chain for the requested host when its key type
   differs from the fallback. Previously an EC fallback could be served

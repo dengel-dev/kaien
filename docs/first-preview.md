@@ -28,6 +28,9 @@ The script prints the authenticated dashboard review URL and preview ID after th
 
 Choose **Approve** as the independent reviewer if you want to rehearse staging promotion. Approval alone does not promote the image. An authorized operator must choose **Promote** separately. This initial lab creates its first staging release; rollback requires a prior compatible release. The browser demo includes a prior release to illustrate rollback.
 
+To practice switching traffic and restoring a previous revision, follow the
+[migration and recovery exercise](migration-review.md) on a disposable controller.
+
 ## A measured first run
 
 On Dec 22, 2026, the helper took **24.18 seconds** from launch to requested review on a fresh native Debian 12 arm64 VM (2 vCPU, 2 GiB RAM) after the verified 0.15.0 controller and Docker were installed. We used a local test certificate; VM provisioning, initial installation, DNS and public ACME were outside this timing. The API and worker used the same image, all three checks passed and the signed review was verified offline. No approval or promotion occurred. [Signed evidence and method](media/first-preview-015/checks.json) · [Actual review screen](media/first-preview-015/web.svg).

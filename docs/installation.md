@@ -2,7 +2,7 @@
 
 The [interactive installer](../scripts/get-kaien.sh) and the manual procedure
 below are alternatives for a fresh systemd host. Both use the signed
-[0.18.1 release](https://github.com/dengel-dev/kaien/releases/tag/v0.18.1).
+[0.19.0 release](https://github.com/dengel-dev/kaien/releases/tag/v0.19.0).
 Use an SSH session with sudo and curl. Set up two DNS names with A records
 pointing to the host. Publish AAAA only for working IPv6. Allow public TCP
 80 and 443 through the provider firewall and host firewall.
@@ -78,8 +78,8 @@ case "$(uname -m)" in
 esac
 work=$(mktemp -d)
 cd "$work"
-root=https://github.com/dengel-dev/kaien/releases/download/v0.18.1
-archive="kaien-0.18.1-linux-$arch-bookworm.tar.gz"
+root=https://github.com/dengel-dev/kaien/releases/download/v0.19.0
+archive="kaien-0.19.0-linux-$arch-bookworm.tar.gz"
 for file in kaien-release.asc "$archive" "$archive.asc" "$archive.sha256" "$archive.sha256.asc"; do
   curl -qfsSL --proto '=https' --proto-redir '=https' -o "$file" "$root/$file"
 done
@@ -148,12 +148,18 @@ verified directory and follow [fleet setup](fleet.md).
 
 <a id="controller-backups-and-upgrading-from-0170"></a>
 
-## Controller backups and upgrading from 0.18.0
+## Controller backups and upgrading from 0.18.1
 
-Version 0.18.1 fixes HTTPS certificate selection for hosts with mixed RSA
-and EC keys. Keep the existing certificates and keys. After restarting the
-controller, verify the dashboard and one application by hostname and run
-`sudo kaien doctor --config /etc/kaien/kaien.toml`.
+Check the agent configuration before restarting. If you set `AGENT_TLS_CLIENT_CA`,
+provide the agent certificate and key as well. Validate the existing [fleet
+settings](fleet.md) with one signed deployment before replacing other agents.
+An upgrade leaves current containers running. Each app joins its host's
+`kaien-agent` network on its next agent deployment. Review firewall rules
+and dependencies on Docker's default bridge first.
+
+Check the dashboard hostname, application hostname and HTTP redirect from
+a client outside the trusted proxy list. Review any [unclaimed container
+warnings](operations.md) against the serving release before cleanup.
 
 Stop new dispatch and finish active jobs before upgrading the controller.
 Older agents continue to serve apps. Upgrade the chosen execution host first,
@@ -200,7 +206,7 @@ Upgrade enrolled agents using the matching release and preserve their receipt
 keys. Verify each enrolled signing key and its current state before resuming
 remote deployments.
 
-Restart the controller, check that `kaien --version` reports 0.18.1,
+Restart the controller, check that `kaien --version` reports 0.19.0,
 and run `sudo kaien doctor --config /etc/kaien/kaien.toml`. Verify
 the live application, signed receipt and publication state before
 resuming automatic updates. Repeat the backup and restore drill on
@@ -268,7 +274,7 @@ cargo build --locked --release -p kaien-core -p kaien-agent --bins
 target/release/kaien --version
 scripts/test-install.sh
 python3 scripts/test-package-linux.py
-python3 scripts/package-linux.py --version 0.18.1 --arch x86_64 \
+python3 scripts/package-linux.py --version 0.19.0 --arch x86_64 \
   --bin-dir target/release --output dist --notices /path/to/THIRD-PARTY-NOTICES.txt \
   --v3 /path/to/qualified/kaien-trained --sign-key "$SIGNING_FINGERPRINT"
 ```

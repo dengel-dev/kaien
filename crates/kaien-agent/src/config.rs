@@ -33,6 +33,27 @@ pub enum TlsConfig {
     Disabled,
 }
 
+impl TlsConfig {
+    fn from_paths(
+        cert: Option<PathBuf>,
+        key: Option<PathBuf>,
+        client_ca: Option<PathBuf>,
+    ) -> Result<Self> {
+        match (cert, key, client_ca) {
+            (Some(cert_path), Some(key_path), client_ca_path) => Ok(Self::Enabled {
+                cert_path,
+                key_path,
+                client_ca_path,
+            }),
+            (None, None, None) => Ok(Self::Disabled),
+            (_, _, Some(_)) => {
+                bail!("AGENT_TLS_CLIENT_CA requires AGENT_TLS_CERT and AGENT_TLS_KEY")
+            }
+            _ => bail!("AGENT_TLS_CERT and AGENT_TLS_KEY must be set together"),
+        }
+    }
+}
+
 impl AgentConfig {
     pub fn from_env() -> Result<Self> {
         let agent_token = std::env::var("AGENT_TOKEN")
@@ -57,18 +78,11 @@ impl AgentConfig {
             .parse()
             .context("AGENT_PORT must be a number")?;
 
-        let tls = match (
-            std::env::var("AGENT_TLS_CERT").ok(),
-            std::env::var("AGENT_TLS_KEY").ok(),
-        ) {
-            (Some(cert), Some(key)) => TlsConfig::Enabled {
-                cert_path: PathBuf::from(cert),
-                key_path: PathBuf::from(key),
-                client_ca_path: std::env::var("AGENT_TLS_CLIENT_CA").ok().map(PathBuf::from),
-            },
-            (None, None) => TlsConfig::Disabled,
-            _ => bail!("AGENT_TLS_CERT and AGENT_TLS_KEY must be set together"),
-        };
+        let tls = TlsConfig::from_paths(
+            std::env::var_os("AGENT_TLS_CERT").map(PathBuf::from),
+            std::env::var_os("AGENT_TLS_KEY").map(PathBuf::from),
+            std::env::var_os("AGENT_TLS_CLIENT_CA").map(PathBuf::from),
+        )?;
 
         let config = Self {
             agent_token,
@@ -144,6 +158,35 @@ impl AgentConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn client_ca_never_falls_back_to_plaintext() {
+        for cert in [None, Some("server.crt".into())] {
+            for key in [None, Some("server.key".into())] {
+                let ready = cert.is_some() && key.is_some();
+                let result = TlsConfig::from_paths(cert.clone(), key, Some("ca.crt".into()));
+                if ready {
+                    assert!(matches!(
+                        result,
+                        Ok(TlsConfig::Enabled {
+                            client_ca_path: Some(_),
+                            ..
+                        })
+                    ));
+                } else {
+                    assert!(result
+                        .err()
+                        .unwrap()
+                        .to_string()
+                        .contains("AGENT_TLS_CLIENT_CA"));
+                }
+            }
+        }
+        assert!(matches!(
+            TlsConfig::from_paths(None, None, None),
+            Ok(TlsConfig::Disabled)
+        ));
+    }
 
     fn base(bind: &str, tls: TlsConfig) -> AgentConfig {
         AgentConfig {

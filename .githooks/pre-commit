@@ -1,0 +1,11 @@
+#!/bin/sh
+# Scan only the index. Keep suspected credentials out of terminal and CI logs.
+set -eu
+if ! command -v gitleaks >/dev/null 2>&1; then
+    echo "Install Gitleaks before committing to Kaien." >&2
+    exit 1
+fi
+if ! gitleaks git --staged --redact=100 --no-banner --no-color . >/dev/null 2>&1; then
+    echo "Staged secret check failed. Review the index privately with gitleaks git --staged --redact=100." >&2
+    exit 1
+fi

@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 import sys
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Error as BrowserError, sync_playwright
 
 
 def main():
@@ -78,7 +78,18 @@ def main():
         assert rewrite.status == 200 and "preview-next" in preview.locator("main").inner_text()
         preview.screenshot(path=str(output / "next-rewrite.png"))
         context.clear_cookies()
-        assert preview.goto(origin + "/").status == 401
+        # Chromium can reject the navigation promise for a deliberate 401.
+        # Require the actual HTTP response from the signed-out browser.
+        def signed_out_page(response):
+            return response.url == origin + "/" and response.request.is_navigation_request()
+
+        with preview.expect_response(signed_out_page) as denied:
+            try:
+                preview.goto(origin + "/")
+            except BrowserError as exc:
+                if "ERR_HTTP_RESPONSE_CODE_FAILURE" not in str(exc):
+                    raise
+        assert denied.value.status == 401
         context.close()
         browser.close()
     # Written only after the browser and recording have closed successfully.

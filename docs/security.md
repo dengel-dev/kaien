@@ -4,6 +4,8 @@ kaien terminates TLS, stores application secrets, and drives a Docker daemon. A 
 
 To report a vulnerability, see [SECURITY.md](../SECURITY.md). Please do not open a public issue.
 
+See [release audit checks](release-audit.md) to reproduce controller and agent regressions on a disposable host.
+
 ## Threat model
 
 **Assumed trusted.** Root on the host, the Docker daemon, and anyone who can read `kaien.toml`. Reading that file yields the encryption key, so it is equivalent to full compromise — this is why it is `0600` in a `0700` directory.

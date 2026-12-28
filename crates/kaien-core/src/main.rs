@@ -660,6 +660,19 @@ async fn start() -> Result<()> {
     // Ensure kaien Docker network exists (created once on boot)
     ensure_network(&docker).await?;
 
+    // Inventory once before accepting new deployments. A diagnostic failure
+    // must not prevent recovery of a previously serving route.
+    match db.list_apps() {
+        Ok(apps) => {
+            if let Err(err) =
+                kaien_orchestrator::containers::report_orphaned_containers(&docker, &apps).await
+            {
+                tracing::warn!("Could not check for unclaimed app containers: {err}");
+            }
+        }
+        Err(err) => tracing::warn!("Could not read app inventory for startup checks: {err}"),
+    }
+
     // Set up proxy handle
     let proxy = ProxyHandle::new();
 
@@ -743,11 +756,16 @@ async fn start() -> Result<()> {
 
     // ── Port 80 — Public HTTP (ACME challenges + redirect) ────────────────
     let http_addr: SocketAddr = format!("0.0.0.0:{}", config.http_port).parse()?;
-    let public_router = kaien_api::public_http_router();
+    let public_router = kaien_api::public_http_router(config.trusted_proxies());
     let http_listener = tokio::net::TcpListener::bind(http_addr).await?;
     info!("Public HTTP listening on {}", http_addr);
     tokio::spawn(async move {
-        axum::serve(http_listener, public_router).await.unwrap();
+        axum::serve(
+            http_listener,
+            public_router.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .await
+        .unwrap();
     });
 
     // ── Port 3900 — Admin API + embedded UI ───────────────────────────────
