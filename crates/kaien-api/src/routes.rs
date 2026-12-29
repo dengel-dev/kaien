@@ -50,6 +50,8 @@ pub fn admin_router(state: AppState) -> Router {
         .route("/api/projects/current/:name",get(projects::current))
         .route("/api/projects/:name",get(projects::current))
         .route("/api/projects",post(projects::launch))
+        .route("/api/placement/preview", post(crate::handlers::placement::preview))
+        .route("/api/placement/deploy", post(crate::handlers::placement::deploy))
         .route("/api/apps", get(apps::list_apps).post(apps::create_app))
         .route("/api/apps/:id", get(apps::get_app).delete(apps::delete_app))
         .route(

@@ -9,10 +9,20 @@ pub struct HostMetrics {
     pub disk_used_gb: Option<f64>,
     pub disk_total_gb: Option<f64>,
     pub container_count: Option<u32>,
+    // Omit absent fields when reconstructing a pre-0.20 signed observation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub architecture: Option<String>,
 }
 
 impl HostMetrics {
     pub fn validate(&self) -> Result<()> {
+        if self.architecture.as_deref().is_some_and(|arch| {
+            arch.is_empty()
+                || arch.len() > 32
+                || !arch.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+        }) {
+            bail!("invalid host architecture");
+        }
         if self
             .cpu_percent
             .is_some_and(|v| !v.is_finite() || !(0.0..=100.0).contains(&v))
@@ -152,6 +162,14 @@ pub fn collect_host_metrics(container_count: Option<u32>) -> HostMetrics {
             disk_used_gb: disk.map(|d| d.0),
             disk_total_gb: disk.map(|d| d.1),
             container_count,
+            architecture: Some(
+                match std::env::consts::ARCH {
+                    "x86_64" => "amd64",
+                    "aarch64" => "arm64",
+                    other => other,
+                }
+                .into(),
+            ),
         }
     }
     #[cfg(not(target_os = "linux"))]
@@ -164,6 +182,16 @@ pub fn collect_host_metrics(container_count: Option<u32>) -> HostMetrics {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn architecture_is_optional_on_legacy_signed_samples() {
+        let wire = serde_json::to_string(&HostMetrics::default()).unwrap();
+        assert!(!wire.contains("architecture"));
+        let mut sample: HostMetrics = serde_json::from_str(&wire).unwrap();
+        sample.architecture = Some("arm64".into());
+        assert!(sample.validate().is_ok());
+        assert!(serde_json::to_string(&sample).unwrap().contains("arm64"));
+    }
 
     #[test]
     fn cpu_samples() {

@@ -11,3 +11,5 @@ pub mod projects;
 pub mod servers;
 pub mod services;
 pub mod system;
+
+pub mod placement;

@@ -258,6 +258,40 @@ http:
                     docker("rmi", tag)
 
 
+def compare_signed_hosts(harness, server, repo):
+    """The cheaper verified peer should win. Cost never overrides architecture."""
+    def post(path, body):
+        req = urllib.request.Request("http://127.0.0.1:13900/api/placement/" + path,
+            headers={"X-Kaien-CLI-Token": harness.token, "Content-Type": "application/json"},
+            data=json.dumps(body).encode())
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(req, timeout=10) as response:
+            return json.load(response)
+
+    arch = {"aarch64": "arm64", "x86_64": "amd64"}[os.uname().machine]
+    spec = {
+        "app": {"name": "compare", "image": repo, "tag": "v1", "domain": "remote.test", "port": 8000},
+        "currency": "EUR",
+        "demand": {"architecture": arch, "memory_mb": 64, "disk_gb": 1,
+                   "cpu_percent": 1, "region": "eu"},
+        "offers": [{"id": host, "base": base, "region": "EU", "extra": extra, "traffic": 0}
+                   for host, base, extra in [("local", 500, 300), (server, 700, 0)]]
+    }
+    end = time.monotonic() + 150
+    while True:
+        plan = post("preview", spec)
+        if len(plan["hosts"]) == 2 and all(not row["reason"] for row in plan["hosts"]):
+            break
+        require(time.monotonic() < end, f"fleet did not become eligible: {plan['hosts']}")
+        time.sleep(2)
+    require(plan["recommended"] == server, "expected the pinned worker with spare capacity")
+    spec["offers"][1]["traffic"] = 400
+    require(post("preview", spec)["recommended"] == "local", "traffic did not reverse the ranking")
+    spec["demand"]["architecture"] = "amd64" if arch == "arm64" else "arm64"
+    require(post("preview", spec)["review"] is None, "wrong architecture could be approved")
+    print("PASS signed fleet comparison, traffic reversal and architecture exclusion", flush=True)
+
+
 def revisions(harness, server, repo):
     name = "remote" if server else "local"
     manifest = {"name": name, "domain": name+".test", "port": 8000, "server_id": server,
@@ -341,7 +375,9 @@ admin_port = 13900
                     failed = True
                 revisions(harness, None, repo)
                 restart_inventory(harness)
-                revisions(harness, register(harness, agent), repo)
+                peer = register(harness, agent)
+                compare_signed_hosts(harness, peer, repo)
+                revisions(harness, peer, repo)
             finally:
                 harness.stop()
                 harness.cleanup()

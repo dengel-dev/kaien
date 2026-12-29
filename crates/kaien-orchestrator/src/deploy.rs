@@ -251,6 +251,25 @@ pub async fn deploy_candidate(
     config: &kaien_state::models::KaienConfig,
     log_id: Uuid,
 ) -> Result<DeploymentLog> {
+    deploy_checked(app, docker, proxy, state, request, config, log_id, |_| {
+        Ok(())
+    })
+    .await
+}
+
+/// Placement must still be admissible after waiting for the app's lifecycle
+/// lock. Run the final check before starting Docker or contacting an agent.
+#[allow(clippy::too_many_arguments)]
+pub async fn deploy_checked(
+    app: &App,
+    docker: &Docker,
+    proxy: &ProxyHandle,
+    state: &StateStore,
+    request: (DeployTrigger, Option<&ProjectRevision>),
+    config: &kaien_state::models::KaienConfig,
+    log_id: Uuid,
+    preflight: impl FnOnce(&App) -> Result<()> + Send,
+) -> Result<DeploymentLog> {
     let (trigger, project) = request;
     let gated = proxy
         .routes
@@ -313,6 +332,7 @@ pub async fn deploy_candidate(
             current.server_id == app.server_id,
             "Application target changed while deployment was queued. Review and retry"
         );
+        preflight(&current)?;
         if let Some(server_id) = current.server_id {
             ensure!(
                 !state.server_in_maintenance(server_id)?,

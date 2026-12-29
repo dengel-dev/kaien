@@ -40,6 +40,11 @@ def serving(host="app.test"):
                    f"https://{host}:18443/")
 
 
+def require_routes(version):
+    for host in ("app.test", "alias.test"):
+        require(serving(host) == version, f"{host} did not serve {version}")
+
+
 def sample(done, samples, errors, latencies):
     while not done.is_set():
         try:
@@ -101,7 +106,8 @@ class Harness:
                 self.process.wait(timeout=5)
 
     def create(self, name, source, port, path):
-        manifest = {"name": name, "domain": name+".test", "source": source, "port": port,
+        domain = "app.test,alias.test" if name == "app" else name+".test"
+        manifest = {"name": name, "domain": domain, "source": source, "port": port,
                     "health_check": {"path": path, "retries": 4,
                                      "interval_secs": 1, "timeout_secs": 2}}
         Path("app.json").write_text(json.dumps(manifest))
@@ -287,7 +293,7 @@ class Harness:
         self.create("app", {"type": "Git", "url": repo.as_uri(), "branch": "main"}, 8000, "/health")
         command(self.binary, "env", "set", "app", "CHECK=fixture-applied")
         image_one = self.deploy(commit=first)
-        require(serving() == "v1", "v1 did not receive traffic")
+        require_routes("v1")
         print(f"First local HTTPS response in {time.monotonic()-start:.1f}s", flush=True)
         require(command("curl", "--noproxy", "*", "--max-time", "3", "-fsS",
                         "--resolve", "app.test:18443:127.0.0.1", "--cacert", "data/certs/default.crt",
@@ -300,14 +306,17 @@ class Harness:
             second = revision(repo, "v2")
             image_two = self.deploy(commit=second)
             require(image_one != image_two and serving() == "v2", "v2 never served")
+            require_routes("v2")
             revision(repo, "bad")
             self.deploy(expected="Failed")
             require(serving() == "v2" and len(containers(self.ids["app"])) == 1,
                     "bad deployment disrupted v2 or leaked a container")
+            require_routes("v2")
             require(self.deploy("rollback") == image_one and serving() == "v1",
                     "rollback did not restore v1")
+            require_routes("v1")
             command(self.binary, "routes", "reload")
-            require(serving() == "v1", "reload dropped a route")
+            require_routes("v1")
         finally:
             done.set()
             thread.join()
@@ -340,6 +349,67 @@ class Harness:
         else:
             print("SKIP registry image (pass --registry)")
 
+    def check_placement(self):
+        # Reuse the isolated registry from the audit fixture. No customer DNS,
+        # cloud provider, hosted account or external registry participates.
+        import runpy
+        import urllib.error
+        registry = runpy.run_path(str(SCRIPTS / "accept-audit.py"))["registry"]
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+        def api(action, body, expected):
+            req = urllib.request.Request(
+                "http://127.0.0.1:13900/api/placement/" + action, data=json.dumps(body).encode(),
+                headers={"Content-Type": "application/json", "X-Kaien-CLI-Token": self.token})
+            try:
+                with opener.open(req, timeout=10) as response:
+                    require(response.status == expected, f"incorrect {action} status")
+                    return json.load(response)
+            except urllib.error.HTTPError as error:
+                if error.code != expected:
+                    raise RuntimeError(f"{action} failed {error.code}: {error.read()[:300]!r}") from error
+                return None
+
+        self.start()
+        with registry() as repo:
+            docker("push", repo + ":v1")
+            plan = {
+                "app": {"name": "local", "domain": "local.test,alias.test",
+                        "image": repo, "tag": "v1", "port": 8000},
+                "currency": "EUR",
+                "demand": {"memory_mb": 64, "disk_gb": 1, "cpu_percent": 1,
+                           "region": "DE", "architecture": {"aarch64": "arm64", "x86_64": "amd64"}[os.uname().machine]},
+                "offers": [{"id": "local", "region": "de", "base": 690, "extra": 0, "traffic": 0}]
+            }
+            deadline = time.monotonic() + 100
+            while True:
+                result = api("preview", plan, 200)
+                if result["review"]:
+                    break
+                require(time.monotonic() < deadline, f"no placement: {result['hosts']}")
+                time.sleep(2)
+            require(not self.cli("list"), "preview mutated inventory")
+            require(result["recommended"] == "local" and result["hosts"][0]["added"] == 0
+                    and result["hosts"][0]["total"] == 690, "placement price mismatch")
+            approval = {"review": result["review"]}
+            deployed = api("deploy", approval, 202)
+            self.ids["local"] = str(UUID(deployed["app_id"]))
+            api("deploy", approval, 409)
+            op = deployed["deployment_id"]
+            deadline = time.monotonic() + 120
+            while time.monotonic() < deadline:
+                log = next((x for x in self.cli("deployments", "local") if x["id"] == op), None)
+                if log and log["status"] in ("Success", "Failed"):
+                    break
+                time.sleep(0.5)
+            require(log and log["status"] == "Success", "reviewed image failed")
+            require(self.cli("verify-receipt", "local", op)["verified"], "bad placement receipt")
+            for host in ("local.test", "alias.test"):
+                require(serving(host) == "v1", f"placement not serving at {host}")
+            command(self.binary, "apps", "stop", "local")
+            require(not containers(self.ids["local"]), "stopped placement container still exists")
+            print("PASS reviewed placement, one-use approval, signed receipt and both HTTPS routes")
+
     def cleanup(self):
         self.stop()
         for app in self.ids.values():
@@ -360,7 +430,11 @@ def main():
     parser.add_argument("--backup", action="store_true", help="also restore an encrypted controller backup")
     parser.add_argument("--docker-init-only", action="store_true",
                         help="compare shutdown of the Python fixture on a default Docker daemon")
+    parser.add_argument("--placement-only", action="store_true",
+                        help="exercise the placement API with docker-registry installed")
     args = parser.parse_args()
+    if args.placement_only and (args.registry or args.backup or args.docker_init_only):
+        parser.error("--placement-only must run separately")
     if args.docker_init_only and (args.registry or args.backup):
         parser.error("--docker-init-only must run separately")
     require(sys.platform.startswith("linux") and Path("/var/run/docker.sock").is_socket(),
@@ -383,7 +457,7 @@ def main():
         Path("data/certs").mkdir(parents=True)
         command("openssl", "req", "-x509", "-nodes", "-days", "1", "-newkey", "ec",
                 "-pkeyopt", "ec_paramgen_curve:prime256v1", "-subj", "/CN=admin.test",
-                "-addext", "subjectAltName=DNS:admin.test,DNS:app.test,DNS:registry.test,DNS:local.test",
+                "-addext", "subjectAltName=DNS:admin.test,DNS:app.test,DNS:alias.test,DNS:registry.test,DNS:local.test",
                 "-keyout", "data/certs/default.key", "-out", "data/certs/default.crt")
         key = base64.b64encode(secrets.token_bytes(32)).decode()
         Path("kaien.toml").write_text(f'''domain = "admin.test"
@@ -405,7 +479,10 @@ admin_port = 13900
                 harness.check_docker_init()
                 print("PASS local Docker init crossover")
                 return
-            harness.execute(args.registry, args.backup)
+            if args.placement_only:
+                harness.check_placement()
+            else:
+                harness.execute(args.registry, args.backup)
         except Exception:
             print(Path("controller.log").read_text()[-2000:] if Path("controller.log").exists()
                   else "controller did not start", file=sys.stderr)

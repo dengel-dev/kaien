@@ -6,8 +6,9 @@
 	import { api } from '#lib/api.ts';
 	import ScorePreview from './ScorePreview.svelte';
 	import DeployProject from './DeployProject.svelte';
+	import Placement from './Placement.svelte';
 
-	let mode: 'project' | 'manual' | 'preview' = 'project';
+	let mode: 'project' | 'manual' | 'preview' | 'placement' = 'project';
 	let deploying = false;
 
 	let name = '';
@@ -23,6 +24,7 @@
 	let deployNow = true;
 	let autoDeploy = false;
 	let registered = '';
+	let placementBusy = false;
 
 	onMount(async () => {
 		try {
@@ -64,24 +66,28 @@
 		<div class="toolbar">
 		<div class="source-toggle">
 			<button type="button" class:active={mode === 'project'} aria-pressed={mode === 'project'}
-				disabled={submitting} on:click={() => mode = 'project'}>Deploy project</button>
+				disabled={submitting || placementBusy} on:click={() => mode = 'project'}>Deploy project</button>
+			<button type="button" class:active={mode === 'placement'} aria-pressed={mode === 'placement'}
+				disabled={submitting || deploying || !!registered} on:click={() => mode = 'placement'}>Compare servers</button>
 			<button type="button" class:active={mode === 'manual'} aria-pressed={mode === 'manual'}
-				disabled={deploying} on:click={() => mode = 'manual'}>Advanced registration</button>
+				disabled={deploying || placementBusy} on:click={() => mode = 'manual'}>Advanced registration</button>
 			<button type="button" class:active={mode === 'preview'} aria-pressed={mode === 'preview'}
-				disabled={submitting || deploying} on:click={() => mode = 'preview'}>Preview score.yaml</button>
+				disabled={submitting || deploying || placementBusy} on:click={() => mode = 'preview'}>Preview score.yaml</button>
 		</div>
 			<ViewSwitch />
 		</div>
 		<div hidden={mode !== 'project'}><DeployProject bind:deploying /></div>
 		{#if mode === 'preview'}
 			<ScorePreview />
+		{:else if mode === 'placement'}
+			<Placement initialApp={{ name, domain, image, tag, port }} bind:busy={placementBusy} />
 		{:else if mode === 'manual'}
 		{#if error}
 			<div class="error-banner">{error}</div>
 		{/if}
 
 		<form on:submit|preventDefault={submit}>
-			<p class="git-hint">Use registration for fleet placement, webhooks or saving an app for later. For a reviewed Git or Docker deployment, choose <button type="button" disabled={submitting} on:click={() => mode = 'project'}>Deploy project</button>.</p>
+			<p class="git-hint">Use registration for fleet placement, webhooks or saving an app for later. For a reviewed Git or Docker deployment, choose <button type="button" disabled={submitting || placementBusy} on:click={() => mode = 'project'}>Deploy project</button>.</p>
 			<div class="form-section">
 				<h3>General</h3>
 

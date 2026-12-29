@@ -7,6 +7,7 @@ use std::sync::Arc;
 /// Shared application state passed to all axum handlers.
 #[derive(Clone)]
 pub struct AppState {
+    pub(crate) placements: Arc<crate::handlers::placement::Reviews>,
     pub(crate) preview_sessions: Arc<crate::handlers::previews::web::Sessions>,
     pub(crate) preview_lock: Arc<tokio::sync::Mutex<()>>,
     pub(crate) cloudflare_preview_lock: Arc<tokio::sync::Mutex<()>>,
@@ -32,6 +33,7 @@ impl AppState {
             connection: Default::default(),
             projects: Default::default(),
             drift_samples: Default::default(),
+            placements: Default::default(),
             preview_sessions: Default::default(),
             preview_lock: Default::default(),
             cloudflare_preview_lock: Default::default(),

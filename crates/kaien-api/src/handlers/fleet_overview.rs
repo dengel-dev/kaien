@@ -19,14 +19,14 @@ pub struct AppCounts {
     registered: usize,
     running: usize,
     sleeping: usize,
-    transitioning: usize,
-    building: usize,
-    deploying: usize,
+    pub(super) transitioning: usize,
+    pub(super) building: usize,
+    pub(super) deploying: usize,
     idle: usize,
     failed: usize,
     stopped: usize,
-    configured_memory_mb: u64,
-    unbounded_apps: usize,
+    pub(super) configured_memory_mb: u64,
+    pub(super) unbounded_apps: usize,
 }
 
 impl AppCounts {
@@ -63,28 +63,28 @@ pub struct JobCounts {
 
 #[derive(Serialize)]
 pub struct FleetHost {
-    id: String,
-    name: String,
+    pub(super) id: String,
+    pub(super) name: String,
     hostname: Option<String>,
-    agent_url: Option<String>,
-    local: bool,
-    maintenance: bool,
-    status: ServerStatus,
-    identity: FleetIdentity,
+    pub(super) agent_url: Option<String>,
+    pub(super) local: bool,
+    pub(super) maintenance: bool,
+    pub(super) status: ServerStatus,
+    pub(super) identity: FleetIdentity,
     version: Option<String>,
-    key_id: Option<String>,
-    last_contact_at: Option<DateTime<Utc>>,
-    last_attempt_at: Option<DateTime<Utc>>,
-    sample: Option<FleetSample>,
+    pub(super) key_id: Option<String>,
+    pub(super) last_contact_at: Option<DateTime<Utc>>,
+    pub(super) last_attempt_at: Option<DateTime<Utc>>,
+    pub(super) sample: Option<FleetSample>,
     sample_age_seconds: Option<i64>,
-    sample_stale: bool,
-    app_counts: AppCounts,
+    pub(super) sample_stale: bool,
+    pub(super) app_counts: AppCounts,
     job_counts: Option<JobCounts>,
 }
 
 #[derive(Serialize)]
 pub struct FleetOverview {
-    hosts: Vec<FleetHost>,
+    pub(super) hosts: Vec<FleetHost>,
 }
 
 fn age(now: DateTime<Utc>, time: DateTime<Utc>) -> Option<i64> {
@@ -174,9 +174,24 @@ fn empty_remote(server: kaien_state::models::Server, counts: AppCounts) -> Fleet
     }
 }
 
-fn build_overview(state: &AppState, now: DateTime<Utc>) -> anyhow::Result<FleetOverview> {
+pub(super) fn build_overview(
+    state: &AppState,
+    now: DateTime<Utc>,
+) -> anyhow::Result<FleetOverview> {
+    overview_excluding(state, now, None)
+}
+
+/// During the second placement check, exclude the newly registered app itself.
+pub(super) fn overview_excluding(
+    state: &AppState,
+    now: DateTime<Utc>,
+    skip: Option<Uuid>,
+) -> anyhow::Result<FleetOverview> {
     let mut counts: HashMap<Option<Uuid>, AppCounts> = HashMap::new();
     for app in state.db.list_apps()? {
+        if Some(app.id) == skip {
+            continue;
+        }
         let idle = if app.server_id.is_none() {
             state
                 .proxy

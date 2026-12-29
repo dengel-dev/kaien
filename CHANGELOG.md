@@ -2,7 +2,16 @@
 
 Notable changes to kaien. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning is [SemVer](https://semver.org/).
 
-## [0.19.0] - Unreleased
+## [0.20.0] - Unreleased
+
+- [Compare existing servers](docs/placement-beta.md) for a stateless Docker
+  image using your own monthly estimates. Review the additional cost, ties,
+  incomplete prices and capacity exclusions before approving a deployment.
+  Kaien rechecks the selected target and never provisions a new machine.
+- Linux controllers and agents include CPU architecture in capacity samples.
+  Update agents to 0.20 for comparison. Manual deployment remains available.
+
+## [0.19.0]
 
 - Review a [private web migration and staging recovery](docs/migration-review.md).
   The walkthrough covers revision checks, an independent approval,

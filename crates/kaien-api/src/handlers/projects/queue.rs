@@ -41,7 +41,7 @@ impl Actor {
     pub(crate) fn session(token: &str) -> Self {
         Self::Session(Sha256::digest(token).into())
     }
-    fn same(&self, other: &Self) -> bool {
+    pub(crate) fn same(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Cli, Self::Cli) => true,
             (Self::Publication { job: a, .. }, Self::Publication { job: b, .. })
