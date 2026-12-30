@@ -45,9 +45,10 @@ def configure(test):
     Path("data/certs").mkdir(parents=True)
     accept.command("openssl", "req", "-x509", "-nodes", "-days", "1", "-newkey", "ec",
                    "-pkeyopt", "ec_paramgen_curve:prime256v1", "-subj", "/CN=admin.test",
-                   "-addext", "subjectAltName=DNS:admin.test,DNS:app.test",
+                   "-addext", "subjectAltName=DNS:admin.test,DNS:app.test,DNS:alias.test",
                    "-keyout", "data/certs/default.key", "-out", "data/certs/default.crt")
     key = base64.b64encode(secrets.token_bytes(32)).decode()
+    Path("kaien.toml").touch(mode=0o600, exist_ok=False)
     Path("kaien.toml").write_text(f'''domain = "admin.test"
 admin_password_hash = ""
 encryption_key = "{key}"
@@ -60,6 +61,19 @@ http_port = 18080
 https_port = 18443
 admin_port = 13900
 ''')
+
+
+def controller_identity():
+    files = ("kaien.toml", "data/certs/default.key", "data/certs/default.crt")
+    return {name: hashlib.sha256(Path(name).read_bytes()).digest() for name in files}
+
+
+def check_controller(expected):
+    require(controller_identity() == expected, "config or TLS identity changed")
+    for name in ("kaien.toml", "data/kaien.db", "data/certs/default.key"):
+        path = Path(name)
+        require(not path.is_symlink() and path.is_file() and path.stat().st_mode & 0o777 == 0o600,
+                f"expected owner-only file: {name}")
 
 
 def install(test, source, version):
@@ -81,7 +95,7 @@ def check_app(test, marker, image):
     container = current[0]
     require(accept.docker("inspect", "--format", "{{.Image}}", container) == image,
             "wrong running image")
-    require(accept.serving() == marker, "HTTPS did not serve expected revision")
+    accept.require_routes(marker)
     require(accept.command("curl", "--noproxy", "*", "--max-time", "3", "-fsS",
                            "--resolve", "app.test:18443:127.0.0.1",
                            "--cacert", "data/certs/default.crt",
@@ -164,6 +178,7 @@ def qualify(test, old, new, backup, old_version, new_version, agent_image):
     accept.command(test.binary, "env", "set", "app", "CHECK=upgrade-fixture")
     v1 = test.deploy(commit=first)
     original = check_app(test, "v1", v1)
+    identity = controller_identity()
     history = receipts(test, 1)
     old_id, = history
     print(f"PASS {old_version} served baseline and signed deployment", flush=True)
@@ -180,8 +195,11 @@ def qualify(test, old, new, backup, old_version, new_version, agent_image):
     attempt.parent.mkdir(exist_ok=True)
     evidence = json.dumps({"baseline": old_id, "commit": first, "job": str(uuid4())}).encode()
     attempt.write_bytes(evidence)
+    # Simulate a permissive legacy database on this isolated fixture.
+    Path("data/kaien.db").chmod(0o644)
     install(test, new, new_version)
     test.start()
+    check_controller(identity)
     require(check_app(test, "v1", v1) == original, "upgrade replaced existing container")
     require(receipts(test, 1) == history, "upgrade changed baseline receipt")
     require(attempt.read_bytes() == evidence, "legacy attempt lost during upgrade")
@@ -189,6 +207,12 @@ def qualify(test, old, new, backup, old_version, new_version, agent_image):
 
     if state is not None:
         check_agents(fixture, state)
+
+    bad = accept.revision(repo, "bad")
+    test.deploy(expected="Failed", commit=bad)
+    require(check_app(test, "v1", v1) == original and receipts(test, 1) == history,
+            "failed readiness disturbed the serving revision or receipt history")
+    print("PASS failed candidate preserved both hostnames, original container and receipt", flush=True)
 
     second = accept.revision(repo, "v2")
     v2 = test.deploy(commit=second)
@@ -232,6 +256,7 @@ def qualify(test, old, new, backup, old_version, new_version, agent_image):
         accept.command("sh", new.parent / "install.sh", "--backup-tools", "--bin-dir", tools, new.parent)
         accept.SCRIPTS = tools
         test.recover()
+        check_controller(identity)
         require(check_app(test, "v1", v1) == restored and receipts(test, 3) == final,
                 "backup changed the serving container, environment or signed history")
         require(attempt.read_bytes() == evidence, "lost publication attempt")
@@ -257,8 +282,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("old", type=Path, help="verified previous Linux binary")
     parser.add_argument("new", type=Path, help="candidate Linux binary")
-    parser.add_argument("--old-version", default="0.19.0")
-    parser.add_argument("--new-version", default="0.20.0")
+    parser.add_argument("--old-version", default="0.20.0")
+    parser.add_argument("--new-version", default="0.21.0")
     parser.add_argument("--backup", action="store_true",
                         help="as root, use installer and backup tools from verified new bundle")
     parser.add_argument("--agent-image", help="locally available pinned image with sh, cat, sha256sum and writable /work")

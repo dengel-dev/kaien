@@ -54,26 +54,37 @@ pub struct StateStore {
     pub(crate) pool: r2d2::Pool<SqliteConnectionManager>,
 }
 
+// SQLite otherwise chooses its default mode and can run migrations before we
+// get a chance to tighten an old database. Never chmod a symlink target.
+#[cfg(unix)]
+fn prepare_database(path: &Path) -> Result<()> {
+    use rustix::fs::{open, Mode, OFlags};
+    use std::os::unix::fs::PermissionsExt;
+
+    let fd = open(
+        path,
+        OFlags::CREATE | OFlags::RDWR | OFlags::NOFOLLOW | OFlags::NONBLOCK,
+        Mode::RUSR | Mode::WUSR,
+    )?;
+    let file = std::fs::File::from(fd);
+    anyhow::ensure!(file.metadata()?.is_file(), "expected a regular database");
+    file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    Ok(())
+}
+
 impl StateStore {
     /// Open or create the SQLite database at the given path.
     pub fn open(db_path: impl AsRef<Path>) -> Result<Self> {
         let db_path = db_path.as_ref();
+        #[cfg(unix)]
+        prepare_database(db_path)
+            .with_context(|| format!("preparing private database {}", db_path.display()))?;
         let manager = SqliteConnectionManager::file(db_path)
             .with_init(|conn| conn.busy_timeout(std::time::Duration::from_secs(5)));
         let pool = r2d2::Pool::new(manager).context("failed to create SQLite connection pool")?;
 
         let conn = pool.get()?;
         run_migrations(&conn)?;
-
-        // The database holds encrypted environment values but also deployment
-        // tokens and operational metadata. Keep it private even when the
-        // containing directory was created under a permissive umask.
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(db_path, std::fs::Permissions::from_mode(0o600))
-                .with_context(|| format!("tightening permissions on {}", db_path.display()))?;
-        }
 
         Ok(Self { pool })
     }
@@ -1399,6 +1410,44 @@ mod tests {
     use crate::schema::MIGRATIONS;
     use chrono::Utc;
     use uuid::Uuid;
+
+    #[cfg(unix)]
+    #[test]
+    fn database_is_private_before_migrations_and_preserves_existing_bytes() {
+        use std::{
+            fs,
+            os::unix::fs::{symlink, PermissionsExt},
+        };
+
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("kaien.db");
+        let mode = || db.metadata().unwrap().permissions().mode() & 0o777;
+        super::prepare_database(&db).unwrap();
+        assert_eq!(mode(), 0o600);
+        assert_eq!(db.metadata().unwrap().len(), 0);
+        let store = StateStore::open(&db).unwrap();
+        store
+            .pool
+            .get()
+            .unwrap()
+            .execute_batch("CREATE TABLE probe (x TEXT); INSERT INTO probe VALUES ('kept');")
+            .unwrap();
+        drop(store);
+        fs::set_permissions(&db, fs::Permissions::from_mode(0o644)).unwrap();
+        let store = StateStore::open(&db).unwrap();
+        assert_eq!(mode(), 0o600);
+        let value: String = store
+            .pool
+            .get()
+            .unwrap()
+            .query_row("SELECT x FROM probe", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(value, "kept");
+
+        let link = dir.path().join("linked.db");
+        symlink(&db, &link).unwrap();
+        assert!(StateStore::open(&link).is_err());
+    }
 
     fn sample_app() -> App {
         App {

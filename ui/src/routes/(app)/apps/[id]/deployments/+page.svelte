@@ -13,6 +13,9 @@
 	let loading = true;
 	let error = '';
 	let notice = '';
+	let placementId = '';
+	let placementApp = '';
+	let tracking = false;
 	let rollingBack = false;
 	let restoring = false;
 	let restored = false;
@@ -45,6 +48,22 @@
 		await fetchDeployments();
 		await tick();
 		const params = new URLSearchParams(location.search);
+		const requested = params.get('placement');
+		if (id && requested && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(requested)) {
+			placementId = requested;
+			placementApp = id;
+			const appId = id;
+			tracking = true;
+			try {
+				await waitForDeployment(appId, requested, lifetime.signal);
+				if (appId === id && !lifetime.signal.aborted) await fetchDeployments();
+			} catch {
+				if (!lifetime.signal.aborted) error = 'Could not follow this deployment. Refresh history before retrying.';
+			} finally {
+				tracking = false;
+			}
+			return;
+		}
 		const logs = params.get('logs');
 		if (logs && deployments.some(row => row.id === logs)) await toggleLogs(logs);
 		if (params.get('restore') === '1') beginRollback();
@@ -218,6 +237,21 @@
 </div>
 
 <div class="page-content">
+	{#if placementId && placementApp === id && !restoring && !restored}
+		{@const attempt = deployments.find(row => row.id === placementId)}
+		<div class="placement-status card" role="status">
+			<strong>Reviewed deployment <code>{placementId.slice(0, 8)}</code></strong>
+			{#if attempt?.status === 'Success'}
+				<p>Deployment succeeded. Verify its receipt below, then check both HTTPS addresses from outside your network.</p>
+				<a href="/apps/{id}">Open app</a> · <a href="/apps/new">Deploy another app</a>
+			{:else if attempt?.status === 'Failed'}
+				<p>Deployment failed. Inspect its log and the registered app before retrying.</p>
+				<button class="btn btn-ghost" on:click={() => toggleLogs(placementId)}>{expandedId === placementId ? 'Hide deployment log' : 'View deployment log'}</button>
+			{:else}
+				<p>{tracking || loading ? 'Checking the reviewed deployment…' : 'No final result yet. Refresh history before trying another deployment.'}</p>
+			{/if}
+		</div>
+	{/if}
 	{#if notice}<p role="status">{notice}</p>{/if}
 	{#if error}
 		<div class="error-banner">{error}</div>
@@ -297,6 +331,8 @@
 </section>
 
 <style>
+	.placement-status { padding: 16px; margin-bottom: 16px; overflow-wrap: anywhere; }
+	.placement-status p { margin: 8px 0; }
 	.header-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; justify-content: space-between; }
 	.header-row h1 { margin-bottom: 2px; }
 	.header-row p { margin: 0; }

@@ -57,7 +57,7 @@ verified extracted bundles, run:
 
 ```bash
 sudo env KAIEN_TEST_DISPOSABLE=1 bash scripts/accept-provider-runtime.sh \
-  /path/to/previous/kaien 0.19.0 /path/to/candidate/kaien 0.20.0
+  /path/to/previous/kaien 0.20.0 /path/to/candidate/kaien 0.21.0
 ```
 
 The runner checks that the machine has no installed Kaien and that the
@@ -69,7 +69,8 @@ the reported versions and records the executable hashes. It uses the existing re
 - Private web preview from a pinned Git commit, isolation, supersession,
   denial of promotion and cleanup.
 - Upgrade of the previous release, preservation of the serving image,
-  configuration and receipt, redeployment and rollback, and restoration
+  configuration, both HTTPS names and receipt, failed readiness, redeployment,
+  rollback and restoration
   of encrypted controller state with the candidate bundle's backup tools.
 
 Retain the exit status and reviewed, redacted output. Fixture TLS is local;
@@ -96,7 +97,7 @@ alias, two DNS names, ACME contact and expected released version:
 
 ```bash
 python3 scripts/record-quickstart.py vps panel.example.org hello.example.org \
-  ops@example.org --version 0.20.0 --out provider-run.cast
+  ops@example.org --version 0.21.0 --out provider-run.cast
 ```
 
 It requires the reviewed sample revision, exact installer version, both

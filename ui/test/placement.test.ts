@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { moneyCents, placementRequest, formatCost } from '../src/routes/(app)/apps/new/placement.ts';
+import { moneyCents, placementRequest, formatCost, placementSummary, missingCosts, type PlacementReview } from '../src/routes/(app)/apps/new/placement.ts';
 
 const input = () => ({
 	app: { name: ' demo ', domain: ' demo.example ', image: ' nginx ', tag: ' latest ', port: 80 },
@@ -41,4 +41,48 @@ test('invalid resource demands and ports cannot be submitted', () => {
 test('unknown cost is displayed distinctly from free capacity', () => {
 	assert.equal(formatCost(null, 'EUR'), 'Unknown');
 	assert.notEqual(formatCost(0, 'EUR'), 'Unknown');
+});
+
+const choices = (): PlacementReview => ({
+	review: 'token', recommended: 'local', tied: false, incomplete: true,
+	hosts: [
+		{ id: 'excluded', name: 'Offline', reason: 'Offline', added: 0, total: 0, warning: null },
+		{ id: 'unknown', name: 'No price', reason: null, added: null, total: null, warning: null },
+		{ id: 'local', name: 'Garden', reason: null, added: 0, total: 2400, warning: null },
+		{ id: 'other', name: 'Meadow', reason: null, added: 200, total: 800, warning: null }
+	]
+});
+
+test('explain incremental cost using eligible alternatives even when total bills differ', () => {
+	const review = choices();
+	const summary = placementSummary(review, 'EUR');
+	assert.ok(summary.startsWith('Garden'));
+	assert.match(summary, /No added cost/);
+	assert.ok(summary.includes(formatCost(200, 'EUR')));
+	review.hosts.pop();
+	assert.match(placementSummary(review, 'EUR'), /Only one eligible/);
+	review.recommended = null;
+	assert.equal(placementSummary(review, 'EUR'), '');
+});
+
+test('tied estimates make no saving claim and the user can distinguish a missing price', () => {
+	const review = choices();
+	review.tied = true;
+	review.hosts[3].added = 0;
+	assert.match(placementSummary(review, 'GBP'), /tied/);
+	assert.doesNotMatch(placementSummary(review, 'GBP'), /less than/);
+	const [offer] = input().offers;
+	assert.match(missingCosts(offer), /traffic/);
+	offer.traffic = '0';
+	assert.equal(missingCosts(offer), '');
+	offer.extra = '';
+	assert.match(missingCosts(offer), /extra monthly cost/);
+});
+
+test('an ineligible target never gets an approval summary', () => {
+	const result = choices();
+	for (const bad of ['absent', 'excluded', 'unknown']) {
+		result.recommended = bad;
+		assert.equal(placementSummary(result, 'USD'), '');
+	}
 });

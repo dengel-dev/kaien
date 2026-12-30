@@ -26,7 +26,7 @@ against overwrites by your registry. Confirm the served digest in the receipt.
 
 ## Compare the servers you already pay for
 
-1. Run the 0.20 controller on Linux. For remote targets, update the agent,
+1. Run the 0.20 or 0.21 controller on Linux. For remote targets, update the agent,
    [verify its key](fleet.md) independently and enroll it. Wait for a fresh
    observation in **Servers**. Older agents still support manual deployment.
 2. Open **New app** then **Compare servers**. Use one stateless Docker image,
@@ -48,8 +48,10 @@ against overwrites by your registry. Confirm the served digest in the receipt.
    at EUR 2 extra and EUR 8 total. No VM is purchased or resized.
 6. Confirm the reviewed image and server. An approval lasts two minutes and
    is single-use. A new recommendation replaces the earlier one in the same
-   session. Review again after a conflict. After registration, open the app
-   to inspect its deployment log and receipt. A failed deployment can leave
+   session. Review again after a conflict.
+   In 0.21, history follows the exact approved deployment. Verify its
+   receipt and test both HTTPS addresses. In 0.20, open the app and check
+   the deployment history manually. A failed deployment can leave
    the registered app for diagnosis. Check the existing app before retrying.
 
 This compares current observations with a 10% margin and the greater of
@@ -65,12 +67,7 @@ volume mounts, other source types or a custom readiness probe.
 
 ## Free beta exercise
 
-Time the first healthy deployment, try a second release within seven days
-and record confusing steps, missing capacity and the estimated versus actual
-bill change. Ask two operators to follow the [upgrade and restore exercise](installation.md#controller-backups-and-upgrading-from-0190).
-Send feedback voluntarily through the project's issue tracker. Include the
-Kaien version, elapsed times, outcome and any blocker. Remove domains, private
-image names, account information and credentials before sharing results.
+[Try the seven-day exercise](operator-beta.md) on your own servers.
 
 ## Deploy and recover manually
 

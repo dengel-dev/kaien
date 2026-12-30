@@ -28,5 +28,8 @@ r2d2 = "0.8"
 
 jiff = { version = "=1.1.1", features = ["tzdb-bundle-always"] }
 
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true }
+
 [dev-dependencies]
 tempfile = "3"

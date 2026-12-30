@@ -49,3 +49,26 @@ export function formatCost(cents: number | null, currency: Currency): string {
 	if (cents === null) return 'Unknown';
 	return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(cents / 100);
 }
+
+// Only explain the controller's choice. Excluded and unpriced servers never set a saving.
+export function placementSummary(review: PlacementReview, currency: Currency): string {
+	// The API sorts by eligibility, then incremental price.
+	const eligible = review.hosts.filter(h => !h.reason && h.added !== null);
+	const selected = eligible.find(h => h.id === review.recommended);
+	if (!selected || selected.added === null) return '';
+	const next = eligible.find(h => h.id !== selected.id)?.added;
+	const extra = selected.added === 0 ? 'No added cost' : formatCost(selected.added, currency) + ' extra';
+	const headline = selected.name + ' · ' + extra + ' per month';
+	if (next == null) return headline + '. Only one eligible server has a complete price.';
+	if (review.tied || next <= selected.added) return headline + '. The lowest extra cost is tied.';
+	return headline + '. ' + formatCost(next - selected.added, currency) + ' less than the next eligible estimate.';
+}
+
+export function missingCosts(offer?: OfferInput): string {
+	if (!offer) return 'Fleet changed. Reload the server list and compare again.';
+	const missing = [];
+	if (!offer.extra.trim()) missing.push('extra monthly cost');
+	if (!offer.traffic.trim()) missing.push('traffic cost');
+	if (!missing.length) return '';
+	return 'Enter ' + missing.join(' and ') + ' to rank this server. Use 0 only for a known zero.';
+}

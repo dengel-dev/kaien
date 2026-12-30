@@ -58,6 +58,10 @@ async fn write_secret(path: &Path, contents: &[u8]) -> Result<()> {
     file.write_all(contents)
         .await
         .with_context(|| format!("writing {}", path.display()))?;
+    // Tokio may still have the final write queued when write_all returns.
+    file.flush()
+        .await
+        .with_context(|| format!("flushing {}", path.display()))?;
     Ok(())
 }
 
@@ -428,6 +432,24 @@ async fn cert_valid_for_days(cert_path: &Path, min_days: i64) -> Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn private_writes_cover_new_and_preexisting_keys_and_account_files() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["dashboard.example.test.key", "acme_account.json"] {
+            let path = dir.path().join(name);
+            write_secret(&path, b"initial").await.unwrap();
+            assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+            write_secret(&path, b"new").await.unwrap();
+            assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+            assert_eq!(std::fs::read(path).unwrap(), b"new");
+        }
+    }
+
     use kaien_state::models::{App, AppSource, AppStatus, BuildConfig, HealthStatus};
     use kaien_state::StateStore;
     use uuid::Uuid;

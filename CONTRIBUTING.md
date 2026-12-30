@@ -48,6 +48,10 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 ```
 
+For the [upgrade contract](docs/compatibility.md), run
+`bash scripts/check-readiness.sh` in a disposable checkout. Supply
+`KAIEN_PREVIOUS_BIN` to exercise the previous configuration too.
+
 CI runs all three, plus `cargo audit` and an npm audit.
 
 ## Template contributions

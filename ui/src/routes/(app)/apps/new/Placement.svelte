@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { api } from '#lib/api.ts';
-	import { placementRequest, formatCost, type Architecture, type Currency, type FleetHost,
+	import { placementRequest, formatCost, placementSummary, missingCosts, type Architecture, type Currency, type FleetHost,
 		type OfferInput, type PlacementInput, type PlacementReview } from './placement.ts';
 
 	export let initialApp: PlacementInput['app'];
@@ -18,6 +18,14 @@
 	let error = '';
 	let version = 0;
 	let alive = true;
+	let deadline = 0;
+	let expiry: ReturnType<typeof setTimeout>;
+	let accepted = '';
+
+	function expire() {
+		invalidate();
+		error = 'This comparison expired. Compare servers again to refresh capacity and review the costs.';
+	}
 
 	onMount(() => {
 		const controller = new AbortController();
@@ -33,25 +41,33 @@
 				if (!controller.signal.aborted) loading = false;
 			}
 		})();
-		return () => { alive = false; controller.abort(); };
+		return () => { alive = false; clearTimeout(expiry); controller.abort(); };
 	});
 
 	function invalidate() {
+		clearTimeout(expiry);
 		version++;
 		review = null;
 		error = '';
 	}
 	async function compare() {
-		if (loading || comparing || busy) return;
+		if (loading || comparing || busy || accepted) return;
 		invalidate();
 		const current = version;
+		// Start before the request so transport time cannot extend a review.
+		const expires = Date.now() + 120_000;
 		comparing = true;
 		try {
 			const body = placementRequest({ app, demand, currency, offers });
 			const result: PlacementReview = await api.post('/api/placement/preview', body);
 			if (alive && current === version) {
 				if (!Array.isArray(result.hosts)) throw new Error('Invalid comparison response.');
+				if (result.review && Date.now() >= expires) return expire();
 				review = result;
+				if (result.review) {
+					deadline = expires;
+					expiry = setTimeout(expire, Math.max(0, deadline - Date.now()));
+				}
 			}
 		} catch (e) {
 			if (alive && current === version) error = e instanceof Error ? e.message : 'Could not compare servers.';
@@ -61,15 +77,22 @@
 	}
 	async function deploy() {
 		if (busy || comparing || !review?.review || !review.recommended) return;
+		if (Date.now() >= deadline) return expire();
 		const token = review.review;
+		clearTimeout(expiry);
+		review = null;
 		busy = true;
 		error = '';
 		try {
 			const result: { app_id: string; deployment_id: string } = await api.post('/api/placement/deploy', { review: token });
-			await goto('/apps/' + result.app_id);
+			accepted = '/apps/' + encodeURIComponent(result.app_id) + '/deployments?placement=' + encodeURIComponent(result.deployment_id);
+			if (alive) await goto(accepted);
 		} catch (e) {
 			review = null;
-			error = (e instanceof Error ? e.message : 'Deployment could not be queued.') + ' Review again before retrying.';
+			if (!accepted) {
+				error = (e instanceof Error ? e.message : 'Could not confirm the deployment.') +
+					' Check Apps before comparing again. Registration may have succeeded.';
+			}
 		} finally {
 			busy = false;
 		}
@@ -80,6 +103,9 @@
 	<h2>Where can this app run?</h2>
 	<p>Choose the lowest added monthly cost for one stateless image. You confirm before Kaien deploys. Automatic deployments stay off.</p>
 	{#if error}<div class="error-banner" role="alert">{error}</div>{/if}
+	{#if accepted}
+		<p role="status">Deployment queued. <a href={accepted}>Track this deployment</a> before starting another.</p>
+	{:else}
 	<form on:submit|preventDefault={compare} on:input={invalidate} on:change={invalidate}>
 		<fieldset disabled={busy}>
 			<legend>Application</legend>
@@ -132,18 +158,26 @@
 	{#if review}
 		<div class="results" aria-live="polite">
 			<h3>Review comparison</h3>
+			{#if review.recommended}
+				<p class="summary">{placementSummary(review, currency)}</p>
+				<p>Kaien ranks the extra cost you entered, including traffic. The monthly total includes the existing bill for that server.</p>
+			{/if}
 			{#if review.incomplete}<p>Coverage is incomplete. Some hosts or costs could not be evaluated.</p>{/if}
 			{#if review.tied}<p>Multiple servers have tied costs. The server ID breaks the tie. You can also register manually.</p>{/if}
 			{#each review.hosts as host (host.id)}
 				<div class="result">
 					<strong>{host.name}{host.id === review.recommended ? ' - Recommended' : ''}</strong>
-					{#if host.reason}<p>{host.reason}</p>{/if}
+					{#if host.reason}
+						<p>{host.reason}</p>
+					{:else if host.added === null}
+						<p>{missingCosts(offers.find(offer => offer.id === host.id))}</p>
+					{/if}
 					<p>Added monthly cost {formatCost(host.added, currency)} · Estimated monthly total {formatCost(host.total, currency)}</p>
 					{#if host.warning}<p>{host.warning}</p>{/if}
 				</div>
 			{/each}
 			{#if review.recommended}
-				<p>Deploy <strong>{app.image}:{app.tag}</strong> on port {app.port} for {app.domain}. This review expires in two minutes.</p>
+				<p>Deploy <strong>{app.image}:{app.tag}</strong> on port {app.port} for {app.domain}. Confirm within two minutes of comparing. Kaien checks the server again before deployment.</p>
 			{:else}
 				<p>No eligible server has a complete additional cost. Check the exclusions or enter missing costs and compare again.</p>
 			{/if}
@@ -151,6 +185,7 @@
 				{busy ? 'Queuing deployment...' : 'Confirm and deploy'}
 			</button>
 		</div>
+	{/if}
 	{/if}
 </section>
 
@@ -167,6 +202,7 @@
 	.offer, .result { border-top: 1px solid var(--border); padding: 12px 0; }
 	.offer small { display: block; }
 	.results { border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; display: grid; gap: 10px; }
+	.summary { font-weight: 600; overflow-wrap: anywhere; }
 	.result p { margin-top: 4px; overflow-wrap: anywhere; }
 	button { cursor: pointer; }
 	button:disabled { cursor: default; }

@@ -2,7 +2,18 @@
 
 Notable changes to kaien. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning is [SemVer](https://semver.org/).
 
-## [0.20.0] - Unreleased
+## [0.21.0] - Unreleased
+
+- Compare extra monthly costs with the next eligible server, see when
+  a price is incomplete and follow the approved deployment in history.
+- Create the controller database with owner-only permissions before
+  migrations on Unix. Use a regular database file. Move symlinked databases
+  to a private directory before upgrading. Finish TLS secret writes before
+  returning to the caller.
+- [Run the free beta](docs/operator-beta.md) and review the
+  [upgrade compatibility checks](docs/compatibility.md) before upgrading.
+
+## [0.20.0]
 
 - [Compare existing servers](docs/placement-beta.md) for a stateless Docker
   image using your own monthly estimates. Review the additional cost, ties,
