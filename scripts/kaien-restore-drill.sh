@@ -93,4 +93,4 @@ if [[ -n "$destination" ]]; then
   mkdir -m 700 -- "$destination"
   cp -Rp "$WORK/etc" "$WORK/var" "$destination/"
 fi
-echo "kaien-restore-drill: PASS — $LATEST restores cleanly"
+echo "kaien-restore-drill: PASS — archive extraction, config and SQLite checks only; live workload recovery not verified"

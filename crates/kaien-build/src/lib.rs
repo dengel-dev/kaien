@@ -2,6 +2,9 @@ pub mod git_project;
 pub mod source;
 pub mod static_site;
 
+#[cfg(test)]
+mod regression;
+
 use anyhow::{Context, Result};
 use bollard::{
     query_parameters::{BuildImageOptionsBuilder, CreateImageOptionsBuilder},

@@ -28,11 +28,11 @@ static FAILED_LOGINS: Lazy<DashMap<String, (u32, Option<Instant>)>> = Lazy::new(
 /// Bound expensive Argon2 work across all source addresses. Per-IP backoff is
 /// not enough against a distributed password spray; without this, every unique
 /// address could occupy another blocking thread and starve the service.
-static LOGIN_SLOTS: Lazy<tokio::sync::Semaphore> = Lazy::new(|| {
+static LOGIN_SLOTS: Lazy<std::sync::Arc<tokio::sync::Semaphore>> = Lazy::new(|| {
     let parallelism = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(2);
-    tokio::sync::Semaphore::new(parallelism.clamp(2, 8))
+    std::sync::Arc::new(tokio::sync::Semaphore::new(parallelism.clamp(2, 8)))
 });
 
 pub fn init_auth_sweeper() {
@@ -85,11 +85,32 @@ fn backoff_for(attempts: u32) -> std::time::Duration {
     std::time::Duration::from_secs(secs)
 }
 
+fn throttled(ip: &str) -> bool {
+    if let Some(record) = FAILED_LOGINS.get(ip) {
+        if let Some(next_allowed) = record.1 {
+            if next_allowed > Instant::now() {
+                warn!("Login from {} throttled after {} failures", ip, record.0);
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// Authenticate a password and return a session token if correct.
 ///
 /// Async because Argon2 verification is deliberately expensive; running it
 /// inline blocked a runtime worker for the full KDF duration on every attempt.
 pub async fn login(password: &str, hash: &str, ip: &str) -> Option<String> {
+    login_with_slots(password, hash, ip, LOGIN_SLOTS.clone()).await
+}
+
+async fn login_with_slots(
+    password: &str,
+    hash: &str,
+    ip: &str,
+    slots: std::sync::Arc<tokio::sync::Semaphore>,
+) -> Option<String> {
     // Avoid feeding attacker-controlled megabyte strings to the KDF. The JSON
     // extractor has its own body limit, but a password never needs to approach
     // this bound.
@@ -97,21 +118,23 @@ pub async fn login(password: &str, hash: &str, ip: &str) -> Option<String> {
         return None;
     }
 
-    if let Some(record) = FAILED_LOGINS.get(ip) {
-        if let Some(next_allowed) = record.1 {
-            if next_allowed > Instant::now() {
-                warn!("Login from {} throttled after {} failures", ip, record.0);
-                return None;
-            }
-        }
+    if throttled(ip) {
+        return None;
     }
-
-    let _slot = LOGIN_SLOTS.acquire().await.ok()?;
+    let slot = slots.acquire_owned().await.ok()?;
+    // The address may have entered backoff while we waited for a hashing slot.
+    if throttled(ip) {
+        return None;
+    }
     let (password, hash) = (password.to_string(), hash.to_string());
-    let verified = tokio::task::spawn_blocking(move || verify_password(&password, &hash))
-        .await
-        .unwrap_or(Ok(false))
-        .unwrap_or(false);
+    let verified = tokio::task::spawn_blocking(move || {
+        // A cancelled HTTP request must not release a slot while Argon2 is running.
+        let _slot = slot;
+        verify_password(&password, &hash)
+    })
+    .await
+    .unwrap_or(Ok(false))
+    .unwrap_or(false);
 
     if verified {
         FAILED_LOGINS.remove(ip);
@@ -311,6 +334,38 @@ mod tests {
         let capped = backoff_for(100);
         assert_eq!(capped, std::time::Duration::from_secs(60));
         assert!(capped < std::time::Duration::from_secs(300));
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn queued_login_rechecks_backoff_and_does_not_stall_health() {
+        use crate::test_support::{admin_get, status_of, TestHarness};
+        use std::{
+            future::Future,
+            sync::Arc,
+            task::{Context, Waker},
+        };
+        use tokio::sync::Semaphore;
+
+        let router = TestHarness::new();
+        let password = generate_session_token();
+        let hash = kaien_state::crypto::hash_password(&password).unwrap();
+        let slots = Arc::new(Semaphore::new(1));
+        let held = slots.acquire().await.unwrap();
+        let ip = "192.0.2.61";
+        let mut queued = std::pin::pin!(login_with_slots(&password, &hash, ip, slots.clone()));
+        // The request is already in the queue. No sleeps or performance thresholds.
+        assert!(queued
+            .as_mut()
+            .poll(&mut Context::from_waker(Waker::noop()))
+            .is_pending());
+        assert_eq!(
+            status_of(router.admin_router(), admin_get("/api/system/health", &[])).await,
+            StatusCode::OK
+        );
+        FAILED_LOGINS.insert(ip.into(), (8, Some(Instant::now() + backoff_for(8))));
+        drop(held);
+        assert!(queued.await.is_none());
+        FAILED_LOGINS.remove(ip);
     }
 
     #[tokio::test]

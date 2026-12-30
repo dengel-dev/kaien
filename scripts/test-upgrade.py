@@ -64,13 +64,13 @@ admin_port = 13900
 
 
 def controller_identity():
-    files = ("kaien.toml", "data/certs/default.key", "data/certs/default.crt")
+    files = ("kaien.toml", "data/receipt.key", "data/certs/default.key", "data/certs/default.crt")
     return {name: hashlib.sha256(Path(name).read_bytes()).digest() for name in files}
 
 
 def check_controller(expected):
-    require(controller_identity() == expected, "config or TLS identity changed")
-    for name in ("kaien.toml", "data/kaien.db", "data/certs/default.key"):
+    require(controller_identity() == expected, "config, signing key or TLS identity changed")
+    for name in ("kaien.toml", "data/kaien.db", "data/receipt.key", "data/certs/default.key"):
         path = Path(name)
         require(not path.is_symlink() and path.is_file() and path.stat().st_mode & 0o777 == 0o600,
                 f"expected owner-only file: {name}")
@@ -179,6 +179,7 @@ def qualify(test, old, new, backup, old_version, new_version, agent_image):
     v1 = test.deploy(commit=first)
     original = check_app(test, "v1", v1)
     identity = controller_identity()
+    check_controller(identity)
     history = receipts(test, 1)
     old_id, = history
     print(f"PASS {old_version} served baseline and signed deployment", flush=True)
@@ -282,8 +283,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("old", type=Path, help="verified previous Linux binary")
     parser.add_argument("new", type=Path, help="candidate Linux binary")
-    parser.add_argument("--old-version", default="0.20.0")
-    parser.add_argument("--new-version", default="0.21.0")
+    parser.add_argument("--old-version", default="0.21.0")
+    parser.add_argument("--new-version", default="0.22.0")
     parser.add_argument("--backup", action="store_true",
                         help="as root, use installer and backup tools from verified new bundle")
     parser.add_argument("--agent-image", help="locally available pinned image with sh, cat, sha256sum and writable /work")

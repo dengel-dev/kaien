@@ -26,7 +26,7 @@ against overwrites by your registry. Confirm the served digest in the receipt.
 
 ## Compare the servers you already pay for
 
-1. Run the 0.20 or 0.21 controller on Linux. For remote targets, update the agent,
+1. Run the 0.20, 0.21 or 0.22 controller on Linux. For remote targets, update the agent,
    [verify its key](fleet.md) independently and enroll it. Wait for a fresh
    observation in **Servers**. Older agents still support manual deployment.
 2. Open **New app** then **Compare servers**. Use one stateless Docker image,
@@ -49,7 +49,7 @@ against overwrites by your registry. Confirm the served digest in the receipt.
 6. Confirm the reviewed image and server. An approval lasts two minutes and
    is single-use. A new recommendation replaces the earlier one in the same
    session. Review again after a conflict.
-   In 0.21, history follows the exact approved deployment. Verify its
+   In 0.21 and 0.22, history follows the exact approved deployment. Verify its
    receipt and test both HTTPS addresses. In 0.20, open the app and check
    the deployment history manually. A failed deployment can leave
    the registered app for diagnosis. Check the existing app before retrying.
@@ -67,7 +67,20 @@ volume mounts, other source types or a custom readiness probe.
 
 ## Free beta exercise
 
-[Try the seven-day exercise](operator-beta.md) on your own servers.
+[Try the seven-day exercise](operator-beta.md) on your own servers. First
+choose whether to take part and whether to share a private worksheet. Deploy
+one small stateless app, then choose whether to return within 168 hours and
+deploy a different known-good revision without help. Check the signed receipt
+and served revision on both names in each session. The guide includes simple
+private feedback steps; nothing is reported automatically.
+
+The free controller remains usable without the proposed hosted Watch service.
+A separate, explicit Watch request records interest only. The proposed terms
+are an optional 30-day trial, no card or automatic charge, then EUR 9 per
+workspace per month for one controller and its enrolled servers if you choose
+to subscribe. Infrastructure is billed separately. Volunteering for an
+independent recovery drill is a separate choice and does not establish a
+successful drill or authorize Watch.
 
 ## Deploy and recover manually
 

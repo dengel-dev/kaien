@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { reviewedStep, receiptOutcome } from './reviewed.ts';
 	import { page } from '$app/state';
 	import ViewSwitch from '#lib/components/ViewSwitch.svelte';
 	import { controllerDefault, developer } from '#lib/deploymentView.ts';
@@ -161,7 +162,7 @@
 		verifications = { ...verifications, [receiptId]: 'Verifying…' };
 		try {
 			const result = await api.get(`/api/apps/${id}/receipts/${receiptId}/verify`, lifetime.signal);
-			const outcome = result.verified ? 'Signature verified' : 'Invalid signature';
+			const outcome = receiptOutcome(receiptId, result);
 			verifications = { ...verifications, [receiptId]: outcome };
 		} catch (cause) {
 			verifications = { ...verifications, [receiptId]: String(cause) };
@@ -242,7 +243,25 @@
 		<div class="placement-status card" role="status">
 			<strong>Reviewed deployment <code>{placementId.slice(0, 8)}</code></strong>
 			{#if attempt?.status === 'Success'}
-				<p>Deployment succeeded. Verify its receipt below, then check both HTTPS addresses from outside your network.</p>
+				{@const step = reviewedStep(placementId, receipts, verifications)}
+				<p>Deployment succeeded. Check the signed receipt for this exact deployment.</p>
+				{#if step === 'missing'}
+					<p>No matching receipt yet. Refresh history before trying another deployment.</p>
+				{:else if step === 'routes'}
+					<p>Signature verified. Check both HTTPS addresses from outside your network. Confirm the expected revision on each one.</p>
+					<details>
+						<summary>Try a second release within seven days</summary>
+						<p>Keep the time of your first healthy result privately. Return to this app in a separate session, choose a different known-good revision, then verify its new receipt and both addresses again.</p>
+						<p>A retry of this deployment does not count. Kaien sends no exercise results.</p>
+					</details>
+				{:else}
+					{#if step === 'blocked'}
+						<p>Could not verify this receipt. Check the signing key and deployment history before continuing.</p>
+					{/if}
+					<button class="btn btn-ghost" disabled={step === 'checking'} on:click={() => verifyReceipt(placementId)}>
+						{step === 'checking' ? 'Verifying…' : 'Verify this receipt'}
+					</button>
+				{/if}
 				<a href="/apps/{id}">Open app</a> · <a href="/apps/new">Deploy another app</a>
 			{:else if attempt?.status === 'Failed'}
 				<p>Deployment failed. Inspect its log and the registered app before retrying.</p>
@@ -324,7 +343,7 @@
 				{#if resolved}<GitRevision git={resolved.git} />{/if}
 				<p>Image digest <code>{receipt.image_digest ?? 'Unavailable'}</code></p>
 			{/if}
-			<button class="btn btn-ghost" on:click={() => verifyReceipt(receipt.id)}>Verify signature</button>
+			<button class="btn btn-ghost" disabled={verifications[receipt.id] === 'Verifying…'} on:click={() => verifyReceipt(receipt.id)}>Verify signature</button>
 			<span role="status">{verifications[receipt.id] ?? ''}</span>
 		</div>
 	{/each}
@@ -373,4 +392,6 @@
 	}
 	.muted { color: #555; }
 	.empty-state { padding: 40px; text-align: center; color: var(--text-muted); }
+	.placement-status details { margin: 12px 0; }
+	.placement-status summary { cursor: pointer; font-weight: 600; }
 </style>

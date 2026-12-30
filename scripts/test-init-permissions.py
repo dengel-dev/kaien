@@ -3,6 +3,7 @@
 import errno
 import os
 import pty
+import re
 import secrets
 import select
 import signal
@@ -17,8 +18,11 @@ from pathlib import Path
 def check(binary, root, baseline=None):
     if baseline:
         version = subprocess.check_output([baseline, "--version"], cwd=root, timeout=10)
-        if version.strip() != b"kaien 0.20.0":
-            raise RuntimeError("expected the 0.20.0 baseline")
+        if not re.fullmatch(rb"kaien 0\.(?:19|20|21)\.0", version.strip()):
+            raise RuntimeError("expected a historical 0.19.0, 0.20.0 or previous 0.21.0 baseline")
+        expected = os.environ.get("KAIEN_PREVIOUS_VERSION", "0.21.0")
+        if version.strip() != f"kaien {expected}".encode():
+            raise RuntimeError("baseline does not match KAIEN_PREVIOUS_VERSION")
     password = secrets.token_hex(24).encode()
     pid, terminal = pty.fork()
     if pid == 0:

@@ -12,7 +12,13 @@ fn fixture_routes(mode: &str) -> anyhow::Result<String> {
                 write!(routes, ",app-{n}.test,app-{n}.test/api,app-{n}.test/assets")?;
             }
         }
-        _ => anyhow::bail!("expected KAIEN_BENCH_ROUTES=0 or 1"),
+        "10" | "1000" => {
+            let count: usize = mode.parse()?;
+            for n in 1..count {
+                write!(routes, ",app-{n}.test")?;
+            }
+        }
+        _ => anyhow::bail!("expected KAIEN_BENCH_ROUTES=0, 1, 10 or 1000"),
     }
     Ok(routes)
 }
@@ -72,5 +78,24 @@ async fn fixture_preserves_single_host_and_registers_all_expanded_routes() {
         "app-1023.test/api",
     ] {
         assert_eq!(handle.resolve(route).await, Some(origin));
+    }
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn fixture_registers_exact_ten_and_thousand_routes_with_the_same_tls_host() {
+    let origin = "127.0.0.1:19000".parse().unwrap();
+    for (mode, count) in [("10", 10), ("1000", 1000)] {
+        let handle = kaien_proxy::ProxyHandle::new();
+        handle
+            .add_route(fixture_routes(mode).unwrap(), origin)
+            .await;
+        assert_eq!(handle.routes.read().await.len(), count);
+        assert_eq!(handle.resolve("app.test").await, Some(origin));
+        assert_eq!(
+            handle.resolve(&format!("app-{}.test", count - 1)).await,
+            Some(origin)
+        );
+        assert_eq!(handle.resolve(&format!("app-{count}.test")).await, None);
     }
 }

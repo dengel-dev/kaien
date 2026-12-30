@@ -22,6 +22,9 @@ use tokio::sync::broadcast;
 
 use crate::state::AppState;
 
+#[cfg(test)]
+mod tests;
+
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct ContainerNode {
     pub id: String,                 // Docker container ID (short)

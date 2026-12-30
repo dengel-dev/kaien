@@ -197,9 +197,6 @@ pub(super) fn enqueue(
 ) -> Result<Value, StatusCode> {
     let request = repeat(name.clone(), policy).map_err(|_| StatusCode::CONFLICT)?;
     let reg = &state.projects;
-    if reg.jobs.len() >= 1024 {
-        return Err(StatusCode::SERVICE_UNAVAILABLE);
-    }
     let id = match &actor {
         Actor::Push(_) => Uuid::new_v4(),
         Actor::Publication { job, .. } | Actor::ScheduledPush { job, .. } => *job,
@@ -220,6 +217,11 @@ pub(super) fn enqueue(
             return Err(StatusCode::CONFLICT);
         }
         dashmap::mapref::entry::Entry::Vacant(e) => {
+            // A retry consumes no new job capacity. Apply backpressure only
+            // after checking whether this delivery is already admitted.
+            if reg.jobs.len() >= 1024 {
+                return Err(StatusCode::SERVICE_UNAVAILABLE);
+            }
             e.insert(id);
         }
     }
@@ -250,6 +252,46 @@ pub(super) fn enqueue(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn duplicate_push_returns_its_job_even_when_the_queue_is_full() {
+        let harness = crate::test_support::TestHarness::new();
+        let state = &harness.state;
+        let commit = "a".repeat(40);
+        let existing = Uuid::new_v4();
+        state.projects.pushes.insert("demo".into(), existing);
+        state.projects.jobs.insert(
+            existing,
+            Job {
+                owner: Actor::Push(commit.clone()),
+                value: json!({"job_id":existing,"status":"running"}),
+            },
+        );
+        for _ in 1..1024 {
+            state.projects.jobs.insert(
+                Uuid::new_v4(),
+                Job {
+                    owner: Actor::Cli,
+                    value: Value::Null,
+                },
+            );
+        }
+        let policy =
+            json!({"builder":"railpack","port":8080,"health_path":"/ready","approvals":{}});
+        let duplicate = enqueue(state, "demo".into(), &policy, Actor::Push(commit)).unwrap();
+        assert_eq!(duplicate["job_id"], json!(existing));
+        assert_eq!(state.projects.jobs.len(), 1024);
+        assert_eq!(
+            enqueue(state, "demo".into(), &policy, Actor::Push("b".repeat(40))),
+            Err(StatusCode::CONFLICT)
+        );
+        assert_eq!(
+            enqueue(state, "other".into(), &policy, Actor::Push("c".repeat(40))),
+            Err(StatusCode::SERVICE_UNAVAILABLE)
+        );
+        assert!(!state.projects.pushes.contains_key("other"));
+    }
+
     #[test]
     fn skipping_requires_all_signed_fingerprints() {
         let a = json!({"git":{"impact":{"sha256":"a".repeat(64)},"selected_tree":"t"},"source_hash":"s","plan_hash":"p"});

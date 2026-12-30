@@ -355,6 +355,24 @@ pub async fn acme_challenge(Path(token): Path<String>) -> impl IntoResponse {
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
 
+// The local proxy replaces X-Forwarded-For with exactly one peer address.
+// Direct clients and malformed forwarding data must not choose a login bucket.
+fn login_address(peer: std::net::IpAddr, headers: &axum::http::HeaderMap) -> std::net::IpAddr {
+    let peer = peer.to_canonical();
+    if !peer.is_loopback() {
+        return peer;
+    }
+    let mut supplied = headers.get_all("x-forwarded-for").iter();
+    let address = supplied
+        .next()
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.trim().parse::<std::net::IpAddr>().ok());
+    match (address, supplied.next()) {
+        (Some(ip), None) => ip.to_canonical(),
+        _ => peer,
+    }
+}
+
 #[derive(Deserialize)]
 pub struct LoginRequest {
     pub password: String,
@@ -366,22 +384,7 @@ pub async fn login(
     headers: axum::http::HeaderMap,
     Json(req): Json<LoginRequest>,
 ) -> impl IntoResponse {
-    // The admin API listens on loopback behind the proxy, which strips any
-    // client-supplied X-Forwarded-For and re-sets it to the real peer address.
-    // So the header is trustworthy exactly when the request came from the
-    // proxy, and never otherwise — the previous TRUST_FORWARDED_FOR switch had
-    // no safe setting: off meant one shared rate-limit bucket for every client,
-    // on meant believing a header the client controls.
-    let ip = if addr.ip().is_loopback() {
-        headers
-            .get("x-forwarded-for")
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.split(',').next())
-            .map(|v| v.trim().to_string())
-            .unwrap_or_else(|| addr.ip().to_string())
-    } else {
-        addr.ip().to_string()
-    };
+    let ip = login_address(addr.ip(), &headers).to_string();
 
     match crate::auth::login(&req.password, &state.config.admin_password_hash, &ip).await {
         Some(token) => {
@@ -398,5 +401,32 @@ pub async fn login(
             response
         }
         None => StatusCode::UNAUTHORIZED.into_response(),
+    }
+}
+
+#[cfg(test)]
+mod login_tests {
+    use super::login_address;
+    use axum::http::HeaderMap;
+    use std::net::IpAddr;
+
+    #[test]
+    fn only_a_single_address_from_the_local_proxy_can_select_a_login_bucket() {
+        let local: IpAddr = "127.0.0.1".parse().unwrap();
+        let other: IpAddr = "192.0.2.10".parse().unwrap();
+        let actual: IpAddr = "192.0.2.11".parse().unwrap();
+        let mut headers = HeaderMap::new();
+        assert_eq!(login_address(local, &headers), local);
+        for value in ["192.0.2.11", "::ffff:192.0.2.11"] {
+            headers.insert("x-forwarded-for", value.parse().unwrap());
+            assert_eq!(login_address(local, &headers), actual);
+            assert_eq!(login_address(other, &headers), other);
+        }
+        headers.append("x-forwarded-for", "192.0.2.13".parse().unwrap());
+        assert_eq!(login_address(local, &headers), local);
+        for invalid in ["", "not-an-address", "192.0.2.11, 192.0.2.12"] {
+            headers.insert("x-forwarded-for", invalid.parse().unwrap());
+            assert_eq!(login_address(local, &headers), local);
+        }
     }
 }

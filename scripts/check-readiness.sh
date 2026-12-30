@@ -2,6 +2,16 @@
 # Run in a disposable checkout. Build the dashboard before the Rust embed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Local-only mode must be explicit; it never establishes upgrade compatibility.
+if [[ -z "${KAIEN_PREVIOUS_BIN:-}" && "${KAIEN_LOCAL_ONLY:-0}" != 1 ]]; then
+    echo "FAIL set KAIEN_PREVIOUS_BIN to verified 0.21.0 (or KAIEN_LOCAL_ONLY=1 for incomplete local checks)" >&2
+    exit 1
+fi
+export KAIEN_PREVIOUS_VERSION="${KAIEN_PREVIOUS_VERSION:-0.21.0}"
+case "$KAIEN_PREVIOUS_VERSION" in
+    0.19.0|0.20.0|0.21.0) ;;
+    *) echo "FAIL unsupported historical baseline" >&2; exit 1 ;;
+esac
 cargo fmt --check
 make check-templates
 : "${CARGO_TARGET_DIR:=$PWD/target}"
@@ -39,9 +49,18 @@ python3 -B scripts/test-init-permissions.py "$controller"
 if [[ -n "${KAIEN_PREVIOUS_BIN:-}" ]]; then
     python3 -B scripts/test-init-permissions.py "$controller" "$KAIEN_PREVIOUS_BIN"
 else
-    echo "SKIP previous controller config (set KAIEN_PREVIOUS_BIN)"
+    echo "INCOMPLETE local-only checks: no previous controller config"
 fi
+python3 -B scripts/test-readiness-evidence.py
 python3 -B scripts/test-placement-beta.py
 python3 -B scripts/test-quickstart.py
 cargo test --locked --workspace
 cargo clippy --locked --workspace --all-targets -- -D warnings
+
+if [[ -z "${KAIEN_PREVIOUS_BIN:-}" ]]; then
+    echo "INCOMPLETE readiness: local checks only; compatibility not verified"
+elif [[ "$KAIEN_PREVIOUS_VERSION" != 0.21.0 ]]; then
+    echo "PASS historical baseline checks; 0.21.0 -> 0.22.0 readiness still required"
+else
+    echo "PASS local readiness with 0.21.0 config; Linux recovery and independent human evidence remain separate"
+fi

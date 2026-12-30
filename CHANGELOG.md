@@ -2,7 +2,18 @@
 
 Notable changes to kaien. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning is [SemVer](https://semver.org/).
 
-## [0.21.0] - Unreleased
+## [0.22.0] - Unreleased
+
+- Verify the signed receipt for the exact deployment you approved directly in
+  history. Check both HTTPS routes independently before trying a new revision.
+- [Run the free operator exercise](docs/operator-beta.md) and record what
+  got in the way privately. An identical retry is distinct from a new release.
+- Return the existing job for duplicate signed project pushes even when the
+  queue is full. Recheck login backoff after queueing password verification.
+- Rehearse an upgrade from 0.21.0 and record independent recovery evidence
+  using the [proposed compatibility policy](docs/compatibility.md).
+
+## [0.21.0]
 
 - Compare extra monthly costs with the next eligible server, see when
   a price is incomplete and follow the approved deployment in history.
